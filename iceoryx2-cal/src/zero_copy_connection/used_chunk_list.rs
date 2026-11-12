@@ -164,7 +164,13 @@ pub mod details {
             self.verify_init("pop");
 
             for i in 0..self.capacity.div_ceil(BITS_PER_WORD) {
-                let word = unsafe { (*self.data_ptr.as_ptr().add(i)).swap(0, Ordering::Relaxed) };
+                let word = unsafe { &*self.data_ptr.as_ptr().add(i) };
+                // loading first avoids taking the cache line exclusively for unused chunks
+                if word.load(Ordering::Relaxed) == 0 {
+                    continue;
+                }
+
+                let word = word.swap(0, Ordering::Relaxed);
                 for bit in 0..BITS_PER_WORD {
                     if word & (1 << bit) != 0 {
                         callback(i * BITS_PER_WORD + bit);
