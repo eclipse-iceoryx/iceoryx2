@@ -70,6 +70,12 @@ const HEADER: RosHeader = RosHeader {
     sequence_number: 18,
 };
 const TIMESTAMPING_KEY: &str = "timestamping/enabled";
+const CONNECT_KEY: &str = "connect/endpoints";
+const ROUTER_CONFIG: [(&str, &str); 3] = [
+    ("mode", r#""router""#),
+    ("listen/endpoints", r#"["tcp/127.0.0.1:0"]"#),
+    ("scouting/multicast/enabled", "false"),
+];
 const ENABLED: &str = "true";
 const PAYLOAD: &[u8] = b"payload";
 const MALFORMED: [u8; 3] = [1, 2, 3];
@@ -727,6 +733,37 @@ fn ros_header_and_attachment_carry_the_same_fields() {
         gid: remote.gid,
     };
     assert_that!(taken.header, eq bytes_of(&RosHeader::from(&sent)));
+}
+
+#[test]
+fn the_adapter_is_connected_to_the_router_it_connects_to() {
+    let config = Config {
+        domain_id: domain_id(),
+        ..Config::default()
+    };
+    let mut router_config = zenoh::Config::default();
+    for (key, value) in ROUTER_CONFIG {
+        router_config
+            .insert_json5(key, value)
+            .expect("the router config is set");
+    }
+    let router = zenoh::open(router_config).wait().expect("the router opens");
+    let locators = router.info().locators().wait();
+    let mut peer_config = rmw_zenoh_config();
+    peer_config
+        .insert_json5(
+            CONNECT_KEY,
+            &format!(r#"["{}"]"#, locators.first().expect("the router listens")),
+        )
+        .expect("the router endpoint is set");
+
+    let without_router =
+        RmwZenohAdapter::create(rmw_zenoh_config(), &config).expect("the adapter is created");
+    let with_router =
+        RmwZenohAdapter::create(peer_config, &config).expect("the adapter is created");
+
+    assert_that!(without_router.is_connected_to_router(), eq false);
+    assert_that!(with_router.is_connected_to_router(), eq true);
 }
 
 #[test]
