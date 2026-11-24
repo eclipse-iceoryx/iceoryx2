@@ -32,6 +32,7 @@ use iceoryx2_link_adapter::{
     Adapter, EndpointTypes, PublishSubscribeEndpoints, SampleBytes, SampleBytesRef, TakeOutcome,
     UnsupportedEndpoints,
 };
+use iceoryx2_link_backend::{Reactive, WakeHandle};
 use iceoryx2_link_conformance_tests::fixture::{AdapterFixture, Describable, PropagatesMessages};
 use iceoryx2_link_conformance_tests::testing::retry;
 use zenoh::Wait;
@@ -109,6 +110,12 @@ impl Adapter for SharedAdapter {
         description: &EndpointDescription,
     ) -> Result<UnsupportedEndpoints, OpenError> {
         self.0.borrow_mut().event(description)
+    }
+}
+
+impl Reactive for SharedAdapter {
+    fn attach(&mut self, wake: WakeHandle) {
+        self.0.borrow_mut().attach(wake);
     }
 }
 
@@ -328,6 +335,10 @@ instantiate_conformance_tests!(
 );
 instantiate_conformance_tests!(
     iceoryx2_link_conformance_tests::adapter_publish_subscribe,
+    RmwZenohFixture
+);
+instantiate_conformance_tests!(
+    iceoryx2_link_conformance_tests::adapter_wake,
     RmwZenohFixture
 );
 

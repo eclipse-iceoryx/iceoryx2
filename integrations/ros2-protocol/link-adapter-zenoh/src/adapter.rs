@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex};
 
 use iceoryx2_bb_elementary::generation::{Generation, GenerationCounter};
 use iceoryx2_link_adapter::{Adapter, EndpointTypes, UnsupportedEndpoints};
+use iceoryx2_link_backend::{Reactive, WakeHandle};
 use iceoryx2_log::{fail, origin, warn};
 use zenoh::liveliness::LivelinessToken;
 use zenoh::pubsub::Subscriber;
@@ -144,6 +145,7 @@ impl Config {
 
 /// An [`Adapter`] to a ROS 2 graph on `rmw_zenoh_cpp`.
 pub struct RmwZenohAdapter {
+    wake: Arc<Mutex<Option<WakeHandle>>>,
     graph: Arc<Mutex<Graph>>,
     generation: Arc<GenerationCounter>,
     node: Token,
@@ -179,6 +181,7 @@ impl RmwZenohAdapter {
             "Failed to open the zenoh session"
         );
 
+        let wake = Arc::new(Mutex::new(None));
         let graph = Arc::new(Mutex::new(Graph::default()));
         let generation = Arc::new(GenerationCounter::new());
         let subscriber = fail!(
@@ -188,6 +191,7 @@ impl RmwZenohAdapter {
                 .declare_subscriber(liveliness_subscription_key(config.domain_id))
                 .history(true)
                 .callback({
+                    let wake = wake.clone();
                     let graph = graph.clone();
                     let generation = generation.clone();
                     move |sample: Sample| {
@@ -213,6 +217,7 @@ impl RmwZenohAdapter {
                         drop(graph);
                         if changed {
                             generation.advance();
+                            signal(&wake);
                         }
                     }
                 })
@@ -242,6 +247,7 @@ impl RmwZenohAdapter {
         );
 
         Ok(Self {
+            wake,
             graph,
             generation,
             node,
@@ -419,6 +425,7 @@ impl Adapter for RmwZenohAdapter {
             .advanced()
             .callback({
                 let queue = Arc::clone(&queue);
+                let wake = Arc::clone(&self.wake);
                 move |sample| {
                     if let Ok(mut queue) = queue.lock() {
                         if qos.history != History::KeepAll && queue.len() >= qos.depth {
@@ -426,6 +433,7 @@ impl Adapter for RmwZenohAdapter {
                         }
                         queue.push_back(sample);
                     }
+                    signal(&wake);
                 }
             })
             .allowed_origin(Locality::Remote);
@@ -511,6 +519,29 @@ impl Adapter for RmwZenohAdapter {
         _description: &EndpointDescription,
     ) -> Result<Self::EventEndpoints, Self::OpenError> {
         Err(OpenError::UnsupportedPattern)
+    }
+}
+
+/// Signals the attached wake, if any. Called from a zenoh thread.
+fn signal(wake: &Mutex<Option<WakeHandle>>) {
+    if let Ok(wake) = wake.lock()
+        && let Some(wake) = wake.as_ref()
+    {
+        wake.signal();
+    }
+}
+
+impl Reactive for RmwZenohAdapter {
+    fn attach(&mut self, wake: WakeHandle) {
+        let origin = origin!("RmwZenohAdapter::attach");
+
+        match self.wake.lock() {
+            Ok(mut attached) => *attached = Some(wake),
+            Err(_) => warn!(
+                from origin,
+                "The wake handle mutex is poisoned, the link cannot be woken by the adapter"
+            ),
+        }
     }
 }
 
