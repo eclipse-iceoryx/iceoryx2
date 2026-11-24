@@ -16,6 +16,7 @@ const DDS_NAMESPACE: &str = "dds_";
 const RMW_NAME_SUFFIX: &str = "_";
 const REQUEST_SUFFIX: &str = "_Request";
 const RESPONSE_SUFFIX: &str = "_Response";
+const SERVICE_INTERFACE: &str = "srv";
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub enum TypeNameError {
@@ -97,6 +98,17 @@ impl TypeName {
     pub fn response(&self) -> String {
         format!("{}{RESPONSE_SUFFIX}", self.ros())
     }
+
+    pub fn service(&self) -> Option<Self> {
+        if self.interface != SERVICE_INTERFACE {
+            return None;
+        }
+        let name = self
+            .name
+            .strip_suffix(REQUEST_SUFFIX)
+            .or_else(|| self.name.strip_suffix(RESPONSE_SUFFIX))?;
+        Self::new(&self.package, &self.interface, name).ok()
+    }
 }
 
 #[cfg(test)]
@@ -152,6 +164,36 @@ mod tests {
             service.as_ref().map(|t| t.response()),
             Ok("example_interfaces/srv/AddTwoInts_Response".to_string())
         );
+    }
+
+    #[test]
+    fn request_and_response_name_their_service() {
+        let service = TypeName::from_ros(ROS_SERVICE);
+        for type_name in [
+            "example_interfaces/srv/AddTwoInts_Request",
+            "example_interfaces/srv/AddTwoInts_Response",
+        ] {
+            assert_eq!(
+                TypeName::from_ros(type_name).map(|t| t.service()),
+                service.clone().map(Some),
+                "{type_name}"
+            );
+        }
+    }
+
+    #[test]
+    fn message_and_bare_suffix_name_no_service() {
+        for type_name in [
+            ROS_MESSAGE,
+            "example_interfaces/srv/_Request",
+            "example_interfaces/msg/AddTwoInts_Request",
+        ] {
+            assert_eq!(
+                TypeName::from_ros(type_name).map(|t| t.service()),
+                Ok(None),
+                "{type_name}"
+            );
+        }
     }
 
     #[test]

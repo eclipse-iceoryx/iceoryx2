@@ -11,7 +11,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 use core::time::Duration;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
 
 use iceoryx2::service::messaging_pattern::MessagingPattern;
@@ -29,32 +29,40 @@ use iceoryx2_integrations_ros2_protocol_link_adapter_zenoh::{
     RmwZenohAdapter, endpoints,
 };
 use iceoryx2_link_adapter::{
-    Adapter, EndpointTypes, PublishSubscribeEndpoints, SampleBytes, SampleBytesRef, TakeOutcome,
-    UnsupportedEndpoints,
+    Adapter, ClientRequestId, EndpointTypes, PublishSubscribeEndpoints, RequestResponseEndpoints,
+    ResponseKind, SampleBytes, SampleBytesRef, SampleBytesRefMut, SampleDestination, SampleLengths,
+    TakeOutcome, UnsupportedEndpoints,
 };
 use iceoryx2_link_backend::{Reactive, WakeHandle};
-use iceoryx2_link_conformance_tests::fixture::{AdapterFixture, Describable, PropagatesMessages};
-use iceoryx2_link_conformance_tests::testing::retry;
+use iceoryx2_link_conformance_tests::fixture::{
+    AdapterFixture, Describable, PropagatesMessages, PropagatesRequestResponseMessages,
+    ResponseMessage,
+};
+use iceoryx2_link_conformance_tests::testing::{ClientRequestIds, WakeSource, retry};
 use zenoh::Wait;
 use zenoh::handlers::FifoChannelHandler;
 use zenoh::liveliness::LivelinessToken;
 use zenoh::pubsub::{Publisher, Subscriber};
+use zenoh::query::{ConsolidationMode, Querier, Query, QueryTarget, Queryable, Reply};
 use zenoh::sample::{Locality, Sample};
 use zenoh_ext::{AdvancedPublisherBuilderExt, CacheConfig, MissDetectionConfig};
 
 use crate::discovery_tests::{
-    CHATTER, Emulator, STRING_HASH, STRING_TYPE, TIMEOUT, adapter, domain_id, string_topic,
-    zenoh_config,
+    ADD_TWO_INTS, ADD_TWO_INTS_HASH, ADD_TWO_INTS_TYPE, CHATTER, Emulator, STRING_HASH,
+    STRING_TYPE, TIMEOUT, adapter, add_two_ints, domain_id, string_topic, zenoh_config,
 };
 
 const NODE_ID: &str = "0";
 const PUBLISHER_ID: &str = "10";
 const SUBSCRIPTION_ID: &str = "11";
+const SERVER_ID: &str = "10";
+const CLIENT_ID: &str = "11";
 const ROOT: &str = "/";
 const NODE_NAME: &str = "talker";
 const CDR_LE: [u8; 4] = [0x00, 0x01, 0x00, 0x00];
 const SOURCE_TIMESTAMP: i64 = 0x18ea_b628_1944_cf1f;
 const VALUE: u64 = 7;
+const OTHER_VALUE: u64 = 8;
 const NO_HEADER: &[u8] = &[];
 const HEADER: RosHeader = RosHeader {
     gid: [0x2a; 16],
@@ -71,6 +79,7 @@ const ADVANCED_PUBLISHERS: &str = "@adv/pub/**";
 const ADVANCED_SUBSCRIBERS: &str = "@adv/sub/**";
 const BARRIER: &str = "/barrier";
 const TOKENS: u64 = 2;
+const ENDPOINTS_PER_KIND: usize = 2;
 
 pub struct SharedAdapter(Rc<RefCell<RmwZenohAdapter>>);
 
@@ -80,7 +89,7 @@ impl Adapter for SharedAdapter {
     type EndpointSettings = EndpointSettings;
     type EndpointTypes = EndpointTypes<MessageType>;
     type PublishSubscribeEndpoints = endpoints::PublishSubscribeEndpoints;
-    type RequestResponseEndpoints = UnsupportedEndpoints;
+    type RequestResponseEndpoints = endpoints::RequestResponseEndpoints;
     type EventEndpoints = UnsupportedEndpoints;
 
     fn generation(&self) -> Generation {
@@ -101,7 +110,7 @@ impl Adapter for SharedAdapter {
     fn request_response(
         &mut self,
         description: &EndpointDescription,
-    ) -> Result<UnsupportedEndpoints, OpenError> {
+    ) -> Result<endpoints::RequestResponseEndpoints, OpenError> {
         self.0.borrow_mut().request_response(description)
     }
 
@@ -226,19 +235,8 @@ impl RemoteEndpoints {
             subscriber,
             emulator,
         };
-        remote.heard(since);
+        heard(&remote.adapter, since);
         remote
-    }
-
-    fn heard(&self, since: u64) {
-        retry(
-            || match generation(&self.adapter) == since + TOKENS {
-                true => Ok(()),
-                false => Err("the adapter has not heard every token"),
-            },
-            TIMEOUT,
-        )
-        .expect("the adapter hears every token");
     }
 
     fn received(&self) -> Option<(MessageInfo, Vec<u8>)> {
@@ -260,7 +258,7 @@ impl Drop for RemoteEndpoints {
     fn drop(&mut self) {
         let since = generation(&self.adapter);
         self.tokens.clear();
-        self.heard(since);
+        heard(&self.adapter, since);
     }
 }
 
@@ -342,6 +340,289 @@ instantiate_conformance_tests!(
     RmwZenohFixture
 );
 
+pub struct RmwZenohServiceFixture(RmwZenohFixture);
+
+impl AdapterFixture for RmwZenohServiceFixture {
+    type SampleTypes = MessageType;
+    type Adapter = SharedAdapter;
+    type RemoteEndpoints = RemoteServiceEndpoints;
+
+    fn new() -> Self {
+        Self(RmwZenohFixture::new())
+    }
+
+    fn adapter(&mut self) -> SharedAdapter {
+        self.0.adapter()
+    }
+
+    fn remote_endpoints(&mut self, pattern: MessagingPattern) -> RemoteServiceEndpoints {
+        assert_that!(pattern, eq MessagingPattern::RequestResponse);
+        let adapter = self
+            .0
+            .adapter
+            .clone()
+            .expect("the adapter is created first");
+        RemoteServiceEndpoints::new(self.0.domain_id, adapter)
+    }
+}
+
+pub struct RemoteServiceEndpoints {
+    adapter: Rc<RefCell<RmwZenohAdapter>>,
+    description: EndpointDescription,
+    gid: Gid,
+    sequence_number: Cell<i64>,
+    tokens: Vec<LivelinessToken>,
+    querier: Querier<'static>,
+    queryable: Queryable<FifoChannelHandler<Query>>,
+    taken: RefCell<BTreeMap<i64, (MessageInfo, Query)>>,
+    replies: RefCell<VecDeque<(i64, FifoChannelHandler<Reply>)>>,
+    emulator: Emulator,
+}
+
+impl RemoteServiceEndpoints {
+    fn new(domain_id: usize, adapter: Rc<RefCell<RmwZenohAdapter>>) -> Self {
+        let emulator = Emulator::new(domain_id);
+
+        let description = add_two_ints();
+        let service = TopicInfo {
+            name: ADD_TWO_INTS.to_string(),
+            type_name: ADD_TWO_INTS_TYPE.to_string(),
+            type_hash: ADD_TWO_INTS_HASH.to_string(),
+            qos: description.settings.qos,
+        };
+        let server_token = Token {
+            zid: emulator.session.zid().to_string(),
+            node_id: NODE_ID.to_string(),
+            entity_id: SERVER_ID.to_string(),
+            kind: EntityKind::ServiceServer,
+            node: NodeInfo {
+                domain_id,
+                enclave: ROOT.to_string(),
+                namespace: ROOT.to_string(),
+                name: NODE_NAME.to_string(),
+            },
+            topic: Some(service.clone()),
+        };
+        let client_token = Token {
+            entity_id: CLIENT_ID.to_string(),
+            kind: EntityKind::ServiceClient,
+            ..server_token.clone()
+        };
+
+        let key = topic_key(domain_id, &service);
+        let since = generation(&adapter);
+        let queryable = emulator
+            .session
+            .declare_queryable(key.clone())
+            .complete(true)
+            .wait()
+            .expect("the queryable is declared");
+        let querier = emulator
+            .session
+            .declare_querier(key)
+            .target(QueryTarget::AllComplete)
+            .consolidation(ConsolidationMode::None)
+            .allowed_destination(Locality::Remote)
+            .wait()
+            .expect("the querier is declared");
+        let tokens = [&server_token, &client_token]
+            .into_iter()
+            .map(|token| {
+                emulator
+                    .session
+                    .liveliness()
+                    .declare_token(token.key())
+                    .wait()
+                    .expect("the token is declared")
+            })
+            .collect();
+
+        let remote = Self {
+            adapter,
+            description,
+            gid: Gid::from_token_key(&client_token.key()),
+            sequence_number: Cell::new(0),
+            tokens,
+            querier,
+            queryable,
+            taken: RefCell::new(BTreeMap::new()),
+            replies: RefCell::new(VecDeque::new()),
+            emulator,
+        };
+        heard(&remote.adapter, since);
+        remote
+    }
+}
+
+impl Drop for RemoteServiceEndpoints {
+    fn drop(&mut self) {
+        let since = generation(&self.adapter);
+        self.tokens.clear();
+        heard(&self.adapter, since);
+    }
+}
+
+impl Describable for RemoteServiceEndpoints {
+    type Settings = EndpointSettings;
+    type Types = EndpointTypes<MessageType>;
+
+    fn description(&self) -> &EndpointDescription {
+        &self.description
+    }
+
+    fn sync(&self, timeout: Duration) -> bool {
+        retry(
+            || match self
+                .querier
+                .matching_status()
+                .wait()
+                .expect("the matching status is read")
+                .matching()
+            {
+                true => Ok(()),
+                false => Err("the querier is not matched"),
+            },
+            timeout,
+        )
+        .is_ok()
+    }
+}
+
+impl PropagatesRequestResponseMessages for RemoteServiceEndpoints {
+    type Request = (i64, i64);
+    type Response = i64;
+    type RequestId = i64;
+
+    fn request(&self, n: u64) -> (i64, i64) {
+        (n as i64, n as i64)
+    }
+
+    fn response(&self, n: u64) -> i64 {
+        n as i64
+    }
+
+    fn encode_request(&self, (a, b): &(i64, i64)) -> Vec<u8> {
+        [&CDR_LE[..], &a.to_le_bytes(), &b.to_le_bytes()].concat()
+    }
+
+    fn decode_request(&self, bytes: &[u8]) -> (i64, i64) {
+        let (a, rest) = bytes[CDR_LE.len()..]
+            .split_first_chunk()
+            .expect("the CDR holds the first summand");
+        let b = rest
+            .first_chunk()
+            .expect("the CDR holds the second summand");
+        (i64::from_le_bytes(*a), i64::from_le_bytes(*b))
+    }
+
+    fn encode_response(&self, sum: &i64) -> Vec<u8> {
+        [&CDR_LE[..], &sum.to_le_bytes()].concat()
+    }
+
+    fn decode_response(&self, bytes: &[u8]) -> i64 {
+        i64::from_le_bytes(
+            *bytes[CDR_LE.len()..]
+                .first_chunk()
+                .expect("the CDR holds the sum"),
+        )
+    }
+
+    fn send_request(&self, request: (i64, i64)) -> i64 {
+        self.sequence_number.set(self.sequence_number.get() + 1);
+        let sequence_number = self.sequence_number.get();
+        let message_info = MessageInfo {
+            sequence_number,
+            source_timestamp: SOURCE_TIMESTAMP,
+            gid: self.gid,
+        };
+        let replies = self
+            .querier
+            .get()
+            .payload(self.encode_request(&request))
+            .attachment(message_info.encode())
+            .wait()
+            .expect("the request is sent");
+        self.replies
+            .borrow_mut()
+            .push_back((sequence_number, replies));
+        sequence_number
+    }
+
+    fn receive_request(&self) -> Option<(i64, (i64, i64))> {
+        let query = self.queryable.try_recv().expect("the queryable is open")?;
+        let message_info = MessageInfo::decode(
+            &query
+                .attachment()
+                .expect("the request has an attachment")
+                .to_bytes(),
+        )
+        .expect("the attachment decodes");
+        let request = self.decode_request(
+            &query
+                .payload()
+                .expect("the request has a payload")
+                .to_bytes(),
+        );
+        self.taken
+            .borrow_mut()
+            .insert(message_info.sequence_number, (message_info, query));
+        Some((message_info.sequence_number, request))
+    }
+
+    fn send_response(&self, id: i64, response: i64) {
+        let taken = self.taken.borrow();
+        let (message_info, query) = taken.get(&id).expect("the request was taken");
+        query
+            .reply(query.key_expr().clone(), self.encode_response(&response))
+            .attachment(
+                MessageInfo {
+                    source_timestamp: SOURCE_TIMESTAMP,
+                    ..*message_info
+                }
+                .encode(),
+            )
+            .wait()
+            .expect("the response is sent");
+    }
+
+    fn end_response_stream(&self, id: i64) {
+        self.taken.borrow_mut().remove(&id);
+    }
+
+    fn receive_response(&self) -> Option<(i64, ResponseMessage<i64>)> {
+        let mut replies = self.replies.borrow_mut();
+        let (sequence_number, pending) = replies.front()?;
+        match pending.try_recv() {
+            Ok(Some(reply)) => {
+                let sample = reply.result().expect("the reply is a response");
+                let message_info = MessageInfo::decode(
+                    &sample
+                        .attachment()
+                        .expect("the response has an attachment")
+                        .to_bytes(),
+                )
+                .expect("the attachment decodes");
+                let response = self.decode_response(&sample.payload().to_bytes());
+                Some((
+                    message_info.sequence_number,
+                    ResponseMessage::Response(response),
+                ))
+            }
+            Ok(None) => None,
+            Err(_) => {
+                let sequence_number = *sequence_number;
+                replies.pop_front();
+                Some((sequence_number, ResponseMessage::End))
+            }
+        }
+    }
+}
+
+instantiate_conformance_tests!(
+    iceoryx2_link_conformance_tests::adapter_request_response,
+    RmwZenohServiceFixture
+);
+
 fn take<E: PublishSubscribeEndpoints>(endpoints: &mut E) -> Option<SampleBytes> {
     let mut bytes = SampleBytes::default();
     match endpoints.take(&mut bytes).expect("taking succeeds") {
@@ -410,6 +691,17 @@ fn generation(adapter: &RefCell<RmwZenohAdapter>) -> u64 {
         Generation::At(generation) => generation,
         Generation::Untracked => panic!("the adapter tracks its generation"),
     }
+}
+
+fn heard(adapter: &RefCell<RmwZenohAdapter>, since: u64) {
+    retry(
+        || match generation(adapter) == since + TOKENS {
+            true => Ok(()),
+            false => Err("the adapter has not heard every token"),
+        },
+        TIMEOUT,
+    )
+    .expect("the adapter hears every token");
 }
 
 #[test]
@@ -746,4 +1038,664 @@ fn a_late_publisher_is_asked_for_its_history() {
     let taken = retry(|| take(&mut own).ok_or("no message arrived"), TIMEOUT)
         .expect("the history of the late publisher reaches the adapter");
     assert_that!(taken.payload, eq PAYLOAD.to_vec());
+}
+
+fn next_response<E: RequestResponseEndpoints>(
+    endpoints: &mut E,
+    held: ClientRequestId,
+) -> TakeOutcome<(ClientRequestId, ResponseKind)> {
+    retry(
+        || {
+            let mut bytes = SampleBytes::default();
+            let bytes = &mut bytes;
+            match endpoints
+                .take_response(move |id: ClientRequestId| (id == held).then_some(bytes))
+                .expect("taking succeeds")
+            {
+                TakeOutcome::Empty => Err("no response arrived"),
+                outcome => Ok(outcome),
+            }
+        },
+        TIMEOUT,
+    )
+    .expect("a response arrives")
+}
+
+fn received_request(remote: &RemoteServiceEndpoints) -> i64 {
+    retry(
+        || {
+            remote
+                .receive_request()
+                .map(|(sequence_number, _)| sequence_number)
+                .ok_or("no request arrived")
+        },
+        TIMEOUT,
+    )
+    .expect("the request reaches the remote endpoints")
+}
+
+fn send_request_to<E: RequestResponseEndpoints>(
+    endpoints: &mut E,
+    remote: &RemoteServiceEndpoints,
+    id: ClientRequestId,
+) {
+    endpoints
+        .send_request(
+            id,
+            SampleBytesRef {
+                header: NO_HEADER,
+                payload: &remote.encode_request(&remote.request(VALUE)),
+            },
+        )
+        .expect("sending the request succeeds");
+}
+
+fn responses<E: RequestResponseEndpoints>(
+    endpoints: &mut E,
+    held: ClientRequestId,
+    takes: usize,
+) -> Vec<(ClientRequestId, ResponseKind)> {
+    (0..takes)
+        .filter_map(|_| match next_response(endpoints, held) {
+            TakeOutcome::Taken(taken) => Some(taken),
+            _ => None,
+        })
+        .collect()
+}
+
+fn opened(
+    adapter: &mut SharedAdapter,
+    remote: &RemoteServiceEndpoints,
+) -> endpoints::RequestResponseEndpoints {
+    let since = generation(&adapter.0);
+    let own = adapter
+        .request_response(remote.description())
+        .expect("the adapter's endpoints open");
+    heard(&adapter.0, since);
+    own
+}
+
+fn woken(source: &WakeSource) {
+    retry(
+        || match source.woken() {
+            true => Ok(()),
+            false => Err("the adapter was not woken"),
+        },
+        TIMEOUT,
+    )
+    .expect("the adapter is woken");
+}
+
+#[test]
+fn request_and_reply_attachments_carry_the_sequence_number_and_gid_of_the_client() {
+    let mut fixture = RmwZenohServiceFixture::new();
+    let mut adapter = fixture.adapter();
+    let remote = fixture.remote_endpoints(MessagingPattern::RequestResponse);
+    let mut own = adapter
+        .request_response(remote.description())
+        .expect("the adapter's endpoints open");
+    assert_that!(remote.sync(TIMEOUT), eq true);
+
+    let sequence_number = remote.send_request(remote.request(VALUE));
+    let mut taken = SampleBytes::default();
+    let id = retry(
+        || match own.take_request(&mut taken).expect("taking succeeds") {
+            TakeOutcome::Taken(id) => Ok(id),
+            _ => Err("no request arrived"),
+        },
+        TIMEOUT,
+    )
+    .expect("the request reaches the adapter");
+    let sent = MessageInfo {
+        sequence_number,
+        source_timestamp: SOURCE_TIMESTAMP,
+        gid: remote.gid,
+    };
+    assert_that!(taken.header, eq bytes_of(&RosHeader::from(&sent)));
+
+    own.send_response(
+        &id,
+        SampleBytesRef {
+            header: NO_HEADER,
+            payload: PAYLOAD,
+        },
+    )
+    .expect("sending the response succeeds");
+    let reply = retry(
+        || {
+            remote.replies.borrow()[0]
+                .1
+                .try_recv()
+                .expect("the reply channel is open")
+                .ok_or("no reply arrived")
+        },
+        TIMEOUT,
+    )
+    .expect("the reply reaches the remote endpoints");
+    let replied = MessageInfo::decode(
+        &reply
+            .result()
+            .expect("the reply is a response")
+            .attachment()
+            .expect("the reply has an attachment")
+            .to_bytes(),
+    )
+    .expect("the attachment decodes");
+    assert_that!(
+        (replied.sequence_number, replied.gid),
+        eq(sequence_number, remote.gid)
+    );
+
+    let ids = ClientRequestIds::new();
+    send_request_to(&mut own, &remote, ids.next());
+    let query = retry(
+        || {
+            remote
+                .queryable
+                .try_recv()
+                .expect("the queryable is open")
+                .ok_or("no request arrived")
+        },
+        TIMEOUT,
+    )
+    .expect("the request reaches the remote endpoints");
+    let own_gid = retry(
+        || {
+            remote
+                .emulator
+                .tokens()
+                .iter()
+                .find_map(|key| match Token::parse(key).expect("the token parses") {
+                    token
+                        if token.kind == EntityKind::ServiceClient
+                            && token.zid != remote.emulator.session.zid().to_string() =>
+                    {
+                        Some(Gid::from_token_key(key))
+                    }
+                    _ => None,
+                })
+                .ok_or("the adapter's client is not seen")
+        },
+        TIMEOUT,
+    )
+    .expect("the adapter's client is seen");
+    let requested = MessageInfo::decode(
+        &query
+            .attachment()
+            .expect("the request has an attachment")
+            .to_bytes(),
+    )
+    .expect("the attachment decodes");
+    assert_that!((requested.sequence_number, requested.gid), eq(1, own_gid));
+}
+
+#[test]
+fn the_first_of_two_replies_ends_the_stream_and_the_second_is_dropped() {
+    let mut fixture = RmwZenohServiceFixture::new();
+    let mut adapter = fixture.adapter();
+    let first = fixture.remote_endpoints(MessagingPattern::RequestResponse);
+    let second = fixture.remote_endpoints(MessagingPattern::RequestResponse);
+    let mut own = adapter
+        .request_response(first.description())
+        .expect("the adapter's endpoints open");
+    let ids = ClientRequestIds::new();
+    let id = ids.next();
+
+    send_request_to(&mut own, &first, id);
+    for remote in [&first, &second] {
+        let sequence_number = received_request(remote);
+        remote.send_response(sequence_number, remote.response(VALUE));
+        remote.end_response_stream(sequence_number);
+    }
+
+    assert_that!(responses(&mut own, id, 4), eq vec![(id, ResponseKind::Response), (id, ResponseKind::End)]);
+}
+
+#[test]
+fn error_replies_and_replies_without_the_sequence_number_and_gid_of_a_request_are_dropped() {
+    let mut fixture = RmwZenohServiceFixture::new();
+    let mut adapter = fixture.adapter();
+    let remote = fixture.remote_endpoints(MessagingPattern::RequestResponse);
+    let mut own = adapter
+        .request_response(remote.description())
+        .expect("the adapter's endpoints open");
+    let ids = ClientRequestIds::new();
+    let id = ids.next();
+
+    send_request_to(&mut own, &remote, id);
+    let sequence_number = received_request(&remote);
+    {
+        let taken = remote.taken.borrow();
+        let (message_info, query) = taken.get(&sequence_number).expect("the request was taken");
+        for attachment in [
+            None,
+            Some(
+                MessageInfo {
+                    sequence_number: sequence_number + 1,
+                    ..*message_info
+                }
+                .encode(),
+            ),
+            Some(
+                MessageInfo {
+                    gid: remote.gid,
+                    ..*message_info
+                }
+                .encode(),
+            ),
+        ] {
+            query
+                .reply(query.key_expr().clone(), PAYLOAD)
+                .attachment(attachment)
+                .wait()
+                .expect("the reply is sent");
+        }
+        query
+            .reply_err(PAYLOAD)
+            .wait()
+            .expect("the error reply is sent");
+    }
+    remote.send_response(sequence_number, remote.response(VALUE));
+    remote.end_response_stream(sequence_number);
+
+    assert_that!(responses(&mut own, id, 6), eq vec![(id, ResponseKind::Response), (id, ResponseKind::End)]);
+}
+
+#[test]
+fn a_request_no_server_answers_ends_its_stream_and_wakes_the_adapter() {
+    let mut fixture = RmwZenohServiceFixture::new();
+    let mut adapter = fixture.adapter();
+    let remote = fixture.remote_endpoints(MessagingPattern::RequestResponse);
+    let mut own = opened(&mut adapter, &remote);
+    let source = WakeSource::new();
+    adapter.attach(source.wake.clone());
+    let ids = ClientRequestIds::new();
+    let id = ids.next();
+
+    send_request_to(&mut own, &remote, id);
+    let sequence_number = received_request(&remote);
+    assert_that!(source.woken(), eq false);
+    remote.end_response_stream(sequence_number);
+
+    woken(&source);
+    assert_that!(next_response(&mut own, id), eq TakeOutcome::Taken((id, ResponseKind::End)));
+}
+
+#[test]
+fn an_adapter_is_woken_by_a_request() {
+    let mut fixture = RmwZenohServiceFixture::new();
+    let mut adapter = fixture.adapter();
+    let remote = fixture.remote_endpoints(MessagingPattern::RequestResponse);
+    let _own = opened(&mut adapter, &remote);
+    let source = WakeSource::new();
+    adapter.attach(source.wake.clone());
+    assert_that!(source.woken(), eq false);
+    assert_that!(remote.sync(TIMEOUT), eq true);
+
+    remote.send_request(remote.request(VALUE));
+
+    woken(&source);
+}
+
+#[test]
+fn an_adapter_is_woken_by_a_response() {
+    let mut fixture = RmwZenohServiceFixture::new();
+    let mut adapter = fixture.adapter();
+    let remote = fixture.remote_endpoints(MessagingPattern::RequestResponse);
+    let mut own = opened(&mut adapter, &remote);
+    let source = WakeSource::new();
+    adapter.attach(source.wake.clone());
+    let ids = ClientRequestIds::new();
+
+    send_request_to(&mut own, &remote, ids.next());
+    let sequence_number = received_request(&remote);
+    assert_that!(source.woken(), eq false);
+    remote.send_response(sequence_number, remote.response(VALUE));
+
+    woken(&source);
+}
+
+#[test]
+fn every_service_endpoint_has_its_own_entity_id() {
+    let domain_id = domain_id();
+    let emulator = Emulator::new(domain_id);
+    let mut adapter = adapter(domain_id, zenoh_config());
+    let _first = adapter
+        .request_response(&add_two_ints())
+        .expect("the adapter's endpoints open");
+    let _second = adapter
+        .request_response(&add_two_ints())
+        .expect("the adapter's endpoints open");
+
+    let keys = retry(
+        || match emulator.tokens() {
+            keys if keys.len() == GATEWAY_TOKENS => Ok(keys),
+            _ => Err("the gateway's tokens are not seen"),
+        },
+        TIMEOUT,
+    )
+    .expect("the gateway's tokens are seen");
+    let tokens: Vec<Token> = keys
+        .iter()
+        .map(|key| Token::parse(key).expect("the token parses"))
+        .collect();
+    let entity_ids: BTreeSet<&str> = tokens
+        .iter()
+        .map(|token| token.entity_id.as_str())
+        .collect();
+    assert_that!(entity_ids.len(), eq GATEWAY_TOKENS);
+    for kind in [EntityKind::ServiceServer, EntityKind::ServiceClient] {
+        assert_that!(tokens.iter().filter(|token| token.kind == kind).count(), eq ENDPOINTS_PER_KIND);
+    }
+}
+
+struct Declining;
+
+impl<'a> SampleDestination<'a> for Declining {
+    fn for_lengths(self, _: SampleLengths) -> Option<SampleBytesRefMut<'a>> {
+        None
+    }
+}
+
+fn next_request<E: RequestResponseEndpoints>(endpoints: &mut E) -> TakeOutcome<E::ServerRequestId> {
+    retry(
+        || match endpoints
+            .take_request(&mut SampleBytes::default())
+            .expect("taking succeeds")
+        {
+            TakeOutcome::Empty => Err("no request arrived"),
+            outcome => Ok(outcome),
+        },
+        TIMEOUT,
+    )
+    .expect("a request arrives")
+}
+
+fn next_message(remote: &RemoteServiceEndpoints) -> (i64, ResponseMessage<i64>) {
+    retry(
+        || remote.receive_response().ok_or("no response arrived"),
+        TIMEOUT,
+    )
+    .expect("a response arrives")
+}
+
+#[test]
+fn a_reply_with_the_sequence_number_of_another_request_is_dropped() {
+    let mut fixture = RmwZenohServiceFixture::new();
+    let mut adapter = fixture.adapter();
+    let remote = fixture.remote_endpoints(MessagingPattern::RequestResponse);
+    let mut own = adapter
+        .request_response(remote.description())
+        .expect("the adapter's endpoints open");
+    let ids = ClientRequestIds::new();
+    let first = ids.next();
+    let second = ids.next();
+
+    send_request_to(&mut own, &remote, first);
+    send_request_to(&mut own, &remote, second);
+    let first_sequence_number = received_request(&remote);
+    let second_sequence_number = received_request(&remote);
+    {
+        let taken = remote.taken.borrow();
+        let (message_info, query) = taken
+            .get(&first_sequence_number)
+            .expect("the request was taken");
+        query
+            .reply(
+                query.key_expr().clone(),
+                remote.encode_response(&remote.response(VALUE)),
+            )
+            .attachment(
+                MessageInfo {
+                    sequence_number: second_sequence_number,
+                    ..*message_info
+                }
+                .encode(),
+            )
+            .wait()
+            .expect("the reply is sent");
+    }
+    remote.send_response(second_sequence_number, remote.response(OTHER_VALUE));
+
+    let outcomes: Vec<_> = (0..3)
+        .map(|_| {
+            retry(
+                || {
+                    let mut bytes = SampleBytes::default();
+                    let destination = {
+                        let bytes = &mut bytes;
+                        move |id: ClientRequestId| (id == second).then_some(bytes)
+                    };
+                    match own.take_response(destination).expect("taking succeeds") {
+                        TakeOutcome::Empty => Err("no response arrived"),
+                        outcome => Ok((outcome, bytes.payload)),
+                    }
+                },
+                TIMEOUT,
+            )
+            .expect("a response arrives")
+        })
+        .filter_map(|(outcome, payload)| match outcome {
+            TakeOutcome::Taken(taken) => Some((taken, payload)),
+            _ => None,
+        })
+        .collect();
+    assert_that!(outcomes, eq vec![
+        (
+            (second, ResponseKind::Response),
+            remote.encode_response(&remote.response(OTHER_VALUE)),
+        ),
+        ((second, ResponseKind::End), vec![]),
+    ]);
+}
+
+#[test]
+fn requests_without_an_attachment_or_a_payload_are_skipped() {
+    let mut fixture = RmwZenohServiceFixture::new();
+    let mut adapter = fixture.adapter();
+    let remote = fixture.remote_endpoints(MessagingPattern::RequestResponse);
+    let mut own = adapter
+        .request_response(remote.description())
+        .expect("the adapter's endpoints open");
+    assert_that!(remote.sync(TIMEOUT), eq true);
+
+    let key = remote.querier.key_expr().clone();
+    let _without_attachment = remote
+        .emulator
+        .session
+        .get(key.clone())
+        .payload(remote.encode_request(&remote.request(VALUE)))
+        .target(QueryTarget::AllComplete)
+        .allowed_destination(Locality::Remote)
+        .wait()
+        .expect("the request without an attachment is sent");
+    let _without_payload = remote
+        .emulator
+        .session
+        .get(key)
+        .attachment(
+            MessageInfo {
+                sequence_number: 0,
+                source_timestamp: SOURCE_TIMESTAMP,
+                gid: remote.gid,
+            }
+            .encode(),
+        )
+        .target(QueryTarget::AllComplete)
+        .allowed_destination(Locality::Remote)
+        .wait()
+        .expect("the request without a payload is sent");
+    let sequence_number = remote.send_request(remote.request(VALUE));
+
+    let outcomes: Vec<_> = (0..3).map(|_| next_request(&mut own)).collect();
+    assert_that!(outcomes, eq vec![
+        TakeOutcome::Skipped,
+        TakeOutcome::Skipped,
+        TakeOutcome::Taken((remote.gid, sequence_number)),
+    ]);
+}
+
+#[test]
+fn a_second_response_to_a_request_is_dropped_and_the_first_ends_the_query() {
+    let mut fixture = RmwZenohServiceFixture::new();
+    let mut adapter = fixture.adapter();
+    let remote = fixture.remote_endpoints(MessagingPattern::RequestResponse);
+    let mut own = adapter
+        .request_response(remote.description())
+        .expect("the adapter's endpoints open");
+    assert_that!(remote.sync(TIMEOUT), eq true);
+
+    let sequence_number = remote.send_request(remote.request(VALUE));
+    let TakeOutcome::Taken(id) = next_request(&mut own) else {
+        panic!("the request is taken");
+    };
+    for value in [VALUE, OTHER_VALUE] {
+        own.send_response(
+            &id,
+            SampleBytesRef {
+                header: NO_HEADER,
+                payload: &remote.encode_response(&remote.response(value)),
+            },
+        )
+        .expect("sending the response succeeds");
+    }
+
+    let messages: Vec<_> = (0..2).map(|_| next_message(&remote)).collect();
+    assert_that!(messages, eq vec![
+        (sequence_number, ResponseMessage::Response(remote.response(VALUE))),
+        (sequence_number, ResponseMessage::End),
+    ]);
+}
+
+#[test]
+fn ending_a_request_without_a_response_ends_its_query() {
+    let mut fixture = RmwZenohServiceFixture::new();
+    let mut adapter = fixture.adapter();
+    let remote = fixture.remote_endpoints(MessagingPattern::RequestResponse);
+    let mut own = adapter
+        .request_response(remote.description())
+        .expect("the adapter's endpoints open");
+    assert_that!(remote.sync(TIMEOUT), eq true);
+
+    let sequence_number = remote.send_request(remote.request(VALUE));
+    let TakeOutcome::Taken(id) = next_request(&mut own) else {
+        panic!("the request is taken");
+    };
+    own.end_response_stream(id)
+        .expect("ending the response stream succeeds");
+
+    assert_that!(
+        next_message(&remote),
+        eq(sequence_number, ResponseMessage::End)
+    );
+}
+
+#[test]
+fn a_declined_response_still_ends_its_stream() {
+    let mut fixture = RmwZenohServiceFixture::new();
+    let mut adapter = fixture.adapter();
+    let remote = fixture.remote_endpoints(MessagingPattern::RequestResponse);
+    let mut own = adapter
+        .request_response(remote.description())
+        .expect("the adapter's endpoints open");
+    let ids = ClientRequestIds::new();
+    let id = ids.next();
+
+    send_request_to(&mut own, &remote, id);
+    let sequence_number = received_request(&remote);
+    remote.send_response(sequence_number, remote.response(VALUE));
+
+    let declined = retry(
+        || match own
+            .take_response(|_: ClientRequestId| Some(Declining))
+            .expect("taking succeeds")
+        {
+            TakeOutcome::Empty => Err("no response arrived"),
+            outcome => Ok(outcome),
+        },
+        TIMEOUT,
+    )
+    .expect("a response arrives");
+    assert_that!(declined, eq TakeOutcome::Declined);
+    assert_that!(next_response(&mut own, id), eq TakeOutcome::Taken((id, ResponseKind::End)));
+}
+
+#[test]
+fn a_request_with_the_sequence_number_and_gid_of_a_taken_one_is_skipped() {
+    let mut fixture = RmwZenohServiceFixture::new();
+    let mut adapter = fixture.adapter();
+    let remote = fixture.remote_endpoints(MessagingPattern::RequestResponse);
+    let mut own = adapter
+        .request_response(remote.description())
+        .expect("the adapter's endpoints open");
+    assert_that!(remote.sync(TIMEOUT), eq true);
+
+    let sequence_number = remote.send_request(remote.request(VALUE));
+    remote.sequence_number.set(sequence_number - 1);
+    remote.send_request(remote.request(OTHER_VALUE));
+    let outcomes: Vec<_> = (0..2).map(|_| next_request(&mut own)).collect();
+    assert_that!(outcomes, eq vec![TakeOutcome::Taken((remote.gid, sequence_number)), TakeOutcome::Skipped]);
+
+    own.send_response(
+        &(remote.gid, sequence_number),
+        SampleBytesRef {
+            header: NO_HEADER,
+            payload: &remote.encode_response(&remote.response(VALUE)),
+        },
+    )
+    .expect("sending the response succeeds");
+    assert_that!(
+        next_message(&remote),
+        eq(
+            sequence_number,
+            ResponseMessage::Response(remote.response(VALUE))
+        )
+    );
+}
+
+#[test]
+fn a_request_above_the_depth_ends_the_oldest_untaken_request() {
+    let mut fixture = RmwZenohServiceFixture::new();
+    let mut adapter = fixture.adapter();
+    let remote = fixture.remote_endpoints(MessagingPattern::RequestResponse);
+    let mut own = adapter
+        .request_response(remote.description())
+        .expect("the adapter's endpoints open");
+    assert_that!(remote.sync(TIMEOUT), eq true);
+
+    let oldest = remote.send_request(remote.request(VALUE));
+    for _ in 0..remote.description.settings.qos.depth {
+        remote.send_request(remote.request(VALUE));
+    }
+
+    assert_that!(next_message(&remote), eq(oldest, ResponseMessage::End));
+    assert_that!(next_request(&mut own), eq TakeOutcome::Taken((remote.gid, oldest + 1)));
+}
+
+#[test]
+fn dropped_endpoints_withdraw_their_tokens_and_their_server() {
+    let mut fixture = RmwZenohServiceFixture::new();
+    let mut adapter = fixture.adapter();
+    let remote = fixture.remote_endpoints(MessagingPattern::RequestResponse);
+    let since = generation(&adapter.0);
+    let own = opened(&mut adapter, &remote);
+    assert_that!(remote.sync(TIMEOUT), eq true);
+
+    drop(own);
+
+    heard(&adapter.0, since + TOKENS);
+    retry(
+        || match remote
+            .querier
+            .matching_status()
+            .wait()
+            .expect("the matching status is read")
+            .matching()
+        {
+            true => Err("the querier is still matched"),
+            false => Ok(()),
+        },
+        TIMEOUT,
+    )
+    .expect("the adapter's queryable is withdrawn");
 }

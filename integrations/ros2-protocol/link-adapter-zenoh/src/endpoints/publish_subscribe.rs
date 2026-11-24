@@ -12,16 +12,16 @@
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use iceoryx2_integrations_ros2_interop::RosHeader;
-use iceoryx2_link_adapter::{SampleBytesRef, SampleDestination, SampleLengths, TakeOutcome};
+use iceoryx2_link_adapter::{SampleBytesRef, SampleDestination, TakeOutcome};
 use iceoryx2_log::{fail, origin};
 use zenoh::Wait;
 use zenoh::liveliness::LivelinessToken;
 use zenoh::sample::Sample;
 use zenoh_ext::{AdvancedPublisher, AdvancedSubscriber};
 
+use super::{source_timestamp, write_message};
 use crate::codec::{Gid, MessageInfo};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,10 +95,7 @@ impl iceoryx2_link_adapter::PublishSubscribeEndpoints for PublishSubscribeEndpoi
                 self.sequence_number += 1;
                 MessageInfo {
                     sequence_number: self.sequence_number,
-                    source_timestamp: SystemTime::now()
-                        .duration_since(UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .as_nanos() as i64,
+                    source_timestamp: source_timestamp(),
                     gid: self.gid,
                 }
             }
@@ -150,22 +147,9 @@ impl iceoryx2_link_adapter::PublishSubscribeEndpoints for PublishSubscribeEndpoi
             return Ok(TakeOutcome::Skipped);
         }
 
-        let payload = received.payload().to_bytes();
-        let lengths = SampleLengths {
-            header: size_of::<RosHeader>(),
-            payload: payload.len(),
-        };
-        let Some(locations) = destination.for_lengths(lengths) else {
+        if !write_message(destination, &message_info, &received.payload().to_bytes()) {
             return Ok(TakeOutcome::Declined);
-        };
-        let header = RosHeader::from(&message_info);
-        let (gid, rest) = locations.header.split_at_mut(size_of_val(&header.gid));
-        let (source_timestamp_ns, sequence_number) =
-            rest.split_at_mut(size_of_val(&header.source_timestamp_ns));
-        gid.copy_from_slice(&header.gid);
-        source_timestamp_ns.copy_from_slice(&header.source_timestamp_ns.to_ne_bytes());
-        sequence_number.copy_from_slice(&header.sequence_number.to_ne_bytes());
-        locations.payload.copy_from_slice(&payload);
+        }
 
         Ok(TakeOutcome::Taken(()))
     }

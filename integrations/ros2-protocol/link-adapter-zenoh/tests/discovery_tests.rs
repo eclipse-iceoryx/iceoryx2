@@ -33,6 +33,9 @@ const SCOUTING_DELAY_MS: u64 = 50;
 const DOMAIN_IDS_PER_PROCESS: usize = 65_536;
 const ZID_PREFIX: &str = "1ce";
 const ZID_KEY: &str = "id";
+const MULTICAST_ADDRESS_KEY: &str = "scouting/multicast/address";
+const FIRST_MULTICAST_PORT: u32 = 10_000;
+const MULTICAST_PORTS: u32 = 20_000;
 const ENCLAVE: &str = "/";
 const NAMESPACE: &str = "/";
 const NODE_NAME: &str = "talker";
@@ -50,7 +53,7 @@ const GATEWAY_NODE_KEY_SUFFIX: &str = "0/0/NN/%/%ns/gateway";
 pub(crate) const CHATTER: &str = "/chatter";
 const STATUS: &str = "/status";
 const ROSOUT: &str = "/rosout";
-const ADD_TWO_INTS: &str = "/add_two_ints";
+pub(crate) const ADD_TWO_INTS: &str = "/add_two_ints";
 const GET_PARAMETERS: &str = "/talker/get_parameters";
 pub(crate) const STRING_TYPE: &str = "std_msgs::msg::dds_::String_";
 const STRING_ROS_TYPE: &str = "std_msgs/msg/String";
@@ -59,11 +62,13 @@ pub(crate) const STRING_HASH: &str =
 const INT_TYPE: &str = "std_msgs::msg::dds_::Int64_";
 const LOG_TYPE: &str = "rcl_interfaces::msg::dds_::Log_";
 const GET_PARAMETERS_TYPE: &str = "rcl_interfaces::srv::dds_::GetParameters_";
+const SEND_GOAL: &str = "/fibonacci/_action/send_goal";
+const SEND_GOAL_TYPE: &str = "action_tutorials_interfaces::action::dds_::Fibonacci_SendGoal_";
 const NO_HASH: &str = "TypeHashNotSupported";
-const ADD_TWO_INTS_TYPE: &str = "example_interfaces::srv::dds_::AddTwoInts_";
+pub(crate) const ADD_TWO_INTS_TYPE: &str = "example_interfaces::srv::dds_::AddTwoInts_";
 const ADD_TWO_INTS_REQUEST: &str = "example_interfaces/srv/AddTwoInts_Request";
 const ADD_TWO_INTS_RESPONSE: &str = "example_interfaces/srv/AddTwoInts_Response";
-const ADD_TWO_INTS_HASH: &str =
+pub(crate) const ADD_TWO_INTS_HASH: &str =
     "RIHS01_e118de6bf5eeb66a2491b5bda11202e7b68f198d6f67922cf30364858239c81a";
 const PARAMETER_EVENTS: &str = "/parameter_events";
 const PARAMETER_EVENT_TYPE: &str = "rcl_interfaces::msg::dds_::ParameterEvent_";
@@ -98,6 +103,15 @@ pub(crate) fn zenoh_config() -> zenoh::Config {
         .scouting
         .set_delay(Some(SCOUTING_DELAY_MS))
         .expect("the scouting delay is set");
+    config
+        .insert_json5(
+            MULTICAST_ADDRESS_KEY,
+            &format!(
+                "\"224.0.0.224:{}\"",
+                FIRST_MULTICAST_PORT + std::process::id() % MULTICAST_PORTS
+            ),
+        )
+        .expect("the scouting address is set");
     config
 }
 
@@ -159,6 +173,25 @@ pub(crate) fn string_topic(name: &str) -> EndpointDescription {
             type_name: STRING_ROS_TYPE.to_string(),
             type_hash: STRING_HASH.to_string(),
         }),
+    }
+}
+
+pub(crate) fn add_two_ints() -> EndpointDescription {
+    EndpointDescription {
+        settings: EndpointSettings {
+            name: EndpointName::Service(ADD_TWO_INTS.to_string()),
+            qos: qos(),
+        },
+        types: EndpointTypes::RequestResponse {
+            request: MessageType {
+                type_name: ADD_TWO_INTS_REQUEST.to_string(),
+                type_hash: ADD_TWO_INTS_HASH.to_string(),
+            },
+            response: MessageType {
+                type_name: ADD_TWO_INTS_RESPONSE.to_string(),
+                type_hash: ADD_TWO_INTS_HASH.to_string(),
+            },
+        },
     }
 }
 
@@ -308,25 +341,7 @@ fn remote_service_is_listed_with_request_and_response_types() {
         ADD_TWO_INTS_HASH,
     );
 
-    wait_for_listing(
-        &adapter,
-        &[EndpointDescription {
-            settings: EndpointSettings {
-                name: EndpointName::Service(ADD_TWO_INTS.to_string()),
-                qos: qos(),
-            },
-            types: EndpointTypes::RequestResponse {
-                request: MessageType {
-                    type_name: ADD_TWO_INTS_REQUEST.to_string(),
-                    type_hash: ADD_TWO_INTS_HASH.to_string(),
-                },
-                response: MessageType {
-                    type_name: ADD_TWO_INTS_RESPONSE.to_string(),
-                    type_hash: ADD_TWO_INTS_HASH.to_string(),
-                },
-            },
-        }],
-    );
+    wait_for_listing(&adapter, &[add_two_ints()]);
 }
 
 #[test]
@@ -518,6 +533,32 @@ fn parameter_events_topic_is_not_listed() {
 }
 
 #[test]
+fn action_services_are_not_listed() {
+    let domain_id = domain_id();
+    let adapter = adapter(domain_id, zenoh_config());
+    let mut emulator = Emulator::new(domain_id);
+    let zid = emulator.zid();
+
+    let _send_goal = emulator.declare(
+        &zid,
+        EntityKind::ServiceServer,
+        SEND_GOAL,
+        SEND_GOAL_TYPE,
+        NO_HASH,
+    );
+    let _chatter = emulator.declare(
+        &zid,
+        EntityKind::Publisher,
+        CHATTER,
+        STRING_TYPE,
+        STRING_HASH,
+    );
+    wait_for_changes(&adapter, TWO_TOKENS);
+
+    assert_that!(listed(&adapter), eq vec![string_topic(CHATTER)]);
+}
+
+#[test]
 fn type_description_service_is_not_listed() {
     let domain_id = domain_id();
     let adapter = adapter(domain_id, zenoh_config());
@@ -632,13 +673,36 @@ fn malformed_token_leaves_the_generation_and_the_listing_unchanged() {
 }
 
 #[test]
-fn request_response_and_event_endpoints_are_unsupported() {
+fn event_endpoints_are_unsupported() {
     let domain_id = domain_id();
     let mut adapter = adapter(domain_id, zenoh_config());
     let description = string_topic(CHATTER);
 
-    assert_that!(adapter.request_response(&description).err(), eq Some(OpenError::UnsupportedPattern));
     assert_that!(adapter.event(&description).err(), eq Some(OpenError::UnsupportedPattern));
+}
+
+#[test]
+fn request_response_endpoints_of_a_topic_are_unsupported() {
+    let domain_id = domain_id();
+    let mut adapter = adapter(domain_id, zenoh_config());
+    let mut description = add_two_ints();
+    description.settings.name = EndpointName::Topic(CHATTER.to_string());
+
+    assert_that!(adapter.request_response(&description).err(), eq Some(OpenError::UnsupportedPattern));
+}
+
+#[test]
+fn request_response_endpoints_of_a_type_that_is_no_ros_request_type_are_refused() {
+    let domain_id = domain_id();
+    let mut adapter = adapter(domain_id, zenoh_config());
+    for type_name in [ADD_TWO_INTS_TYPE, ADD_TWO_INTS_RESPONSE, STRING_ROS_TYPE] {
+        let mut description = add_two_ints();
+        if let EndpointTypes::RequestResponse { request, .. } = &mut description.types {
+            request.type_name = type_name.to_string();
+        }
+
+        assert_that!(adapter.request_response(&description).err(), eq Some(OpenError::TypeName));
+    }
 }
 
 #[test]
