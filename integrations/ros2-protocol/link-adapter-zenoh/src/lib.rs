@@ -19,6 +19,7 @@
 mod adapter;
 pub mod codec;
 mod endpoint_description;
+pub mod endpoints;
 mod graph;
 
 pub use adapter::{Config, CreationError, ListError, OpenError, RmwZenohAdapter};
