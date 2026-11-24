@@ -16,7 +16,7 @@ use iceoryx2::service::service_name::ServiceName;
 use iceoryx2_link_adapter::Mapping;
 use iceoryx2_link_backend::AllowList;
 use iceoryx2_link_backend::service_description::{
-    Identified, PatternSettings, PublishSubscribeSettings, ServiceSettings,
+    Identified, PatternSettings, PublishSubscribeSettings, RequestResponseSettings, ServiceSettings,
 };
 use iceoryx2_log::{origin, warn};
 
@@ -24,14 +24,18 @@ use crate::codec::{Durability, History, QosProfile, Reliability};
 use crate::endpoint_description::{EndpointName, EndpointSettings};
 
 const TOPIC_PREFIX: &str = "ros2://topics";
+const SERVICE_PREFIX: &str = "ros2://services";
+const SERVICE_DEPTH: usize = 10;
 const NAME_SEPARATOR: char = '/';
 
-/// Maps services named after a ROS 2 topic to that topic.
+/// Maps services named after a ROS 2 topic or service to that endpoint.
 ///
 /// A service named `ros2://topics/<topic>` maps to the topic `/<topic>`
-/// and back, for the topics the provided [`AllowList`] admits. Settings the
-/// QoS profile does not provide take the defaults of the iceoryx2
-/// configuration the mapping is created with.
+/// and back, and a service named `ros2://services/<service>` to the ROS 2
+/// service `/<service>`, for the names the provided [`AllowList`] admits.
+/// Settings the QoS profile does not provide take the defaults of the
+/// iceoryx2 configuration the mapping is created with. A ROS 2 service takes
+/// the default service QoS, depth 10.
 #[derive(Debug, Default, Clone)]
 pub struct PrefixMapping {
     allowlist: AllowList,
@@ -51,24 +55,33 @@ impl Mapping for PrefixMapping {
     fn local(&self, remote: &EndpointSettings) -> Result<Option<ServiceSettings>, Self::Error> {
         let origin = origin!("PrefixMapping::local");
 
-        let EndpointName::Topic(topic) = &remote.name else {
-            return Ok(None);
+        let (prefix, name) = match &remote.name {
+            EndpointName::Topic(topic) => (TOPIC_PREFIX, topic),
+            EndpointName::Service(service) => (SERVICE_PREFIX, service),
         };
-        if !self.allowlist.admits(topic) {
+        if !self.allowlist.admits(name) {
             return Ok(None);
         }
 
-        let service_name = match ServiceName::new(&format!("{TOPIC_PREFIX}{topic}")) {
+        let service_name = match ServiceName::new(&format!("{prefix}{name}")) {
             Ok(service_name) => service_name,
             Err(error) => {
                 warn!(
                     from origin,
                     "'{}' cannot be mapped to a valid iceoryx2 service name and is not covered: {}",
-                    topic, error
+                    name, error
                 );
                 return Ok(None);
             }
         };
+        if let EndpointName::Service(_) = remote.name {
+            return Ok(Some(ServiceSettings::new(
+                service_name,
+                PatternSettings::RequestResponse(RequestResponseSettings::from_config(
+                    &self.config,
+                )),
+            )));
+        }
 
         let defaults = &self.config.defaults.publish_subscribe;
         let qos = remote.qos;
@@ -96,23 +109,34 @@ impl Mapping for PrefixMapping {
     }
 
     fn remote(&self, local: &ServiceSettings) -> Result<Option<EndpointSettings>, Self::Error> {
-        let PatternSettings::PublishSubscribe(settings) = &local.pattern else {
-            return Ok(None);
+        let prefix = match &local.pattern {
+            PatternSettings::PublishSubscribe(_) => TOPIC_PREFIX,
+            PatternSettings::RequestResponse(_) => SERVICE_PREFIX,
+            PatternSettings::Event(_) => return Ok(None),
         };
         let service_name = local.id();
-        let Some(topic) = service_name
+        let Some(name) = service_name
             .as_str()
-            .strip_prefix(TOPIC_PREFIX)
-            .filter(|topic| topic.starts_with(NAME_SEPARATOR))
+            .strip_prefix(prefix)
+            .filter(|name| name.starts_with(NAME_SEPARATOR))
         else {
             return Ok(None);
         };
-        if !self.allowlist.admits(topic) {
+        if !self.allowlist.admits(name) {
             return Ok(None);
         }
+        let PatternSettings::PublishSubscribe(settings) = &local.pattern else {
+            return Ok(Some(EndpointSettings {
+                name: EndpointName::Service(name.to_string()),
+                qos: QosProfile {
+                    depth: SERVICE_DEPTH,
+                    ..QosProfile::default()
+                },
+            }));
+        };
 
         Ok(Some(EndpointSettings {
-            name: EndpointName::Topic(topic.to_string()),
+            name: EndpointName::Topic(name.to_string()),
             qos: QosProfile {
                 reliability: Reliability::Reliable,
                 durability: match settings.history_size {
@@ -143,6 +167,11 @@ mod tests {
     const OTHER_SERVICE: &str = "robot/chatter";
     const ALLOWED: &str = "/robot/*";
     const DEPTH: usize = 7;
+    const ROS_SERVICE: &str = "/robot/add_two_ints";
+    const SERVICE_OF_A_ROS_SERVICE: &str = "ros2://services/robot/add_two_ints";
+    const SERVICES_QOS: &str = "::,10:,:,:,,";
+    const SERVICE_GLUED_TO_ITS_PREFIX: &str = "ros2://servicesadd_two_ints";
+    const TOPIC_GLUED_TO_ITS_PREFIX: &str = "ros2://topicschatter";
 
     fn settings(history_size: usize, safe_overflow: bool) -> ServiceSettings {
         ServiceSettings::new(
@@ -196,6 +225,63 @@ mod tests {
 
         assert_that!(sut.local(&topic(QosProfile::default())), eq Ok(None));
         assert_that!(sut.remote(&settings(0, true)), eq Ok(None));
+    }
+
+    #[test]
+    fn a_ros_service_and_its_request_response_service_map_to_each_other() {
+        let sut = PrefixMapping::new(
+            AllowList::new(&[ALLOWED]),
+            iceoryx2::config::Config::default(),
+        );
+        let ros_service = EndpointSettings {
+            name: EndpointName::Service(ROS_SERVICE.to_string()),
+            qos: SERVICES_QOS.parse().expect("a valid QoS string"),
+        };
+
+        let local = sut
+            .local(&ros_service)
+            .expect("infallible")
+            .expect("the ROS 2 service is covered");
+
+        assert_that!(local.id().as_str().to_string(), eq SERVICE_OF_A_ROS_SERVICE);
+        assert_that!(matches!(local.pattern, PatternSettings::RequestResponse(_)), eq true);
+        assert_that!(sut.remote(&local), eq Ok(Some(ros_service)));
+    }
+
+    #[test]
+    fn a_service_with_the_prefix_of_the_other_pattern_is_not_covered() {
+        let sut = PrefixMapping::new(AllowList::all(), iceoryx2::config::Config::default());
+        let request_response = ServiceSettings::new(
+            ServiceName::new(SERVICE).expect("a valid service name"),
+            PatternSettings::RequestResponse(RequestResponseSettings::from_config(
+                &iceoryx2::config::Config::default(),
+            )),
+        );
+        let publish_subscribe = ServiceSettings::new(
+            ServiceName::new(SERVICE_OF_A_ROS_SERVICE).expect("a valid service name"),
+            settings(0, true).pattern,
+        );
+
+        assert_that!(sut.remote(&request_response), eq Ok(None));
+        assert_that!(sut.remote(&publish_subscribe), eq Ok(None));
+    }
+
+    #[test]
+    fn a_name_glued_to_its_prefix_is_not_covered() {
+        let sut = PrefixMapping::new(AllowList::all(), iceoryx2::config::Config::default());
+        let request_response = ServiceSettings::new(
+            ServiceName::new(SERVICE_GLUED_TO_ITS_PREFIX).expect("a valid service name"),
+            PatternSettings::RequestResponse(RequestResponseSettings::from_config(
+                &iceoryx2::config::Config::default(),
+            )),
+        );
+        let publish_subscribe = ServiceSettings::new(
+            ServiceName::new(TOPIC_GLUED_TO_ITS_PREFIX).expect("a valid service name"),
+            settings(0, true).pattern,
+        );
+
+        assert_that!(sut.remote(&request_response), eq Ok(None));
+        assert_that!(sut.remote(&publish_subscribe), eq Ok(None));
     }
 
     #[test]

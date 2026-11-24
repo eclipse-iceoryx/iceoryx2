@@ -125,7 +125,8 @@ impl core::error::Error for TranslationError {}
 /// The payload type must be a byte slice whose type name is the ROS 2
 /// message type, e.g. `std_msgs/msg/String`. The type hash of a local
 /// service's topic is taken from an endpoint of the same type the adapter
-/// discovered.
+/// discovered, and that of a request or response from an endpoint of its
+/// service type.
 #[derive(Debug, Clone)]
 pub struct PassthroughTranslator {
     header: MirroredHeader,
@@ -178,14 +179,16 @@ impl Translator<SampleShape> for PassthroughTranslator {
             );
         }
 
-        let graph = fail!(
+        let rmw_type_name = type_name.service().unwrap_or(type_name).rmw();
+        let type_hash = fail!(
             from origin,
             when self.graph.lock(),
             with TranslationError::Graph,
             "Failed to lock the poisoned graph"
         )
-        .clone();
-        let Some(type_hash) = graph.type_hash(&type_name.rmw()) else {
+        .type_hash(&rmw_type_name)
+        .map(str::to_string);
+        let Some(type_hash) = type_hash else {
             fail!(
                 from origin,
                 with TranslationError::UnknownTypeHash,
@@ -195,7 +198,7 @@ impl Translator<SampleShape> for PassthroughTranslator {
 
         Ok(MessageType {
             type_name: payload_name.clone(),
-            type_hash: type_hash.to_string(),
+            type_hash,
         })
     }
 
@@ -249,6 +252,9 @@ mod tests {
     const TYPE_HASH: &str =
         "RIHS01_df668c740482bbd48fb39d76a70dfd4bd59db1288021743503259e948f6b1a18";
     const TALKER_PUBLISHER_TOKEN: &str = "@ros2_lv/0/6eeb7dddf6026d46786c8f11706568af/0/11/MP/%/%/talker/%chatter/std_msgs::msg::dds_::String_/RIHS01_df668c740482bbd48fb39d76a70dfd4bd59db1288021743503259e948f6b1a18/::,7:,:,:,,";
+    const ADD_TWO_INTS_SERVER_TOKEN: &str = "@ros2_lv/0/14cad03f5fb80bfe4d25373a53747a71/0/11/SS/%/%/add_two_ints_server/%add_two_ints/example_interfaces::srv::dds_::AddTwoInts_/RIHS01_e118de6bf5eeb66a2491b5bda11202e7b68f198d6f67922cf30364858239c81a/::,10:,:,:,,";
+    const ADD_TWO_INTS_HASH: &str =
+        "RIHS01_e118de6bf5eeb66a2491b5bda11202e7b68f198d6f67922cf30364858239c81a";
 
     fn translator(header: MirroredHeader, tokens: &[&str]) -> PassthroughTranslator {
         let mut graph = Graph::default();
@@ -284,6 +290,23 @@ mod tests {
         let local = sut.local(&message_type()).expect("the types translate");
 
         assert_that!(sut.remote(&local), eq Ok(message_type()));
+    }
+
+    #[test]
+    fn a_request_and_a_response_take_the_type_hash_of_a_discovered_server() {
+        let sut = translator(MirroredHeader::None, &[ADD_TWO_INTS_SERVER_TOKEN]);
+        for type_name in [
+            "example_interfaces/srv/AddTwoInts_Request",
+            "example_interfaces/srv/AddTwoInts_Response",
+        ] {
+            let message_type = MessageType {
+                type_name: type_name.to_string(),
+                type_hash: ADD_TWO_INTS_HASH.to_string(),
+            };
+            let local = sut.local(&message_type).expect("the types translate");
+
+            assert_that!(sut.remote(&local), eq Ok(message_type));
+        }
     }
 
     #[test]
