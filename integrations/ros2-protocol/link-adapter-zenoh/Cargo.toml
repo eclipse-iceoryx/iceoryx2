@@ -16,6 +16,7 @@ name = "main"
 harness = false
 
 [dependencies]
+iceoryx2 = { workspace = true, features = ["std"] }
 iceoryx2-bb-elementary = { workspace = true, features = ["std"] }
 iceoryx2-integrations-ros2-interop = { workspace = true }
 iceoryx2-link-adapter = { workspace = true, features = ["std"] }
@@ -27,7 +28,6 @@ zenoh = { workspace = true }
 zenoh-ext = { workspace = true }
 
 [dev-dependencies]
-iceoryx2 = { workspace = true, features = ["std"] }
 iceoryx2-bb-concurrency = { workspace = true, features = ["std"] }
 iceoryx2-bb-testing = { workspace = true, features = ["std"] }
 iceoryx2-bb-testing-macros = { workspace = true, features = ["std"] }

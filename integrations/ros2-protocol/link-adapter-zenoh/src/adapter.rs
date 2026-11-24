@@ -146,7 +146,7 @@ impl Config {
 /// An [`Adapter`] to a ROS 2 graph on `rmw_zenoh_cpp`.
 pub struct RmwZenohAdapter {
     wake: Arc<Mutex<Option<WakeHandle>>>,
-    graph: Arc<Mutex<Graph>>,
+    pub(crate) graph: Arc<Mutex<Graph>>,
     generation: Arc<GenerationCounter>,
     node: Token,
     next_entity_id: usize,
