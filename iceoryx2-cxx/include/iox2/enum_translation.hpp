@@ -49,6 +49,7 @@
 #include "iox2/subscriber_error.hpp"
 #include "iox2/type_variant.hpp"
 #include "iox2/unique_id_generator_error.hpp"
+#include "iox2/user_trigger_error.hpp"
 #include "iox2/waitset_enums.hpp"
 #include "iox2/writer_error.hpp"
 
@@ -2240,6 +2241,97 @@ constexpr auto from<iox2::ListenerWaitError, iox2_listener_wait_error_e>(const i
 template <>
 inline auto from<iox2::ListenerWaitError, const char*>(const iox2::ListenerWaitError value) noexcept -> const char* {
     return iox2_listener_wait_error_string(iox2::bb::into<iox2_listener_wait_error_e>(value));
+}
+
+template <>
+constexpr auto from<int, iox2::UserTriggerCreateError>(const int value) noexcept -> iox2::UserTriggerCreateError {
+    const auto error = static_cast<iox2_user_trigger_create_error_e>(value);
+    switch (error) {
+    case iox2_user_trigger_create_error_e_INSUFFICIENT_RESOURCES:
+        return iox2::UserTriggerCreateError::InsufficientResources;
+    case iox2_user_trigger_create_error_e_INTERNAL_ERROR:
+        return iox2::UserTriggerCreateError::InternalError;
+    }
+
+    IOX2_UNREACHABLE();
+}
+
+template <>
+constexpr auto
+from<iox2::UserTriggerCreateError, iox2_user_trigger_create_error_e>(const iox2::UserTriggerCreateError value) noexcept
+    -> iox2_user_trigger_create_error_e {
+    switch (value) {
+    case iox2::UserTriggerCreateError::InsufficientResources:
+        return iox2_user_trigger_create_error_e_INSUFFICIENT_RESOURCES;
+    case iox2::UserTriggerCreateError::InternalError:
+        return iox2_user_trigger_create_error_e_INTERNAL_ERROR;
+    }
+
+    IOX2_UNREACHABLE();
+}
+
+template <>
+inline auto from<iox2::UserTriggerCreateError, const char*>(const iox2::UserTriggerCreateError value) noexcept -> const
+    char* {
+    return iox2_user_trigger_create_error_string(iox2::bb::into<iox2_user_trigger_create_error_e>(value));
+}
+
+template <>
+constexpr auto from<int, iox2::UserTriggerNotifyError>(const int value) noexcept -> iox2::UserTriggerNotifyError {
+    const auto error = static_cast<iox2_user_trigger_notify_error_e>(value);
+    switch (error) {
+    case iox2_user_trigger_notify_error_e_INTERNAL_ERROR:
+        return iox2::UserTriggerNotifyError::InternalError;
+    }
+
+    IOX2_UNREACHABLE();
+}
+
+template <>
+constexpr auto
+from<iox2::UserTriggerNotifyError, iox2_user_trigger_notify_error_e>(const iox2::UserTriggerNotifyError value) noexcept
+    -> iox2_user_trigger_notify_error_e {
+    switch (value) {
+    case iox2::UserTriggerNotifyError::InternalError:
+        return iox2_user_trigger_notify_error_e_INTERNAL_ERROR;
+    }
+
+    IOX2_UNREACHABLE();
+}
+
+template <>
+inline auto from<iox2::UserTriggerNotifyError, const char*>(const iox2::UserTriggerNotifyError value) noexcept -> const
+    char* {
+    return iox2_user_trigger_notify_error_string(iox2::bb::into<iox2_user_trigger_notify_error_e>(value));
+}
+
+template <>
+constexpr auto from<int, iox2::UserTriggerResetError>(const int value) noexcept -> iox2::UserTriggerResetError {
+    const auto error = static_cast<iox2_user_trigger_reset_error_e>(value);
+    switch (error) {
+    case iox2_user_trigger_reset_error_e_INTERNAL_ERROR:
+        return iox2::UserTriggerResetError::InternalError;
+    }
+
+    IOX2_UNREACHABLE();
+}
+
+template <>
+constexpr auto
+from<iox2::UserTriggerResetError, iox2_user_trigger_reset_error_e>(const iox2::UserTriggerResetError value) noexcept
+    -> iox2_user_trigger_reset_error_e {
+    switch (value) {
+    case iox2::UserTriggerResetError::InternalError:
+        return iox2_user_trigger_reset_error_e_INTERNAL_ERROR;
+    }
+
+    IOX2_UNREACHABLE();
+}
+
+template <>
+inline auto from<iox2::UserTriggerResetError, const char*>(const iox2::UserTriggerResetError value) noexcept -> const
+    char* {
+    return iox2_user_trigger_reset_error_string(iox2::bb::into<iox2_user_trigger_reset_error_e>(value));
 }
 
 template <>

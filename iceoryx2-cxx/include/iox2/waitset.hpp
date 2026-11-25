@@ -22,6 +22,7 @@
 #include "iox2/listener.hpp"
 #include "iox2/service_type.hpp"
 #include "iox2/signal_handling_mode.hpp"
+#include "iox2/user_trigger.hpp"
 #include "iox2/waitset_enums.hpp"
 
 namespace iox2 {
@@ -229,6 +230,18 @@ class WaitSet {
     /// * The [`Listener`] must life at least as long as the returned [`WaitSetGuard`].
     /// * The [`WaitSetGuard`] must life at least as long as the [`WaitsSet`].
     auto attach_notification(const Listener<S>& listener) -> bb::Expected<WaitSetGuard<S>, WaitSetAttachmentError>;
+
+    /// Attaches a [`UserTrigger`] as notification to the [`WaitSet`]. Whenever the [`UserTrigger`] is
+    /// notified the [`WaitSet`] informs the user in [`WaitSet::wait_and_process()`] to handle the event.
+    /// The object cannot be attached twice and the
+    /// [`WaitSet::capacity()`] is limited by the underlying implementation.
+    ///
+    /// # Safety
+    ///
+    /// * The [`UserTrigger`] must live at least as long as the returned [`WaitSetGuard`].
+    /// * The [`WaitSetGuard`] must live at least as long as the [`WaitSet`].
+    auto attach_notification(const UserTrigger<S>& user_trigger)
+        -> bb::Expected<WaitSetGuard<S>, WaitSetAttachmentError>;
 
     /// Attaches a [`FileDescriptorBased`] object as notification to the [`WaitSet`]. Whenever an event is received on
     /// the object the [`WaitSet`] informs the user in [`WaitSet::wait_and_process()`] to handle the event. The object

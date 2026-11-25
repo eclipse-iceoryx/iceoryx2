@@ -326,6 +326,12 @@ auto WaitSet<S>::attach_notification(const Listener<S>& listener)
 }
 
 template <ServiceType S>
+auto WaitSet<S>::attach_notification(const UserTrigger<S>& user_trigger)
+    -> bb::Expected<WaitSetGuard<S>, WaitSetAttachmentError> {
+    return attach_notification(FileDescriptorView(iox2_user_trigger_get_file_descriptor(&user_trigger.m_handle)));
+}
+
+template <ServiceType S>
 auto run_callback(iox2_waitset_attachment_id_h attachment_id, void* context) -> iox2_callback_progression_e {
     auto* fn_call = internal::ctx_cast<iox2::bb::StaticFunction<CallbackProgression(WaitSetAttachmentId<S>)>>(context);
     return iox2::bb::into<iox2_callback_progression_e>(fn_call->value()(WaitSetAttachmentId<S>(attachment_id)));

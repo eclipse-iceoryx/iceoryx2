@@ -121,6 +121,8 @@
 #include "iox2/type_variant.hpp"
 #include "iox2/unique_node_id.hpp"
 #include "iox2/unique_port_id.hpp"
+#include "iox2/user_trigger.hpp"
+#include "iox2/user_trigger_error.hpp"
 #include "iox2/waitset.hpp"
 #include "iox2/waitset_enums.hpp"
 #include "iox2/waitset_hash.hpp"

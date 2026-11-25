@@ -92,6 +92,17 @@ auto Node<T>::waitset_builder() const -> WaitSetBuilder<T> {
 }
 
 template <ServiceType T>
+auto Node<T>::create_user_trigger() const -> bb::Expected<UserTrigger<T>, UserTriggerCreateError> {
+    iox2_user_trigger_h handle {};
+    auto result = iox2_node_create_user_trigger(&m_handle, nullptr, &handle);
+    if (result == IOX2_OK) {
+        return UserTrigger<T>(handle);
+    }
+
+    return bb::err(bb::into<UserTriggerCreateError>(result));
+}
+
+template <ServiceType T>
 auto Node<T>::list(ConfigView config, const iox2::bb::StaticFunction<CallbackProgression(NodeState<T>)>& callback)
     -> bb::Expected<void, NodeListFailure> {
     auto ctx = internal::ctx(callback);
