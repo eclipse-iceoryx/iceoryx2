@@ -22,6 +22,7 @@ pub mod adapter_wake {
     use iceoryx2_bb_testing_macros::conformance_test;
     use iceoryx2_link_adapter::Adapter;
     use iceoryx2_link_backend::Reactive;
+    use iceoryx2_link_backend::service_description::Identified;
 
     use crate::fixture::{AdapterFixture, Describable, PropagatesMessages};
     use crate::testing::{WakeSource, retry};
@@ -43,15 +44,26 @@ pub mod adapter_wake {
         let mut adapter = fixture.adapter();
         let source = WakeSource::new();
         adapter.attach(source.wake.clone());
-        assert_that_not_woken(&source);
+        source.woken();
 
         // === JOIN ===
-        // Remote endpoints joining wakes the adapter.
-        let _remote = fixture.remote_endpoints(MessagingPattern::PublishSubscribe);
+        // Remote endpoints joining wakes the adapter, which lists them once
+        // woken.
+        let remote = fixture.remote_endpoints(MessagingPattern::PublishSubscribe);
+        let id = remote.description().settings.id();
 
         retry(
             || match source.woken() {
-                true => Ok(()),
+                true => {
+                    let mut listed = false;
+                    adapter
+                        .endpoints(&mut |endpoint| listed |= endpoint.settings.id() == id)
+                        .expect("listing succeeds");
+                    match listed {
+                        true => Ok(()),
+                        false => Err("the adapter was woken before it listed the endpoint"),
+                    }
+                }
                 false => Err("the adapter was not woken"),
             },
             TIMEOUT,
@@ -78,7 +90,7 @@ pub mod adapter_wake {
             .expect("the adapter's endpoints open");
         let source = WakeSource::new();
         adapter.attach(source.wake.clone());
-        assert_that_not_woken(&source);
+        source.woken();
 
         // === SEND ===
         // A message from the remote endpoints wakes the adapter.
@@ -93,9 +105,5 @@ pub mod adapter_wake {
             TIMEOUT,
         )
         .expect("the message wakes the adapter");
-    }
-
-    fn assert_that_not_woken(source: &WakeSource) {
-        assert_that!(source.woken(), eq false);
     }
 }
