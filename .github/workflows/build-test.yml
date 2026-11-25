@@ -440,6 +440,83 @@ jobs:
       profile: "dev-fast-build"
       workspace: ros2-protocol
 
+  integrations-ros2-protocol-e2e:
+    needs: [preflight-check]
+    if: ${{ needs.changes.outputs.source-code == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [jazzy, humble]
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    container:
+      image: ros:${{ matrix.distro }}
+    env:
+      RMW_IMPLEMENTATION: rmw_zenoh_cpp
+    steps:
+      - name: Install git
+        run: |
+          apt-get update
+          apt-get install -y git
+
+      - name: Checkout sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # version v7.0.1
+
+      - name: Whitelist workspace for git
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Install build dependencies, rmw_zenoh_cpp and the demo nodes
+        run: |
+          apt-get install -y build-essential ca-certificates curl pkg-config libclang-dev expect \
+            ros-${{ matrix.distro }}-rmw-zenoh-cpp ros-${{ matrix.distro }}-demo-nodes-cpp \
+            ros-${{ matrix.distro }}-example-interfaces
+
+      - name: Install just
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # version: v4.0.0
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # version: v1
+        with:
+          toolchain: stable
+
+      - name: Setup sccache
+        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # version: v0.0.11
+        with:
+          version: "v0.16.0"
+
+      - name: Set caching env vars
+        run: |
+          echo "SCCACHE_GHA_ENABLED=true" >> $GITHUB_ENV
+          echo "RUSTC_WRAPPER=sccache" >> $GITHUB_ENV
+
+      - name: Build end-to-end test artifacts
+        run: just test-e2e integrations-ros2-protocol --no-run
+
+      - name: Start the rmw_zenoh router
+        shell: bash
+        run: |
+          source /opt/ros/${{ matrix.distro }}/setup.bash
+          nohup setsid ros2 run rmw_zenoh_cpp rmw_zenohd > "$RUNNER_TEMP/rmw_zenohd.log" 2>&1 &
+          for i in $(seq 1 30); do
+            (echo > /dev/tcp/127.0.0.1/7447) 2>/dev/null && exit 0
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/rmw_zenohd.log"
+          exit 1
+
+      - name: Run end-to-end tests
+        shell: bash
+        run: |
+          source /opt/ros/${{ matrix.distro }}/setup.bash
+          just test-e2e integrations-ros2-protocol --no-build
+
+      - name: Check for changed files after CI run
+        uses: ./.github/actions/check-repo-changes
+
+      - name: Show the router log on failure
+        if: failure()
+        run: tail -n 100 "$RUNNER_TEMP/rmw_zenohd.log" || true
+
   integrations-ros2-stable-debug:
     needs: [preflight-check]
     if: ${{ needs.changes.outputs.source-code == 'true' }}
@@ -718,6 +795,7 @@ jobs:
         sdk-stable-debug,
         integrations-zenoh-stable-debug,
         integrations-ros2-protocol-stable-debug,
+        integrations-ros2-protocol-e2e,
         integrations-ros2-stable-debug,
         freebsd,
         Bazel,
