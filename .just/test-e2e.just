@@ -68,6 +68,7 @@ _test-e2e-dispatch what *flags:
         echo "Workspace:"
         echo "  sdk                    run end-to-end tests for the main workspace"
         echo "  integrations-zenoh     run end-to-end tests for the zenoh workspace"
+        echo "  integrations-ros2-protocol  run end-to-end tests for the ros2-protocol workspace (requires a sourced ROS 2 env with rmw_zenoh_cpp)"
         echo "  integrations-ros2      run end-to-end tests for the ros2 workspace (requires a sourced ROS 2 env)"
         echo "  all                    run end-to-end tests for every workspace"
         echo ""
@@ -107,10 +108,10 @@ _test-e2e-dispatch what *flags:
             show_help
             exit 1
             ;;
-        sdk|integrations-zenoh|integrations-ros2|all)
+        sdk|integrations-zenoh|integrations-ros2-protocol|integrations-ros2|all)
             ;;
         *)
-            echo "Error: unknown workspace '$WORKSPACE' (expected: sdk, integrations-zenoh, integrations-ros2, all)" >&2
+            echo "Error: unknown workspace '$WORKSPACE' (expected: sdk, integrations-zenoh, integrations-ros2-protocol, integrations-ros2, all)" >&2
             exit 1
             ;;
     esac
@@ -148,6 +149,7 @@ _test-e2e-artifacts:
     sdk-c-cxx               _test-e2e-build-sdk-c-cxx               C and C++ bindings, examples and tests of the sdk workspace
     sdk-python              _test-e2e-build-sdk-python              Python bindings of the sdk workspace
     zenoh-tunnel            _test-e2e-build-zenoh-tunnel            Link tunnel of the zenoh workspace
+    ros2-protocol-gateway   _test-e2e-build-ros2-protocol-gateway   Link gateway and examples of the ros2-protocol workspace
     ros2-gateway            _test-e2e-build-ros2-gateway            Link gateway of the ros2 workspace
     ros2-examples           _test-e2e-build-ros2-examples           Rust examples of the ros2 workspace
     ros2-colcon-examples    _setup-integrations-ros2-examples       ROS 2 packages of the ros2 workspace
@@ -160,20 +162,21 @@ _test-e2e-artifacts:
 _test-e2e-suites:
     #!/usr/bin/env bash
 
-    # Workspace                 Category          Root                                        Artifacts
+    # Workspace                 Category          Root                                                 Artifacts
     cat <<'EOF'
-    sdk                         examples-rust     examples/rust                               sdk-examples
-    sdk                         examples-c        examples/c                                  sdk-c-cxx
-    sdk                         examples-cxx      examples/cxx                                sdk-c-cxx
-    sdk                         examples-python   examples/python                             sdk-python
-    sdk                         examples-nostd    examples/nostd                              sdk-nostd-examples
-    sdk                         cross-language    examples/cross-language-end-to-end-tests    sdk-examples,sdk-c-cxx,sdk-python
-    sdk                         cli               iceoryx2-cli                                sdk-cli,sdk-examples,zenoh-tunnel
-    sdk                         component-tests   component-tests                             sdk-component-tests,sdk-c-cxx
-    integrations-zenoh          tunnel-cli        integrations/zenoh/link-tunnel-cli          sdk-cli,sdk-examples,zenoh-tunnel
-    integrations-ros2           gateway-cli       integrations/ros2/link-gateway-cli          sdk-cli,ros2-gateway,ros2-examples
-    integrations-ros2           examples-rust     integrations/ros2/examples                  ros2-gateway,ros2-examples
-    integrations-ros2           examples-colcon   integrations/ros2/colcon/examples           ros2-colcon-examples
+    sdk                         examples-rust     examples/rust                                        sdk-examples
+    sdk                         examples-c        examples/c                                           sdk-c-cxx
+    sdk                         examples-cxx      examples/cxx                                         sdk-c-cxx
+    sdk                         examples-python   examples/python                                      sdk-python
+    sdk                         examples-nostd    examples/nostd                                       sdk-nostd-examples
+    sdk                         cross-language    examples/cross-language-end-to-end-tests             sdk-examples,sdk-c-cxx,sdk-python
+    sdk                         cli               iceoryx2-cli                                         sdk-cli,sdk-examples,zenoh-tunnel
+    sdk                         component-tests   component-tests                                      sdk-component-tests,sdk-c-cxx
+    integrations-zenoh          tunnel-cli        integrations/zenoh/link-tunnel-cli                   sdk-cli,sdk-examples,zenoh-tunnel
+    integrations-ros2-protocol  gateway-cli       integrations/ros2-protocol/link-gateway-cli-zenoh    sdk-cli,ros2-protocol-gateway
+    integrations-ros2           gateway-cli       integrations/ros2/link-gateway-cli                   sdk-cli,ros2-gateway,ros2-examples
+    integrations-ros2           examples-rust     integrations/ros2/examples                           ros2-gateway,ros2-examples
+    integrations-ros2           examples-colcon   integrations/ros2/colcon/examples                    ros2-colcon-examples
     EOF
 
 # Formats suite rows from stdin as a table with a heading.
@@ -182,7 +185,7 @@ _test-e2e-print-suite-table:
     #!/usr/bin/env bash
     WORKSPACE_WIDTH=28
     CATEGORY_WIDTH=18
-    DIRECTORY_WIDTH=44
+    DIRECTORY_WIDTH=53
     { echo "WORKSPACE CATEGORY DIRECTORY ARTIFACTS"; cat; } \
         | just _test-e2e-print-table $WORKSPACE_WIDTH $CATEGORY_WIDTH $DIRECTORY_WIDTH
 
@@ -317,6 +320,18 @@ _test-e2e-build-integrations-zenoh:
 [private]
 [no-exit-message]
 _test-e2e-run-integrations-zenoh:
+    @just _test-e2e-run-tests
+
+# Builds the artifacts of the ros2-protocol tests from stdin.
+[private]
+[no-exit-message]
+_test-e2e-build-integrations-ros2-protocol:
+    @just _test-e2e-build-artifacts
+
+# Runs the ros2-protocol tests from stdin.
+[private]
+[no-exit-message]
+_test-e2e-run-integrations-ros2-protocol:
     @just _test-e2e-run-tests
 
 # Builds the artifacts of the ros2 tests from stdin.
@@ -471,6 +486,10 @@ _test-e2e-build-sdk-python:
 [private]
 _test-e2e-build-zenoh-tunnel:
     cargo build --manifest-path {{INTEGRATIONS_ZENOH_DIR}}/Cargo.toml --bin iox2-link-tunnel-zenoh
+
+[private]
+_test-e2e-build-ros2-protocol-gateway:
+    cargo build --manifest-path {{INTEGRATIONS_ROS2_PROTOCOL_DIR}}/Cargo.toml --bin iox2-link-gateway-rmw_zenoh --examples
 
 # Expects the cargo environment of the ros2 workspace.
 [private]

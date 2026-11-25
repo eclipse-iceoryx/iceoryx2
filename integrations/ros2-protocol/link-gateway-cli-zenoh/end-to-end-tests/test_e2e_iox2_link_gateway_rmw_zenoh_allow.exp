@@ -1,0 +1,122 @@
+#!/usr/bin/expect
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache Software License 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0, or the MIT license
+# which is available at https://opensource.org/licenses/MIT.
+#
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+#### Common Setup
+
+set REPO_ROOT [exec git rev-parse --show-toplevel]
+cd ${REPO_ROOT}
+
+source ${REPO_ROOT}/internal/end-to-end-testing/common.exp
+
+require_env RMW_IMPLEMENTATION "rmw_zenoh_cpp"
+
+#### Test Setup
+
+set timeout 30
+
+exec cargo build --manifest-path integrations/ros2-protocol/Cargo.toml \
+    --bin iox2-link-gateway-rmw_zenoh 2>@1
+exec cargo build --manifest-path integrations/ros2-protocol/Cargo.toml \
+    --example publisher --example server 2>@1
+
+#### Test
+
+spawn ros2 run demo_nodes_cpp talker
+set id_talker $spawn_id
+drain_output $id_talker
+expect_output_from $id_talker "Publishing:"
+
+# A ROS 2 server of the type, under another name, gives the gateway the type
+# hash it needs to offer the iceoryx2 server.
+spawn ros2 run demo_nodes_cpp add_two_ints_server \
+    --ros-args -r add_two_ints:=other_add_two_ints
+set id_ros_server $spawn_id
+drain_output $id_ros_server
+
+spawn cargo run --manifest-path integrations/ros2-protocol/Cargo.toml \
+    --example server
+set id_server $spawn_id
+drain_output $id_server
+expect_output_from $id_server "SERVER READY"
+
+set env(TOPIC) iceoryx2_only
+set env(ROS_TYPE) [exec -ignorestderr ros2 topic type /chatter --no-daemon --spin-time 5]
+spawn cargo run --manifest-path integrations/ros2-protocol/Cargo.toml \
+    --example publisher -- 1000
+set id_publisher $spawn_id
+drain_output $id_publisher
+unset env(TOPIC)
+unset env(ROS_TYPE)
+expect_output_from $id_publisher "TX 1 "
+
+set env(IOX2_LOG_LEVEL) trace
+spawn cargo run --manifest-path integrations/ros2-protocol/Cargo.toml \
+    --bin iox2-link-gateway-rmw_zenoh -- --allow /chatter --allow /other_*
+set id_gateway $spawn_id
+drain_output $id_gateway
+unset env(IOX2_LOG_LEVEL)
+
+# The bridges the allowlist refuses would open in the same spin as these.
+expect_outputs_from_any_order $id_gateway {
+    {Opened PublishSubscribe bridge of "ros2://topics/chatter"}
+    {Opened RequestResponse bridge of "ros2://services/other_add_two_ints"}
+}
+
+#### Test Assertion
+
+# Runs a ros2 command spawned, not with exec, so that the gateway's output
+# keeps draining meanwhile, and returns what it printed.
+proc ros2_output { ARGS } {
+    spawn ros2 {*}${ARGS} --no-daemon --spin-time 5
+    set id_ros2 $spawn_id
+    set output ""
+    expect {
+        -i ${id_ros2} -re ".+" {
+            append output $expect_out(buffer)
+            exp_continue
+        }
+        -i ${id_ros2} eof { }
+        timeout { handle_timeout "ros2 ${ARGS}" }
+    }
+    return [string map {"\r" ""} ${output}]
+}
+
+set topics [regexp -all -line {^/iceoryx2_only$} [ros2_output {topic list}]]
+set services [regexp -all -line {^/add_two_ints$} [ros2_output {service list}]]
+
+if { ${topics} != 0 || ${services} != 0 } {
+    puts "${C_RED}Test failed!${C_OFF}"
+    puts "${C_YELLOW}Expected:${C_OFF} /iceoryx2_only and /add_two_ints are not bridged"
+    puts "${C_YELLOW}Actual:${C_OFF} /iceoryx2_only listed ${topics} times, /add_two_ints ${services} times"
+    exit 1
+}
+
+#### Shutdown
+
+send -i $id_ros_server $SIGINT
+expect -i $id_ros_server eof
+
+send -i $id_talker $SIGINT
+expect -i $id_talker eof
+
+send -i $id_publisher $SIGINT
+expect -i $id_publisher eof
+
+send -i $id_server $SIGINT
+expect -i $id_server eof
+
+send -i $id_gateway $SIGINT
+expect_output_from $id_gateway "Gateway stopped"
+expect -i $id_gateway eof
+
+show_test_passed
