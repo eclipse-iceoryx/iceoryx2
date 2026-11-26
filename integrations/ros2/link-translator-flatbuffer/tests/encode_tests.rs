@@ -27,6 +27,8 @@ use ros_env::std_msgs::msg::rmw::{Header, MultiArrayDimension, UInt8};
 
 use crate::schemas;
 use crate::schemas::arrays::test_msgs::msg as arrays;
+use crate::schemas::channel_float32_mismatched::sensor_msgs::msg as channel_float32_mismatched;
+use crate::schemas::time_lossy::builtin_interfaces::msg as time_lossy;
 use crate::schemas::time_renamed::builtin_interfaces::msg as time_renamed;
 use crate::schemas::uint8_enum::std_msgs::msg as uint8_enum;
 use crate::testing::compile_with;
@@ -595,6 +597,93 @@ fn matches_the_rmw_for_members_below_a_path_in_a_struct() {
         &compiled,
         &pose_stamped_flatbuffer_with_a_flat_pose(&message),
     );
+
+    let rmw_bytes = serialize(&message);
+    assert_that!(encoded_bytes.len(), le rmw_bytes.len());
+    encoded_bytes.resize(rmw_bytes.len(), 0);
+    assert_that!(encoded_bytes, eq rmw_bytes);
+}
+
+#[test]
+fn converts_the_value_of_a_lossy_pair() {
+    let overlays = overlays::parse(overlays::TIME_LOSSY);
+    let compiled = compile_with(&overlays, schemas::TIME_LOSSY, messages::TIME).expect("compiles");
+    let message = Time {
+        sec: 1_700_000_000,
+        nanosec: 123_456_789,
+    };
+    let mut builder = FlatBufferBuilder::new();
+    let root = time_lossy::Time::create(
+        &mut builder,
+        &time_lossy::TimeArgs {
+            sec: message.sec as u32,
+            nanosec: message.nanosec,
+        },
+    );
+    builder.finish_minimal(root);
+
+    let mut encoded_bytes = encode(&compiled, builder.finished_data());
+
+    let rmw_bytes = serialize(&message);
+    assert_that!(encoded_bytes.len(), le rmw_bytes.len());
+    encoded_bytes.resize(rmw_bytes.len(), 0);
+    assert_that!(encoded_bytes, eq rmw_bytes);
+}
+
+#[test]
+fn refuses_a_value_outside_the_range_of_its_member() {
+    const BEYOND_INT32: u32 = 3_000_000_000;
+
+    let overlays = overlays::parse(overlays::TIME_LOSSY);
+    let compiled = compile_with(&overlays, schemas::TIME_LOSSY, messages::TIME).expect("compiles");
+    let mut builder = FlatBufferBuilder::new();
+    let root = time_lossy::Time::create(
+        &mut builder,
+        &time_lossy::TimeArgs {
+            sec: BEYOND_INT32,
+            nanosec: 0,
+        },
+    );
+    builder.finish_minimal(root);
+    let mut cdr: Vec<u8> = Vec::new();
+
+    let mut writer = writer::Writer::new(cdr.forward()).expect("starts the CDR");
+
+    let error = translator::flatbuffer_to_cdr(&compiled, builder.finished_data(), &mut writer)
+        .expect_err("refuses");
+
+    assert_that!(error, eq FormatError::Write(cdr::WriteError::OutOfRange));
+}
+
+#[test]
+fn converts_the_elements_of_a_lossy_sequence() {
+    const VALUES: [f32; 3] = [0.5, -1.25, 3.0];
+
+    let overlays = overlays::parse(overlays::CHANNEL_FLOAT32_LOSSY);
+    let compiled = compile_with(
+        &overlays,
+        schemas::CHANNEL_FLOAT32_MISMATCHED,
+        messages::CHANNEL_FLOAT32,
+    )
+    .expect("compiles");
+    let message = ChannelFloat32 {
+        name: "intensity".into(),
+        values: VALUES.to_vec().into(),
+    };
+    let mut builder = FlatBufferBuilder::new();
+    let name = builder.create_string("intensity");
+    let values: Vec<f64> = VALUES.iter().map(|value| f64::from(*value)).collect();
+    let values = builder.create_vector(&values);
+    let root = channel_float32_mismatched::ChannelFloat32::create(
+        &mut builder,
+        &channel_float32_mismatched::ChannelFloat32Args {
+            name: Some(name),
+            values: Some(values),
+        },
+    );
+    builder.finish_minimal(root);
+
+    let mut encoded_bytes = encode(&compiled, builder.finished_data());
 
     let rmw_bytes = serialize(&message);
     assert_that!(encoded_bytes.len(), le rmw_bytes.len());

@@ -31,6 +31,7 @@ pub const POSE_STAMPED_FLAT: &[u8] = include_bytes!("pose_stamped_flat.bfbs");
 pub const POSE_WITH_COVARIANCE: &[u8] = include_bytes!("pose_with_covariance.bfbs");
 pub const POSE_WITH_COVARIANCE_STAMPED: &[u8] = include_bytes!("pose_with_covariance_stamped.bfbs");
 pub const TIME: &[u8] = include_bytes!("time.bfbs");
+pub const TIME_LOSSY: &[u8] = include_bytes!("time_lossy.bfbs");
 pub const TIME_MISMATCHED: &[u8] = include_bytes!("time_mismatched.bfbs");
 pub const TIME_RENAMED: &[u8] = include_bytes!("time_renamed.bfbs");
 pub const UINT8_ENUM: &[u8] = include_bytes!("uint8_enum.bfbs");
@@ -120,3 +121,13 @@ pub mod joint_state_flat;
 #[allow(clippy::all)]
 #[rustfmt::skip]
 pub mod pose_stamped_flat;
+
+#[path = "channel_float32_mismatched_generated.rs"]
+#[allow(clippy::all)]
+#[rustfmt::skip]
+pub mod channel_float32_mismatched;
+
+#[path = "time_lossy_generated.rs"]
+#[allow(clippy::all)]
+#[rustfmt::skip]
+pub mod time_lossy;

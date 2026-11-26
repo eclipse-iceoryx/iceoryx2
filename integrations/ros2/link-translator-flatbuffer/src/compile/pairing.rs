@@ -36,6 +36,7 @@ pub(super) enum PairingEntry<'a> {
 pub(super) struct Pair<'a> {
     pub(super) member_path: MemberPath<'a>,
     pub(super) field: reflection::Field<'a>,
+    pub(super) lossy: bool,
 }
 
 /// The path to a member from a message.
@@ -156,7 +157,12 @@ unsafe fn pair_member<'a>(
         refusal,
     })?;
 
-    Ok(PairingEntry::Pair(Pair { member_path, field }))
+    let lossy = overlay.lossy(path_from_message);
+    Ok(PairingEntry::Pair(Pair {
+        member_path,
+        field,
+        lossy,
+    }))
 }
 
 /// The name of the field that the member `name` pairs with.

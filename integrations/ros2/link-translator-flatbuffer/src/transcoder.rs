@@ -10,7 +10,6 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use core::convert::Infallible;
 use core::ops::{Deref, DerefMut};
 
 use flatbuffers::{Allocator, FlatBufferBuilder};
@@ -23,7 +22,7 @@ use iceoryx2_log::{fail, origin};
 use crate::{Compiled, FormatError, cdr, cdr_to_flatbuffer, flatbuffer, flatbuffer_to_cdr};
 
 pub type EncodeError = FormatError<flatbuffer::ReadError, cdr::WriteError>;
-pub type DecodeError = FormatError<cdr::ReadError, Infallible>;
+pub type DecodeError = FormatError<cdr::ReadError, flatbuffer::WriteError>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TranscodeFailure {

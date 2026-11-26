@@ -560,3 +560,35 @@ fn refuses_a_member_below_a_path_without_a_pair() {
     assert_that!(error.path, eq "header.stamp");
     assert_that!(error.refusal, eq Refusal::MissingField);
 }
+
+#[test]
+fn pairs_scalars_of_another_type_for_a_lossy_pair() {
+    const SEC_VALUE_INDEX: ValueIndex = ValueIndex(0);
+
+    let overlays = overlays::parse(overlays::TIME_LOSSY);
+
+    let compiled = compile_with(&overlays, schemas::TIME_LOSSY, messages::TIME).expect("compiles");
+
+    assert_that!(
+        compiled.cdr.member(SEC_VALUE_INDEX).kind,
+        eq cdr::MemberKind::Scalar(ScalarType::I32)
+    );
+    assert_that!(
+        compiled.flatbuffer.field(SEC_VALUE_INDEX).kind,
+        eq flatbuffer::FieldKind::Scalar {
+            scalar_type: ScalarType::U32,
+            default: ScalarValue::U32(0),
+        }
+    );
+}
+
+#[test]
+fn refuses_scalars_of_another_type_without_a_lossy_pair() {
+    let error = compile(schemas::TIME_LOSSY, messages::TIME).expect_err("refuses");
+
+    assert_that!(error.path, eq "sec");
+    assert_that!(
+        error.refusal,
+        eq Refusal::Mismatch { member: "int32".into(), field: "UInt".into() }
+    );
+}

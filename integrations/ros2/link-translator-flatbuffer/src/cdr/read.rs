@@ -362,14 +362,18 @@ fn read_scalar_elements<'a>(
     reader: &mut reader::Reader<'a>,
     kind: MemberKind,
 ) -> Result<ScalarElements<'a>, ReadError> {
-    let bytes = match kind {
-        MemberKind::ScalarSequence(scalar_type) => {
-            reader.read_sequence(scalar_type.number_of_bytes())?
-        }
+    let (scalar_type, bytes) = match kind {
+        MemberKind::ScalarSequence(scalar_type) => (
+            scalar_type,
+            reader.read_sequence(scalar_type.number_of_bytes())?,
+        ),
         MemberKind::ScalarArray {
             scalar_type,
             number_of_elements,
-        } => reader.read_array(number_of_elements as usize, scalar_type.number_of_bytes())?,
+        } => (
+            scalar_type,
+            reader.read_array(number_of_elements as usize, scalar_type.number_of_bytes())?,
+        ),
         MemberKind::Scalar(_)
         | MemberKind::String
         | MemberKind::StringSequence
@@ -380,6 +384,7 @@ fn read_scalar_elements<'a>(
         }
     };
     Ok(ScalarElements {
+        scalar_type,
         bytes,
         byte_order: match reader.endianness() {
             Endianness::Little => ByteOrder::Little,

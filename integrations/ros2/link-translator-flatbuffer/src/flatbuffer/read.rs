@@ -216,6 +216,11 @@ impl MessageView for Reader<'_> {
     fn read_scalar_elements(&self, index: ValueIndex) -> Result<ScalarElements<'_>, Infallible> {
         let field = self.layout.field(index);
         let buffer = self.buffer;
+        let (FieldKind::ScalarVector(scalar_type) | FieldKind::ScalarArray { scalar_type, .. }) =
+            field.kind
+        else {
+            unreachable!("the value holds scalar elements in the model")
+        };
         let bytes = match (field.kind, self.locate_field(field)) {
             (_, None) => &[],
             (FieldKind::ScalarVector(scalar_type), Some(location)) => {
@@ -245,6 +250,7 @@ impl MessageView for Reader<'_> {
         };
 
         Ok(ScalarElements {
+            scalar_type,
             bytes,
             byte_order: ByteOrder::Little,
         })

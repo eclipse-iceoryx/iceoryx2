@@ -10,21 +10,40 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use core::convert::Infallible;
-
 use flatbuffers::{
     Allocator, FlatBufferBuilder, Push, PushAlignment, TableFinishedWIPOffset,
-    TableUnfinishedWIPOffset, UnionWIPOffset, VOffsetT, WIPOffset,
+    TableUnfinishedWIPOffset, UOffsetT, UnionWIPOffset, VOffsetT, WIPOffset,
 };
+use iceoryx2_log::{fail, origin};
 
 use super::layout::{
     FieldKind, FieldPlacement, Layout, RootObject, Scope, StructIndex, StructOffset, TableIndex,
     TablePlacement,
 };
 use crate::model::{
-    ByteOrder, ElementOrder, MessageWriter, ScalarElements, ScalarType, ScalarValue, Step,
-    ValueIndex,
+    ByteOrder, ElementOrder, MessageWriter, OutOfRange, ScalarElements, ScalarType, ScalarValue,
+    Step, ValueIndex,
 };
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WriteError {
+    /// The type of a field cannot represent the value of its member.
+    OutOfRange,
+}
+
+impl core::fmt::Display for WriteError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "WriteError::{self:?}")
+    }
+}
+
+impl core::error::Error for WriteError {}
+
+impl From<OutOfRange> for WriteError {
+    fn from(_: OutOfRange) -> Self {
+        WriteError::OutOfRange
+    }
+}
 
 /// Writes the values of a layout into a flatbuffer.
 pub struct Writer<'a, 'fbb, A: Allocator> {
@@ -170,7 +189,7 @@ impl<'a, 'fbb, A: Allocator> Writer<'a, 'fbb, A> {
 }
 
 impl<'a, 'fbb, A: Allocator> MessageWriter for Writer<'a, 'fbb, A> {
-    type Error = Infallible;
+    type Error = WriteError;
     type Scope = Scope;
     type Plan = core::iter::Copied<core::slice::Iter<'a, Step<Scope>>>;
     type Element<'b>
@@ -184,7 +203,7 @@ impl<'a, 'fbb, A: Allocator> MessageWriter for Writer<'a, 'fbb, A> {
         layout.plan.iter().copied()
     }
 
-    fn open_scope(&mut self, scope: Scope) -> Result<(), Infallible> {
+    fn open_scope(&mut self, scope: Scope) -> Result<(), WriteError> {
         match scope {
             Scope::Table(table) => self.open_table(table),
             Scope::Struct(index) => self.open_struct(index),
@@ -194,7 +213,7 @@ impl<'a, 'fbb, A: Allocator> MessageWriter for Writer<'a, 'fbb, A> {
         Ok(())
     }
 
-    fn close_scope(&mut self, scope: Scope) -> Result<(), Infallible> {
+    fn close_scope(&mut self, scope: Scope) -> Result<(), WriteError> {
         match scope {
             Scope::Table(table) => self.close_table(table),
             Scope::Struct(_) | Scope::RootStruct => self.close_struct(),
@@ -206,7 +225,9 @@ impl<'a, 'fbb, A: Allocator> MessageWriter for Writer<'a, 'fbb, A> {
     /// Writes the scalar value at `index`.
     ///
     /// A scalar of a table is omitted when it is at its default.
-    fn write_scalar(&mut self, index: ValueIndex, value: ScalarValue) -> Result<(), Infallible> {
+    fn write_scalar(&mut self, index: ValueIndex, value: ScalarValue) -> Result<(), WriteError> {
+        let origin = origin!("flatbuffer::Writer::write_scalar");
+
         let field = self.layout.field(index);
         let FieldKind::Scalar {
             scalar_type,
@@ -215,6 +236,12 @@ impl<'a, 'fbb, A: Allocator> MessageWriter for Writer<'a, 'fbb, A> {
         else {
             unreachable!("the value is a scalar in the model")
         };
+        let value = fail!(
+            from origin,
+            when value.convert(scalar_type),
+            to WriteError,
+            "The scalar value {} does not fit its field", index.0
+        );
 
         match field.placement {
             FieldPlacement::Table(slot) => {
@@ -232,7 +259,7 @@ impl<'a, 'fbb, A: Allocator> MessageWriter for Writer<'a, 'fbb, A> {
         Ok(())
     }
 
-    fn write_string(&mut self, index: ValueIndex, bytes: &[u8]) -> Result<(), Infallible> {
+    fn write_string(&mut self, index: ValueIndex, bytes: &[u8]) -> Result<(), WriteError> {
         let offset = self.builder.create_byte_string(bytes).as_union_value();
         self.save_offset(index, offset);
 
@@ -247,11 +274,18 @@ impl<'a, 'fbb, A: Allocator> MessageWriter for Writer<'a, 'fbb, A> {
         &mut self,
         index: ValueIndex,
         elements: ScalarElements<'_>,
-    ) -> Result<(), Infallible> {
+    ) -> Result<(), WriteError> {
+        let origin = origin!("flatbuffer::Writer::write_scalar_elements");
+
         let field = self.layout.field(index);
         match (field.kind, field.placement) {
             (FieldKind::ScalarVector(scalar_type), _) => {
-                let offset = write_scalar_vector(self.builder, scalar_type, elements);
+                let offset = fail!(
+                    from origin,
+                    when write_scalar_vector(self.builder, scalar_type, elements),
+                    to WriteError,
+                    "An element of the value {} does not fit its field", index.0
+                );
                 self.save_offset(index, offset);
             }
             (
@@ -263,13 +297,16 @@ impl<'a, 'fbb, A: Allocator> MessageWriter for Writer<'a, 'fbb, A> {
             ) => {
                 let number_of_bytes = number_of_elements as usize * scalar_type.number_of_bytes();
                 let (builder, open) = self.pad_struct_value(offset, number_of_bytes);
-                if elements.bytes.len() == number_of_bytes {
-                    push_scalar_elements(
-                        builder,
-                        open.destination,
-                        &mut open.position,
-                        scalar_type,
-                        elements,
+
+                // Left zero if no elements to push.
+                let number_of_source_bytes =
+                    number_of_elements as usize * elements.scalar_type.number_of_bytes();
+                if elements.bytes.len() == number_of_source_bytes {
+                    fail!(
+                        from origin,
+                        when push_scalar_elements(builder, open.destination, &mut open.position, scalar_type, elements),
+                        to WriteError,
+                        "An element of the value {} does not fit its field", index.0
                     );
                 }
             }
@@ -283,7 +320,7 @@ impl<'a, 'fbb, A: Allocator> MessageWriter for Writer<'a, 'fbb, A> {
         &mut self,
         _index: ValueIndex,
         _number_of_elements: usize,
-    ) -> Result<(), Infallible> {
+    ) -> Result<(), WriteError> {
         self.element_offsets.clear();
 
         Ok(())
@@ -293,7 +330,7 @@ impl<'a, 'fbb, A: Allocator> MessageWriter for Writer<'a, 'fbb, A> {
     ///
     /// The strings are written first. The vector then refers to them by their
     /// offsets.
-    fn write_string_element(&mut self, bytes: &[u8]) -> Result<(), Infallible> {
+    fn write_string_element(&mut self, bytes: &[u8]) -> Result<(), WriteError> {
         let offset = self.builder.create_byte_string(bytes).as_union_value();
         self.element_offsets.push(offset);
 
@@ -304,7 +341,7 @@ impl<'a, 'fbb, A: Allocator> MessageWriter for Writer<'a, 'fbb, A> {
         &mut self,
         index: ValueIndex,
         _number_of_elements: usize,
-    ) -> Result<(), Infallible> {
+    ) -> Result<(), WriteError> {
         let offset = self
             .builder
             .create_vector(self.element_offsets.as_slice())
@@ -324,7 +361,7 @@ impl<'a, 'fbb, A: Allocator> MessageWriter for Writer<'a, 'fbb, A> {
         &mut self,
         index: ValueIndex,
         number_of_elements: usize,
-    ) -> Result<ElementOrder, Infallible> {
+    ) -> Result<ElementOrder, WriteError> {
         match self.layout.field(index).kind {
             FieldKind::TableVector(_) => {
                 self.element_offsets.clear();
@@ -372,7 +409,7 @@ impl<'a, 'fbb, A: Allocator> MessageWriter for Writer<'a, 'fbb, A> {
         &mut self,
         index: ValueIndex,
         number_of_elements: usize,
-    ) -> Result<(), Infallible> {
+    ) -> Result<(), WriteError> {
         let offset = match self.layout.field(index).kind {
             FieldKind::TableVector(_) => self
                 .builder
@@ -440,12 +477,17 @@ fn write_scalar<A: Allocator>(
 
 /// Writes `elements` as a vector of the type `scalar_type`.
 ///
-/// Returns the offset of the vector.
+/// Returns the offset of the vector. Fails when an element does not fit the
+/// type.
 fn write_scalar_vector<A: Allocator>(
     builder: &mut FlatBufferBuilder<'_, A>,
     scalar_type: ScalarType,
     elements: ScalarElements<'_>,
-) -> WIPOffset<UnionWIPOffset> {
+) -> Result<WIPOffset<UnionWIPOffset>, OutOfRange> {
+    if elements.scalar_type != scalar_type {
+        return write_converted_scalar_vector(builder, scalar_type, elements);
+    }
+
     macro_rules! vector {
         ($ty:ty) => {{
             // Copy the elements as-is if they are in the byte order of the
@@ -454,7 +496,7 @@ fn write_scalar_vector<A: Allocator>(
                 // SAFETY: every bit pattern is a value of the type.
                 let (before, typed, after) = unsafe { elements.bytes.align_to::<$ty>() };
                 if before.is_empty() && after.is_empty() {
-                    return builder.create_vector(typed).as_union_value();
+                    return Ok(builder.create_vector(typed).as_union_value());
                 }
             }
 
@@ -470,7 +512,7 @@ fn write_scalar_vector<A: Allocator>(
         }};
     }
 
-    match scalar_type {
+    Ok(match scalar_type {
         ScalarType::Bool | ScalarType::U8 => builder.create_vector(elements.bytes).as_union_value(),
         ScalarType::I8 => vector!(i8),
         ScalarType::U16 => vector!(u16),
@@ -481,29 +523,67 @@ fn write_scalar_vector<A: Allocator>(
         ScalarType::I64 => vector!(i64),
         ScalarType::F32 => vector!(f32),
         ScalarType::F64 => vector!(f64),
-    }
+    })
 }
 
-/// Pushes `elements` of the type `scalar_type` into a struct last to first from
+/// Writes `elements` of another type as a vector of the type `scalar_type`.
+fn write_converted_scalar_vector<A: Allocator>(
+    builder: &mut FlatBufferBuilder<'_, A>,
+    scalar_type: ScalarType,
+    elements: ScalarElements<'_>,
+) -> Result<WIPOffset<UnionWIPOffset>, OutOfRange> {
+    let number_of_bytes = scalar_type.number_of_bytes();
+    let source_elements = elements
+        .bytes
+        .chunks_exact(elements.scalar_type.number_of_bytes());
+    let number_of_elements = source_elements.len();
+
+    // A vector is written from its last element to its first, followed by
+    // its number of elements.
+    align(
+        builder,
+        number_of_elements * number_of_bytes,
+        number_of_bytes.max(size_of::<UOffsetT>()),
+    );
+    for bytes in source_elements.rev() {
+        let value = ScalarValue::from_bytes(elements.scalar_type, bytes, elements.byte_order)
+            .convert(scalar_type)?;
+        for byte in value.to_le_bytes()[..number_of_bytes].iter().rev() {
+            builder.push(*byte);
+        }
+    }
+
+    Ok(builder
+        .push(number_of_elements as UOffsetT)
+        .as_union_value())
+}
+
+/// Pushes `elements` as the type `scalar_type` into a struct last to first from
 /// `position` back.
+///
+/// Fails when an element does not fit the type.
 fn push_scalar_elements<A: Allocator>(
     builder: &mut FlatBufferBuilder<'_, A>,
     destination: StructDestination,
     position: &mut usize,
     scalar_type: ScalarType,
     elements: ScalarElements<'_>,
-) {
-    if elements.byte_order == ByteOrder::Little || scalar_type.number_of_bytes() == 1 {
-        // The elements lie in the byte order of the flatbuffer.
+) -> Result<(), OutOfRange> {
+    let is_copyable = elements.scalar_type == scalar_type
+        && (elements.byte_order == ByteOrder::Little || scalar_type.number_of_bytes() == 1);
+
+    if is_copyable {
+        // The elements lie in the type and byte order of the flatbuffer.
         push_bytes(builder, destination, position, elements.bytes);
     } else {
-        // The elements lie in the other byte order.
+        // The elements have another type or byte order.
         for bytes in elements
             .bytes
-            .chunks_exact(scalar_type.number_of_bytes())
+            .chunks_exact(elements.scalar_type.number_of_bytes())
             .rev()
         {
-            let value = ScalarValue::from_bytes(scalar_type, bytes, elements.byte_order);
+            let value = ScalarValue::from_bytes(elements.scalar_type, bytes, elements.byte_order);
+            let value = value.convert(scalar_type)?;
             push_bytes(
                 builder,
                 destination,
@@ -512,6 +592,8 @@ fn push_scalar_elements<A: Allocator>(
             );
         }
     }
+
+    Ok(())
 }
 
 /// Pushes zeros into a struct from `position` back to `end`.

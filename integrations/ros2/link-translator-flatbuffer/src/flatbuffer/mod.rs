@@ -19,4 +19,4 @@ pub use layout::{
     StructIndex, StructOffset, TableEntry, TableIndex, TablePlacement,
 };
 pub use read::{MessageElements, ReadError, Reader, StringElementIter};
-pub use write::Writer;
+pub use write::{WriteError, Writer};

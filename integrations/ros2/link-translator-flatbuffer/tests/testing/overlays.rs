@@ -54,3 +54,19 @@ pairs = [
     { ros2 = "orientation.w", flatbuffer = "qw" },
 ]
 "#;
+
+/// Pairs the signed `sec` of a time with an unsigned field.
+pub const TIME_LOSSY: &str = r#"
+[[overlay]]
+ros2 = "builtin_interfaces/msg/Time"
+flatbuffer = "builtin_interfaces.msg.Time"
+pairs = [{ ros2 = "sec", flatbuffer = "sec", lossy = true }]
+"#;
+
+/// Pairs the `float32` values of a channel with a vector of `float64`.
+pub const CHANNEL_FLOAT32_LOSSY: &str = r#"
+[[overlay]]
+ros2 = "sensor_msgs/msg/ChannelFloat32"
+flatbuffer = "sensor_msgs.msg.ChannelFloat32"
+pairs = [{ ros2 = "values", flatbuffer = "values", lossy = true }]
+"#;
