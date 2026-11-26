@@ -61,7 +61,8 @@ fn table_field<'a>(
 ) -> Result<Resolved<'a>, Refusal> {
     let origin = origin!("compile::resolve::table_field");
 
-    let Pair { member, field, .. } = *pair;
+    let member = pair.member_path.member;
+    let field = pair.field;
 
     if member.type_id_ == introspection::MESSAGE && member.is_array_ {
         let Some(element) = schema::element_object(schema, field) else {
@@ -104,7 +105,8 @@ fn struct_field<'a>(
 ) -> Result<Resolved<'a>, Refusal> {
     let origin = origin!("compile::resolve::struct_field");
 
-    let Pair { member, field, .. } = *pair;
+    let member = pair.member_path.member;
+    let field = pair.field;
 
     // A struct holds a nested message only as a nested struct.
     if member.type_id_ == introspection::MESSAGE && !member.is_array_ {
@@ -124,7 +126,7 @@ fn struct_field<'a>(
 }
 
 fn value<'a>(pair: &Pair<'_>) -> Result<Resolved<'a>, Refusal> {
-    let (kind, member_kind, field_kind) = kinds(pair.member, pair.field)?;
+    let (kind, member_kind, field_kind) = kinds(pair.member_path.member, pair.field)?;
 
     Ok(Resolved::Value {
         kind,

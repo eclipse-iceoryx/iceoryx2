@@ -16,7 +16,7 @@ use r2r_rcl::{
     rosidl_typesupport_introspection_c__MessageMembers as MessageMembers,
 };
 
-use super::pairing::{Pair, Pairing, PairingEntry};
+use super::pairing::{MemberPath, Pair, Pairing, PairingEntry};
 use super::resolve::Resolved;
 use super::{CompileError, introspection, resolve};
 use crate::flatbuffer::{FieldPlacement, Slot, StructOffset, TableIndex, TablePlacement};
@@ -140,14 +140,14 @@ impl<'a> Compiler<'a> {
         let placement = FieldPlacement::Table(slot);
         let resolved =
             resolve::pair(self.schema, &pair, placement).map_err(|refusal| CompileError {
-                path: pair.member_path.clone(),
+                path: pair.member_path.path_from_root.clone(),
                 refusal,
             })?;
-        let Pair {
+        let MemberPath {
             member,
-            member_path,
+            path_from_root,
             ..
-        } = pair;
+        } = pair.member_path;
         let (kind, member_kind, field_kind) = match resolved {
             Resolved::Value {
                 kind,
@@ -155,13 +155,13 @@ impl<'a> Compiler<'a> {
                 field_kind,
             } => (kind, member_kind, field_kind),
             Resolved::Nested { object: nested } => {
-                return unsafe { self.compile_nested(member, nested, slot, &member_path) };
+                return unsafe { self.compile_nested(member, nested, slot, &path_from_root) };
             }
             Resolved::Repeated {
                 element,
                 number_of_elements,
             } => unsafe {
-                self.compile_repeated(member, element, number_of_elements, &member_path)?
+                self.compile_repeated(member, element, number_of_elements, &path_from_root)?
             },
         };
 
@@ -231,14 +231,14 @@ impl<'a> Compiler<'a> {
     ) -> Result<(), CompileError> {
         let resolved =
             resolve::pair(self.schema, &pair, placement).map_err(|refusal| CompileError {
-                path: pair.member_path.clone(),
+                path: pair.member_path.path_from_root.clone(),
                 refusal,
             })?;
-        let Pair {
+        let MemberPath {
             member,
-            member_path,
+            path_from_root,
             ..
-        } = pair;
+        } = pair.member_path;
 
         let (kind, member_kind, field_kind) = match resolved {
             Resolved::Value {
@@ -252,7 +252,7 @@ impl<'a> Compiler<'a> {
             Resolved::Nested { object: nested } => {
                 let message = unsafe { introspection::message(member) };
                 return unsafe {
-                    self.compile_struct_fields(nested, placement, message, &member_path)
+                    self.compile_struct_fields(nested, placement, message, &path_from_root)
                 };
             }
 

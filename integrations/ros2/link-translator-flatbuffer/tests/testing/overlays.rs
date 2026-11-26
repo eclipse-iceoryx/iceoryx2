@@ -25,3 +25,32 @@ ros2 = "builtin_interfaces/msg/Time"
 flatbuffer = "builtin_interfaces.msg.Time"
 pairs = [{ ros2 = "nanosec", flatbuffer = "nsec" }]
 "#;
+
+/// Pairs the members of the header of a joint state with fields of its table.
+pub const JOINT_STATE_FLAT: &str = r#"
+[[overlay]]
+ros2 = "sensor_msgs/msg/JointState"
+flatbuffer = "sensor_msgs.msg.JointState"
+pairs = [
+    { ros2 = "header.stamp.sec", flatbuffer = "sec" },
+    { ros2 = "header.stamp.nanosec", flatbuffer = "nanosec" },
+    { ros2 = "header.frame_id", flatbuffer = "frame_id" },
+]
+"#;
+
+/// Pairs the scalars of the position and the orientation of a pose with
+/// fields of its struct.
+pub const POSE_FLAT: &str = r#"
+[[overlay]]
+ros2 = "geometry_msgs/msg/Pose"
+flatbuffer = "geometry_msgs.msg.Pose"
+pairs = [
+    { ros2 = "position.x", flatbuffer = "x" },
+    { ros2 = "position.y", flatbuffer = "y" },
+    { ros2 = "position.z", flatbuffer = "z" },
+    { ros2 = "orientation.x", flatbuffer = "qx" },
+    { ros2 = "orientation.y", flatbuffer = "qy" },
+    { ros2 = "orientation.z", flatbuffer = "qz" },
+    { ros2 = "orientation.w", flatbuffer = "qw" },
+]
+"#;

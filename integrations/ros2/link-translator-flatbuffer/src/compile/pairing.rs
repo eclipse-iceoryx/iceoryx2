@@ -11,16 +11,18 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 use iceoryx2_bb_flatbuffers::reflection::{self, Object};
+use iceoryx2_log::{fail, origin};
 use r2r_rcl::{
     rosidl_typesupport_introspection_c__MessageMember as MessageMember,
     rosidl_typesupport_introspection_c__MessageMembers as MessageMembers,
 };
 
-use super::{CompileError, introspection, join_path, schema};
+use super::{CompileError, Refusal, introspection, join_path, schema};
 use crate::overlay::Overlay;
 
 /// The pairs of the members of a message with the fields of a table or a
 /// struct.
+#[derive(Default)]
 pub(super) struct Pairing<'a> {
     /// By order in the message.
     pub(super) entries: Vec<PairingEntry<'a>>,
@@ -32,17 +34,25 @@ pub(super) enum PairingEntry<'a> {
 
 /// A member of a message and the field it is paired with.
 pub(super) struct Pair<'a> {
-    pub(super) member: &'a MessageMember,
-    /// The path of the member from the root message.
-    pub(super) member_path: String,
+    pub(super) member_path: MemberPath<'a>,
     pub(super) field: reflection::Field<'a>,
+}
+
+/// The path to a member from a message.
+pub(super) struct MemberPath<'a> {
+    pub(super) member: &'a MessageMember,
+    /// The path of the member from the root message e.g. `pose.orientation.w`.
+    pub(super) path_from_root: String,
+    /// The path of the member from the message of the overlay e.g.
+    /// `orientation.w`.
+    pub(super) path_from_message: String,
 }
 
 impl<'a> Pairing<'a> {
     /// Pairs the members of `message` with the fields of the table or the
     /// struct `object`.
     ///
-    /// Fails when a member has no field.
+    /// Fails when the overlay does not fit the message or a member has no field.
     ///
     /// # Safety
     ///
@@ -53,22 +63,135 @@ impl<'a> Pairing<'a> {
         overlay: &'a Overlay,
         message_path: &str,
     ) -> Result<Self, CompileError> {
-        let mut entries = Vec::new();
+        // Check that the overlay fits the message.
+        unsafe { require_members(overlay, message, message_path)? };
+
+        let mut pairing = Self::default();
+        unsafe { pairing.pair_members(object, message, overlay, message_path, "")? };
+
+        Ok(pairing)
+    }
+
+    /// Pairs each member of `message` with a field.
+    ///
+    /// The members of a nested message that a path of `overlay` leads into
+    /// are paired one by one. The diagram shows the paired members for the
+    /// path `header.stamp`.
+    ///
+    /// ```text
+    /// header
+    ///   stamp        ->    header.stamp
+    ///   frame_id     ->    header.frame_id
+    /// pose           ->    pose
+    /// ```
+    ///
+    /// # Safety
+    ///
+    /// The introspection typesupport that `message` points into must be loaded,
+    /// and every path of `overlay` must name a member of its message.
+    unsafe fn pair_members(
+        &mut self,
+        object: Object<'a>,
+        message: *const MessageMembers,
+        overlay: &'a Overlay,
+        path_from_root: &str,
+        path_from_message: &str,
+    ) -> Result<(), CompileError> {
         for member in unsafe { introspection::members(message) } {
             let name = unsafe { introspection::member_name(member) };
-            let member_path = join_path(message_path, name);
-            let field_name = overlay.field(name).unwrap_or(name);
-            let field = schema::field(object, field_name).map_err(|refusal| CompileError {
-                path: member_path.clone(),
-                refusal,
-            })?;
-            entries.push(PairingEntry::Pair(Pair {
+            let member_path = MemberPath {
                 member,
-                member_path,
-                field,
-            }));
+                path_from_root: join_path(path_from_root, name),
+                path_from_message: join_path(path_from_message, name),
+            };
+
+            if overlay.has_path_through(&member_path.path_from_message) {
+                let nested = unsafe { introspection::message(member) };
+                unsafe {
+                    self.pair_members(
+                        object,
+                        nested,
+                        overlay,
+                        &member_path.path_from_root,
+                        &member_path.path_from_message,
+                    )?
+                };
+            } else {
+                let entry = unsafe { pair_member(object, overlay, member_path)? };
+                self.entries.push(entry);
+            }
         }
 
-        Ok(Self { entries })
+        Ok(())
     }
+}
+
+/// Pairs the member at `member_path` with a field.
+///
+/// # Safety
+///
+/// The introspection typesupport of the member must be loaded.
+unsafe fn pair_member<'a>(
+    object: Object<'a>,
+    overlay: &'a Overlay,
+    member_path: MemberPath<'a>,
+) -> Result<PairingEntry<'a>, CompileError> {
+    let origin = origin!("compile::pair_member");
+
+    let member = member_path.member;
+    let path_from_message = &member_path.path_from_message;
+
+    // Find the field the member is paired with.
+    let name = unsafe { introspection::member_name(member) };
+    let Some(field_path) = field_name(overlay, path_from_message, name) else {
+        fail!(
+            from origin,
+            with CompileError { path: member_path.path_from_root, refusal: Refusal::MissingField },
+            "Member '{}' sits below a path of its overlay and has no pair", name
+        );
+    };
+
+    let field = schema::field(object, field_path).map_err(|refusal| CompileError {
+        path: member_path.path_from_root.clone(),
+        refusal,
+    })?;
+
+    Ok(PairingEntry::Pair(Pair { member_path, field }))
+}
+
+/// The name of the field that the member `name` pairs with.
+///
+/// Returns None for a member below a path of the overlay that has
+/// no pair.
+fn field_name<'a>(overlay: &'a Overlay, path_from_message: &str, name: &'a str) -> Option<&'a str> {
+    match overlay.field(path_from_message) {
+        Some(field) => Some(field),
+        None if path_from_message == name => Some(name),
+        None => None,
+    }
+}
+
+/// Fails when `overlay` names a member that `message` does not hold.
+///
+/// # Safety
+///
+/// The introspection typesupport that `message` points into must be loaded.
+unsafe fn require_members(
+    overlay: &Overlay,
+    message: *const MessageMembers,
+    message_path: &str,
+) -> Result<(), CompileError> {
+    let origin = origin!("compile::require_members");
+
+    for member in overlay.members() {
+        if !unsafe { introspection::has_member(message, member) } {
+            fail!(
+                from origin,
+                with CompileError { path: join_path(message_path, member), refusal: Refusal::UnknownMember },
+                "The overlay names '{}' but the message has no such member", member
+            );
+        }
+    }
+
+    Ok(())
 }

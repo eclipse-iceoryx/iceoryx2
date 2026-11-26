@@ -45,8 +45,15 @@ impl core::error::Error for CompileError {}
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
     MissingField,
-    Mismatch { member: String, field: String },
-    Unsupported { member: String },
+    /// An overlay names a member that the message does not hold.
+    UnknownMember,
+    Mismatch {
+        member: String,
+        field: String,
+    },
+    Unsupported {
+        member: String,
+    },
 }
 
 /// Compiles a model for the message that `schema` and `typesupport` both

@@ -17,6 +17,7 @@ use iceoryx2_integrations_ros2_link_translator_flatbuffer::model::{
 };
 use iceoryx2_integrations_ros2_link_translator_flatbuffer::{Refusal, cdr, flatbuffer};
 
+use crate::schemas::joint_state_flat::sensor_msgs::msg as joint_state_flat;
 use crate::schemas::multi_array_dimension::std_msgs::msg as multi_array_dimension;
 use crate::schemas::pose_with_covariance_stamped::geometry_msgs::msg as pose_with_covariance_stamped;
 use crate::schemas::time_renamed::builtin_interfaces::msg as time_renamed;
@@ -471,4 +472,91 @@ fn applies_the_overlay_of_a_nested_message() {
         panic!("the nanosec of the stamp sits in a struct");
     };
     assert_that!(offset, eq NSEC_OFFSET);
+}
+
+#[test]
+fn pairs_the_members_below_a_path_with_fields_of_the_same_table() {
+    const ROOT_TABLE_INDEX: flatbuffer::TableIndex = flatbuffer::TableIndex(0);
+    const NANOSEC_VALUE_INDEX: ValueIndex = ValueIndex(1);
+    const NUMBER_OF_TABLES: usize = 1;
+
+    let overlays = overlays::parse(overlays::JOINT_STATE_FLAT);
+
+    let compiled = compile_with(&overlays, schemas::JOINT_STATE_FLAT, messages::JOINT_STATE)
+        .expect("compiles");
+
+    assert_that!(compiled.flatbuffer.tables.len(), eq NUMBER_OF_TABLES);
+    assert_that!(
+        compiled.flatbuffer.field(NANOSEC_VALUE_INDEX).placement,
+        eq flatbuffer::FieldPlacement::Table(flatbuffer::Slot {
+            table: ROOT_TABLE_INDEX,
+            vtable_offset: joint_state_flat::JointState::VT_NANOSEC,
+        })
+    );
+}
+
+#[test]
+fn pairs_the_members_below_a_path_with_fields_of_the_same_struct() {
+    const ORIENTATION_W_VALUE_INDEX: ValueIndex = ValueIndex(9);
+    const QW_OFFSET: flatbuffer::StructOffset = flatbuffer::StructOffset(48);
+    const POSE_STRUCT_INDEX: usize = 1;
+    const NUMBER_OF_POSE_VALUES: usize = 7;
+
+    let overlays = overlays::parse(overlays::POSE_FLAT);
+
+    let compiled = compile_with(
+        &overlays,
+        schemas::POSE_STAMPED_FLAT,
+        messages::POSE_STAMPED,
+    )
+    .expect("compiles");
+
+    assert_that!(
+        compiled.flatbuffer.structs[POSE_STRUCT_INDEX].values.len(),
+        eq NUMBER_OF_POSE_VALUES
+    );
+    let flatbuffer::FieldPlacement::Struct { offset, .. } = compiled
+        .flatbuffer
+        .field(ORIENTATION_W_VALUE_INDEX)
+        .placement
+    else {
+        panic!("the w of the orientation sits in a struct");
+    };
+    assert_that!(offset, eq QW_OFFSET);
+}
+
+#[test]
+fn refuses_an_overlay_that_names_no_member() {
+    const OVERLAYS: &str = r#"
+        [[overlay]]
+        ros2 = "sensor_msgs/msg/JointState"
+        flatbuffer = "sensor_msgs.msg.JointState"
+        pairs = [{ ros2 = "header.nothing", flatbuffer = "sec" }]
+    "#;
+
+    let overlays = overlays::parse(OVERLAYS);
+
+    let error = compile_with(&overlays, schemas::JOINT_STATE_FLAT, messages::JOINT_STATE)
+        .expect_err("refuses");
+
+    assert_that!(error.path, eq "header.nothing");
+    assert_that!(error.refusal, eq Refusal::UnknownMember);
+}
+
+#[test]
+fn refuses_a_member_below_a_path_without_a_pair() {
+    const OVERLAYS: &str = r#"
+        [[overlay]]
+        ros2 = "sensor_msgs/msg/JointState"
+        flatbuffer = "sensor_msgs.msg.JointState"
+        pairs = [{ ros2 = "header.frame_id", flatbuffer = "frame_id" }]
+    "#;
+
+    let overlays = overlays::parse(OVERLAYS);
+
+    let error = compile_with(&overlays, schemas::JOINT_STATE_FLAT, messages::JOINT_STATE)
+        .expect_err("refuses");
+
+    assert_that!(error.path, eq "header.stamp");
+    assert_that!(error.refusal, eq Refusal::MissingField);
 }

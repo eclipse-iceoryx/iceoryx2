@@ -22,9 +22,11 @@ use ros_env::test_msgs::msg::rmw::BoundedSequences;
 use crate::schemas::arrays::test_msgs::msg as arrays;
 use crate::schemas::channel_float32::sensor_msgs::msg as channel_float32;
 use crate::schemas::joint_state::sensor_msgs::msg as joint_state;
+use crate::schemas::joint_state_flat::sensor_msgs::msg as joint_state_flat;
 use crate::schemas::multi_array_dimension::std_msgs::msg as multi_array_dimension;
 use crate::schemas::pose_array::geometry_msgs::msg as pose_array;
 use crate::schemas::pose_array_struct::geometry_msgs::msg as pose_array_struct;
+use crate::schemas::pose_stamped_flat::geometry_msgs::msg as pose_stamped_flat;
 use crate::schemas::pose_with_covariance::geometry_msgs::msg as pose_with_covariance;
 use crate::schemas::pose_with_covariance_stamped::geometry_msgs::msg as pose_with_covariance_stamped;
 use crate::schemas::time::builtin_interfaces::msg as time;
@@ -453,4 +455,41 @@ fn writes_a_member_into_the_field_an_overlay_names() {
     let decoded = time_renamed::root_as_time(&flatbuffer).expect("is a flatbuffer");
     assert_that!(decoded.sec(), eq message.sec);
     assert_that!(decoded.nsec(), eq message.nanosec);
+}
+
+#[test]
+fn writes_the_members_below_a_path_into_fields_of_the_same_table() {
+    let overlays = overlays::parse(overlays::JOINT_STATE_FLAT);
+    let compiled = compile_with(&overlays, schemas::JOINT_STATE_FLAT, messages::JOINT_STATE)
+        .expect("compiles");
+    let message = joint_state_message();
+
+    let flatbuffer = decode(&compiled, &serialize(&message));
+
+    let decoded = joint_state_flat::root_as_joint_state(&flatbuffer).expect("is a flatbuffer");
+    assert_that!(decoded.sec(), eq message.header.stamp.sec);
+    assert_that!(decoded.nanosec(), eq message.header.stamp.nanosec);
+    let frame_id = message.header.frame_id.to_string();
+    assert_that!(decoded.frame_id(), eq Some(frame_id.as_str()));
+}
+
+#[test]
+fn writes_the_members_below_a_path_into_fields_of_the_same_struct() {
+    let overlays = overlays::parse(overlays::POSE_FLAT);
+    let compiled = compile_with(
+        &overlays,
+        schemas::POSE_STAMPED_FLAT,
+        messages::POSE_STAMPED,
+    )
+    .expect("compiles");
+    let message = pose_stamped_message();
+
+    let flatbuffer = decode(&compiled, &serialize(&message));
+
+    let decoded = pose_stamped_flat::root_as_pose_stamped(&flatbuffer).expect("is a flatbuffer");
+    let pose = decoded.pose().expect("holds a pose");
+    assert_that!(pose.x(), eq message.pose.position.x);
+    assert_that!(pose.z(), eq message.pose.position.z);
+    assert_that!(pose.qx(), eq message.pose.orientation.x);
+    assert_that!(pose.qw(), eq message.pose.orientation.w);
 }

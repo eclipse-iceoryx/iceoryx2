@@ -32,7 +32,8 @@ use crate::schemas::uint8_enum::std_msgs::msg as uint8_enum;
 use crate::testing::compile_with;
 use crate::testing::flatbuffers::{
     ToFlatbuffer, empty_flatbuffer, header_flatbuffer_with_a_struct_stamp,
-    header_flatbuffer_without_a_stamp, pose_array_flatbuffer_with_struct_poses,
+    header_flatbuffer_without_a_stamp, joint_state_flatbuffer_with_a_flat_header,
+    pose_array_flatbuffer_with_struct_poses, pose_stamped_flatbuffer_with_a_flat_pose,
     pose_with_covariance_flatbuffer,
 };
 use crate::testing::messages;
@@ -554,6 +555,46 @@ fn matches_the_rmw_for_a_field_an_overlay_names() {
     builder.finish_minimal(root);
 
     let mut encoded_bytes = encode(&compiled, builder.finished_data());
+
+    let rmw_bytes = serialize(&message);
+    assert_that!(encoded_bytes.len(), le rmw_bytes.len());
+    encoded_bytes.resize(rmw_bytes.len(), 0);
+    assert_that!(encoded_bytes, eq rmw_bytes);
+}
+
+#[test]
+fn matches_the_rmw_for_members_below_a_path() {
+    let overlays = overlays::parse(overlays::JOINT_STATE_FLAT);
+    let compiled = compile_with(&overlays, schemas::JOINT_STATE_FLAT, messages::JOINT_STATE)
+        .expect("compiles");
+    let message = joint_state_message();
+
+    let mut encoded_bytes = encode(
+        &compiled,
+        &joint_state_flatbuffer_with_a_flat_header(&message),
+    );
+
+    let rmw_bytes = serialize(&message);
+    assert_that!(encoded_bytes.len(), le rmw_bytes.len());
+    encoded_bytes.resize(rmw_bytes.len(), 0);
+    assert_that!(encoded_bytes, eq rmw_bytes);
+}
+
+#[test]
+fn matches_the_rmw_for_members_below_a_path_in_a_struct() {
+    let overlays = overlays::parse(overlays::POSE_FLAT);
+    let compiled = compile_with(
+        &overlays,
+        schemas::POSE_STAMPED_FLAT,
+        messages::POSE_STAMPED,
+    )
+    .expect("compiles");
+    let message = pose_stamped_message();
+
+    let mut encoded_bytes = encode(
+        &compiled,
+        &pose_stamped_flatbuffer_with_a_flat_pose(&message),
+    );
 
     let rmw_bytes = serialize(&message);
     assert_that!(encoded_bytes.len(), le rmw_bytes.len());

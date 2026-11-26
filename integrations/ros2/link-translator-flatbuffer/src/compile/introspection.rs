@@ -70,6 +70,35 @@ pub(super) unsafe fn member_name(member: &MessageMember) -> &str {
         .expect("rosidl names members in ASCII")
 }
 
+/// Whether `message` holds a member at `path` e.g. `header.stamp.sec`.
+///
+/// A path leads through nested messages only. It cannot lead through a
+/// sequence or an array of messages.
+///
+/// # Safety
+///
+/// The introspection typesupport that `message` points into must be loaded.
+pub(super) unsafe fn has_member(mut message: *const MessageMembers, path: &str) -> bool {
+    let mut names = path.split('.').peekable();
+    while let Some(name) = names.next() {
+        let Some(member) = unsafe { members(message) }
+            .iter()
+            .find(|member| unsafe { member_name(member) } == name)
+        else {
+            return false;
+        };
+        if names.peek().is_none() {
+            return true;
+        }
+        if member.type_id_ != MESSAGE || member.is_array_ {
+            return false;
+        }
+        message = unsafe { self::message(member) };
+    }
+
+    false
+}
+
 /// The type name of `message` e.g. `std_msgs/msg/Header`.
 ///
 /// # Safety
