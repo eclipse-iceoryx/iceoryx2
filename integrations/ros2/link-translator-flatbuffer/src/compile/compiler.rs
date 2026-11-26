@@ -18,7 +18,7 @@ use r2r_rcl::{
 
 use super::pairing::{FieldConstant, MemberConstant, MemberPath, Pair, Pairing, PairingEntry};
 use super::resolve::Resolved;
-use super::{CompileError, introspection, join_path, resolve};
+use super::{CompileError, introspection, join_path, resolve, schema};
 use crate::flatbuffer::{FieldPlacement, Slot, StructOffset, TableIndex, TablePlacement};
 use crate::model::{Kind, Model, ModelIndex, ValueIndex};
 use crate::overlay::{Overlay, Overlays};
@@ -117,11 +117,14 @@ impl<'a> Compiler<'a> {
         let pairing = unsafe { self.pair_members_with_fields(object, message, message_path)? };
         for entry in pairing.entries {
             match entry {
-                PairingEntry::Pair(pair) => match self.place_table_field(table, pair.field) {
+                PairingEntry::Pair(pair) => match self.place_table_field(table, &pair) {
                     FieldPlacement::Table(slot) => unsafe { self.compile_table_field(pair, slot)? },
-                    FieldPlacement::Struct { .. } | FieldPlacement::VectorElement { .. } => {
-                        unreachable!("a field of a table sits in a slot")
-                    }
+                    // A field path can lead into a struct. The struct holds
+                    // the value at an offset.
+                    placement @ (FieldPlacement::Struct { .. }
+                    | FieldPlacement::VectorElement { .. }) => unsafe {
+                        self.compile_struct_field(pair, placement)?
+                    },
                 },
                 PairingEntry::MemberConstant(constant) => self.compile_member_constant(constant)?,
                 PairingEntry::FieldConstant(constant) => {
@@ -220,7 +223,8 @@ impl<'a> Compiler<'a> {
         for entry in pairing.entries {
             match entry {
                 PairingEntry::Pair(pair) => {
-                    let placement = self.place_struct_field(start, pair.field);
+                    let placement =
+                        place_in_struct(start, &pair.field_path.through, pair.field_path.field);
                     unsafe { self.compile_struct_field(pair, placement)? };
                 }
                 PairingEntry::MemberConstant(constant) => self.compile_member_constant(constant)?,
@@ -453,35 +457,67 @@ impl<'a> Compiler<'a> {
             .get(&message_type, object.name())
             .unwrap_or(Overlay::empty());
 
-        unsafe { Pairing::of(object, message, overlay, message_path) }
+        unsafe { Pairing::of(self.schema, object, message, overlay, message_path) }
     }
 
-    /// Places `field` in its slot of the table at `table`.
-    fn place_table_field(&self, table: TableIndex, field: reflection::Field<'a>) -> FieldPlacement {
+    /// Places the field of `pair` below the table at `table`.
+    ///
+    /// The tables and structs along the path of the field are added to the
+    /// layout.
+    fn place_table_field(&mut self, table: TableIndex, pair: &Pair<'_>) -> FieldPlacement {
+        let mut table = table;
+        let mut through = pair.field_path.through.iter();
+
+        while let Some(nested) = through.next() {
+            let slot = Slot {
+                table,
+                vtable_offset: nested.offset(),
+            };
+            let object = schema::object(self.schema, *nested)
+                .expect("a field on a path holds a table or a struct");
+            if object.is_struct() {
+                self.compiled.flatbuffer.add_struct(
+                    slot,
+                    object.bytesize() as u16,
+                    object.minalign() as u16,
+                );
+                let start = FieldPlacement::Struct {
+                    slot,
+                    offset: START_OF_STRUCT,
+                };
+                return place_in_struct(start, through.as_slice(), pair.field_path.field);
+            }
+            table = self.compiled.flatbuffer.add_nested_table(slot);
+        }
+
         FieldPlacement::Table(Slot {
             table,
-            vtable_offset: field.offset(),
+            vtable_offset: pair.field_path.field.offset(),
         })
-    }
-
-    /// Places `field` at its offset of the struct that starts at `start`.
-    fn place_struct_field(
-        &self,
-        start: FieldPlacement,
-        field: reflection::Field<'a>,
-    ) -> FieldPlacement {
-        match start {
-            FieldPlacement::Struct { slot, offset } => FieldPlacement::Struct {
-                slot,
-                offset: StructOffset(offset.0 + field.offset()),
-            },
-            FieldPlacement::VectorElement { offset } => FieldPlacement::VectorElement {
-                offset: StructOffset(offset.0 + field.offset()),
-            },
-            FieldPlacement::Table(_) => unreachable!("a struct starts in a struct"),
-        }
     }
 }
 
 /// The offset of the first byte of a struct.
 const START_OF_STRUCT: StructOffset = StructOffset(0);
+
+/// The placement of `field` below the struct that starts at `start`.
+///
+/// `through` are the fields of the nested structs that lead to the field.
+fn place_in_struct(
+    start: FieldPlacement,
+    through: &[reflection::Field<'_>],
+    field: reflection::Field<'_>,
+) -> FieldPlacement {
+    let offset_in_struct: u16 =
+        through.iter().map(|field| field.offset()).sum::<u16>() + field.offset();
+    match start {
+        FieldPlacement::Struct { slot, offset } => FieldPlacement::Struct {
+            slot,
+            offset: StructOffset(offset.0 + offset_in_struct),
+        },
+        FieldPlacement::VectorElement { offset } => FieldPlacement::VectorElement {
+            offset: StructOffset(offset.0 + offset_in_struct),
+        },
+        FieldPlacement::Table(_) => unreachable!("a struct starts in a struct"),
+    }
+}

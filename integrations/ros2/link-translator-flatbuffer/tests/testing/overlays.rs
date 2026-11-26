@@ -149,3 +149,23 @@ pub const POSE_STAMPED_AS_POSE_IN_FRAME: &str = r#"
 ros2 = "geometry_msgs/msg/PoseStamped"
 flatbuffer = "foxglove.PoseInFrame"
 "#;
+
+/// Pairs the members of a time with the fields of the table or struct in the
+/// field `parts`.
+pub const TIME_NESTED: &str = r#"
+[[overlay]]
+ros2 = "builtin_interfaces/msg/Time"
+flatbuffer = "builtin_interfaces.msg.Time"
+pairs = [
+    { ros2 = "sec", flatbuffer = "parts.sec" },
+    { ros2 = "nanosec", flatbuffer = "parts.nanosec" },
+]
+"#;
+
+/// Pairs the `sec` of a time with a path through a scalar.
+pub const TIME_PATH_THROUGH_A_SCALAR: &str = r#"
+[[overlay]]
+ros2 = "builtin_interfaces/msg/Time"
+flatbuffer = "builtin_interfaces.msg.Time"
+pairs = [{ ros2 = "sec", flatbuffer = "nanosec.sec" }]
+"#;

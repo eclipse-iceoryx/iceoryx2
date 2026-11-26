@@ -33,6 +33,8 @@ pub const POSE_WITH_COVARIANCE_STAMPED: &[u8] = include_bytes!("pose_with_covari
 pub const TIME: &[u8] = include_bytes!("time.bfbs");
 pub const TIME_LOSSY: &[u8] = include_bytes!("time_lossy.bfbs");
 pub const TIME_MISMATCHED: &[u8] = include_bytes!("time_mismatched.bfbs");
+pub const TIME_NESTED: &[u8] = include_bytes!("time_nested.bfbs");
+pub const TIME_NESTED_STRUCT: &[u8] = include_bytes!("time_nested_struct.bfbs");
 pub const TIME_RENAMED: &[u8] = include_bytes!("time_renamed.bfbs");
 pub const TIME_RENAMED_TABLE: &[u8] = include_bytes!("time_renamed_table.bfbs");
 pub const UINT8_ENUM: &[u8] = include_bytes!("uint8_enum.bfbs");
@@ -132,3 +134,13 @@ pub mod channel_float32_mismatched;
 #[allow(clippy::all)]
 #[rustfmt::skip]
 pub mod time_lossy;
+
+#[path = "time_nested_generated.rs"]
+#[allow(clippy::all)]
+#[rustfmt::skip]
+pub mod time_nested;
+
+#[path = "time_nested_struct_generated.rs"]
+#[allow(clippy::all)]
+#[rustfmt::skip]
+pub mod time_nested_struct;

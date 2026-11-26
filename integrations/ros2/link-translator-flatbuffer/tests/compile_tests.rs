@@ -21,6 +21,7 @@ use crate::schemas::joint_state_flat::sensor_msgs::msg as joint_state_flat;
 use crate::schemas::multi_array_dimension::std_msgs::msg as multi_array_dimension;
 use crate::schemas::pose_with_covariance_stamped::geometry_msgs::msg as pose_with_covariance_stamped;
 use crate::schemas::time::builtin_interfaces::msg as time;
+use crate::schemas::time_nested::builtin_interfaces::msg as time_nested;
 use crate::schemas::time_renamed::builtin_interfaces::msg as time_renamed;
 use crate::schemas::{self, header, header_struct, pose_stamped};
 use crate::testing::compile;
@@ -729,4 +730,51 @@ fn refuses_a_constant_outside_the_range_of_its_member() {
 
     assert_that!(error.path, eq "nanosec");
     assert_that!(error.refusal, eq Refusal::ConstantMismatch);
+}
+
+#[test]
+fn adds_one_table_for_the_fields_a_path_leads_to() {
+    const ROOT_TABLE: flatbuffer::TableIndex = flatbuffer::TableIndex(0);
+    const PARTS_TABLE: usize = 1;
+
+    let overlays = overlays::parse(overlays::TIME_NESTED);
+
+    let compiled = compile_with(&overlays, schemas::TIME_NESTED, messages::TIME).expect("compiles");
+
+    assert_that!(compiled.flatbuffer.tables, len 2);
+    assert_that!(
+        compiled.flatbuffer.tables[PARTS_TABLE].placement,
+        eq flatbuffer::TablePlacement::Nested(flatbuffer::Slot {
+            table: ROOT_TABLE,
+            vtable_offset: time_nested::Time::VT_PARTS,
+        })
+    );
+    assert_that!(
+        compiled.flatbuffer.tables[PARTS_TABLE].values,
+        eq vec![ValueIndex(0), ValueIndex(1)]
+    );
+}
+
+#[test]
+fn adds_one_struct_for_the_fields_a_path_leads_to() {
+    let overlays = overlays::parse(overlays::TIME_NESTED);
+
+    let compiled =
+        compile_with(&overlays, schemas::TIME_NESTED_STRUCT, messages::TIME).expect("compiles");
+
+    assert_that!(compiled.flatbuffer.structs, len 1);
+    assert_that!(
+        compiled.flatbuffer.structs[0].values,
+        eq vec![ValueIndex(0), ValueIndex(1)]
+    );
+}
+
+#[test]
+fn refuses_a_path_through_a_field_that_holds_no_table_or_struct() {
+    let overlays = overlays::parse(overlays::TIME_PATH_THROUGH_A_SCALAR);
+
+    let error = compile_with(&overlays, schemas::TIME, messages::TIME).expect_err("refuses");
+
+    assert_that!(error.path, eq "sec");
+    assert_that!(error.refusal, eq Refusal::MissingField);
 }

@@ -29,6 +29,8 @@ use crate::schemas;
 use crate::schemas::arrays::test_msgs::msg as arrays;
 use crate::schemas::channel_float32_mismatched::sensor_msgs::msg as channel_float32_mismatched;
 use crate::schemas::time_lossy::builtin_interfaces::msg as time_lossy;
+use crate::schemas::time_nested::builtin_interfaces::msg as time_nested;
+use crate::schemas::time_nested_struct::builtin_interfaces::msg as time_nested_struct;
 use crate::schemas::time_renamed::builtin_interfaces::msg as time_renamed;
 use crate::schemas::uint8_enum::std_msgs::msg as uint8_enum;
 use crate::testing::compile_with;
@@ -815,6 +817,61 @@ fn writes_the_constant_member_of_a_message_that_a_struct_holds() {
         },
         frame_id: FRAME_ID.into(),
     };
+    let rmw_bytes = serialize(&message);
+    assert_that!(encoded_bytes.len(), le rmw_bytes.len());
+    encoded_bytes.resize(rmw_bytes.len(), 0);
+    assert_that!(encoded_bytes, eq rmw_bytes);
+}
+
+#[test]
+fn reads_the_fields_of_a_nested_table_a_path_leads_to() {
+    let overlays = overlays::parse(overlays::TIME_NESTED);
+    let compiled = compile_with(&overlays, schemas::TIME_NESTED, messages::TIME).expect("compiles");
+    let message = Time {
+        sec: 1_700_000_000,
+        nanosec: 123_456_789,
+    };
+    let mut builder = FlatBufferBuilder::new();
+    let parts = time_nested::Parts::create(
+        &mut builder,
+        &time_nested::PartsArgs {
+            sec: message.sec,
+            nanosec: message.nanosec,
+        },
+    );
+    let root =
+        time_nested::Time::create(&mut builder, &time_nested::TimeArgs { parts: Some(parts) });
+    builder.finish_minimal(root);
+
+    let mut encoded_bytes = encode(&compiled, builder.finished_data());
+
+    let rmw_bytes = serialize(&message);
+    assert_that!(encoded_bytes.len(), le rmw_bytes.len());
+    encoded_bytes.resize(rmw_bytes.len(), 0);
+    assert_that!(encoded_bytes, eq rmw_bytes);
+}
+
+#[test]
+fn reads_the_fields_of_a_nested_struct_a_path_leads_to() {
+    let overlays = overlays::parse(overlays::TIME_NESTED);
+    let compiled =
+        compile_with(&overlays, schemas::TIME_NESTED_STRUCT, messages::TIME).expect("compiles");
+    let message = Time {
+        sec: 1_700_000_000,
+        nanosec: 123_456_789,
+    };
+    let mut builder = FlatBufferBuilder::new();
+    let parts = time_nested_struct::Parts::new(message.sec, message.nanosec);
+    let root = time_nested_struct::Time::create(
+        &mut builder,
+        &time_nested_struct::TimeArgs {
+            parts: Some(&parts),
+        },
+    );
+    builder.finish_minimal(root);
+
+    let mut encoded_bytes = encode(&compiled, builder.finished_data());
+
     let rmw_bytes = serialize(&message);
     assert_that!(encoded_bytes.len(), le rmw_bytes.len());
     encoded_bytes.resize(rmw_bytes.len(), 0);

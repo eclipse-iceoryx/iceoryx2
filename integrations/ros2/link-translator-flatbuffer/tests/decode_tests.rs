@@ -34,6 +34,8 @@ use crate::schemas::pose_with_covariance::geometry_msgs::msg as pose_with_covari
 use crate::schemas::pose_with_covariance_stamped::geometry_msgs::msg as pose_with_covariance_stamped;
 use crate::schemas::time::builtin_interfaces::msg as time;
 use crate::schemas::time_lossy::builtin_interfaces::msg as time_lossy;
+use crate::schemas::time_nested::builtin_interfaces::msg as time_nested;
+use crate::schemas::time_nested_struct::builtin_interfaces::msg as time_nested_struct;
 use crate::schemas::time_renamed::builtin_interfaces::msg as time_renamed;
 use crate::schemas::{self, header, header_struct, point_cloud, pose_stamped};
 use crate::testing::compile_with;
@@ -651,4 +653,39 @@ fn writes_the_constant_string_of_a_field() {
     assert_that!(stamp.sec(), eq message.stamp.sec);
     assert_that!(stamp.nanosec(), eq message.stamp.nanosec);
     assert_that!(decoded.frame_id(), eq Some(FRAME_ID));
+}
+
+#[test]
+fn writes_the_fields_of_a_nested_table_a_path_leads_to() {
+    let overlays = overlays::parse(overlays::TIME_NESTED);
+    let compiled = compile_with(&overlays, schemas::TIME_NESTED, messages::TIME).expect("compiles");
+    let message = Time {
+        sec: 1_700_000_000,
+        nanosec: 123_456_789,
+    };
+
+    let flatbuffer = decode(&compiled, &serialize(&message));
+
+    let decoded = time_nested::root_as_time(&flatbuffer).expect("is a flatbuffer");
+    let parts = decoded.parts().expect("holds the parts");
+    assert_that!(parts.sec(), eq message.sec);
+    assert_that!(parts.nanosec(), eq message.nanosec);
+}
+
+#[test]
+fn writes_the_fields_of_a_nested_struct_a_path_leads_to() {
+    let overlays = overlays::parse(overlays::TIME_NESTED);
+    let compiled =
+        compile_with(&overlays, schemas::TIME_NESTED_STRUCT, messages::TIME).expect("compiles");
+    let message = Time {
+        sec: 1_700_000_000,
+        nanosec: 123_456_789,
+    };
+
+    let flatbuffer = decode(&compiled, &serialize(&message));
+
+    let decoded = time_nested_struct::root_as_time(&flatbuffer).expect("is a flatbuffer");
+    let parts = decoded.parts().expect("holds the parts");
+    assert_that!(parts.sec(), eq message.sec);
+    assert_that!(parts.nanosec(), eq message.nanosec);
 }

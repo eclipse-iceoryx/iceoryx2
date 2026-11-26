@@ -38,7 +38,7 @@ pub(super) enum PairingEntry<'a> {
 /// A member of a message and the field it is paired with.
 pub(super) struct Pair<'a> {
     pub(super) member_path: MemberPath<'a>,
-    pub(super) field: reflection::Field<'a>,
+    pub(super) field_path: FieldPath<'a>,
     pub(super) lossy: bool,
     pub(super) factor: Option<u32>,
 }
@@ -51,6 +51,15 @@ pub(super) struct MemberPath<'a> {
     /// The path of the member from the message of the overlay e.g.
     /// `orientation.w`.
     pub(super) path_from_message: String,
+}
+
+/// The path to a field from a table or a struct.
+pub(super) struct FieldPath<'a> {
+    /// The fields that the path passes, in the order of the path e.g. `a`
+    /// then `b` for `a.b.c`. Empty when the path is a single name.
+    pub(super) through: Vec<reflection::Field<'a>>,
+    /// The field the path leads to e.g. `c` for `a.b.c`.
+    pub(super) field: reflection::Field<'a>,
 }
 
 /// A member that has a constant and no field.
@@ -75,6 +84,7 @@ impl<'a> Pairing<'a> {
     ///
     /// The introspection typesupport that `message` points into must be loaded.
     pub(super) unsafe fn of(
+        schema: reflection::Schema<'a>,
         object: Object<'a>,
         message: *const MessageMembers,
         overlay: &'a Overlay,
@@ -95,7 +105,7 @@ impl<'a> Pairing<'a> {
         }
 
         let mut pairing = Self::default();
-        unsafe { pairing.pair_members(object, message, overlay, message_path, "")? };
+        unsafe { pairing.pair_members(schema, object, message, overlay, message_path, "")? };
         pairing.add_field_constants(object, overlay, message_path)?;
 
         Ok(pairing)
@@ -104,7 +114,7 @@ impl<'a> Pairing<'a> {
     /// Pairs each member of `message` with a field or a constant.
     ///
     /// The members of a nested message that a path of `overlay` leads into
-    /// are paired one by one. The diagram shows the paired members for the
+    /// are paired individually. The diagram shows the paired members for the
     /// path `header.stamp`.
     ///
     /// ```text
@@ -120,6 +130,7 @@ impl<'a> Pairing<'a> {
     /// and every path of `overlay` must name a member of its message.
     unsafe fn pair_members(
         &mut self,
+        schema: reflection::Schema<'a>,
         object: Object<'a>,
         message: *const MessageMembers,
         overlay: &'a Overlay,
@@ -138,6 +149,7 @@ impl<'a> Pairing<'a> {
                 let nested = unsafe { introspection::message(member) };
                 unsafe {
                     self.pair_members(
+                        schema,
                         object,
                         nested,
                         overlay,
@@ -146,7 +158,7 @@ impl<'a> Pairing<'a> {
                     )?
                 };
             } else {
-                let entry = unsafe { pair_member(object, overlay, member_path)? };
+                let entry = unsafe { pair_member(schema, object, overlay, member_path)? };
                 self.entries.push(entry);
             }
         }
@@ -183,6 +195,7 @@ impl<'a> Pairing<'a> {
 ///
 /// The introspection typesupport of the member must be loaded.
 unsafe fn pair_member<'a>(
+    schema: reflection::Schema<'a>,
     object: Object<'a>,
     overlay: &'a Overlay,
     member_path: MemberPath<'a>,
@@ -209,7 +222,7 @@ unsafe fn pair_member<'a>(
         })?;
     }
 
-    // Find the field the member is paired with.
+    // Find the path of the field the member is paired with.
     let name = unsafe { introspection::member_name(member) };
     let Some(field_path) = field_name(overlay, path_from_message, name) else {
         fail!(
@@ -228,7 +241,8 @@ unsafe fn pair_member<'a>(
         );
     }
 
-    let field = schema::field(object, field_path).map_err(|refusal| CompileError {
+    // Find the path to the field through nested tables and structs.
+    let field_path = find_field(schema, object, field_path).map_err(|refusal| CompileError {
         path: member_path.path_from_root.clone(),
         refusal,
     })?;
@@ -236,7 +250,7 @@ unsafe fn pair_member<'a>(
     let lossy = overlay.lossy(path_from_message);
     Ok(PairingEntry::Pair(Pair {
         member_path,
-        field,
+        field_path,
         lossy,
         factor,
     }))
@@ -294,4 +308,44 @@ fn require_integer(member: &MessageMember) -> Result<(), Refusal> {
     }
 
     Ok(())
+}
+
+/// Finds the field at `path` below the table or the struct `object`.
+///
+/// Fails when the path does not lead to a field.
+fn find_field<'a>(
+    schema: reflection::Schema<'a>,
+    object: Object<'a>,
+    path: &str,
+) -> Result<FieldPath<'a>, Refusal> {
+    let origin = origin!("compile::find_field");
+
+    let mut through = Vec::new();
+    let mut object = object;
+    let mut remaining = path;
+    loop {
+        let (name, below) = split_path(remaining);
+        let field = schema::field(object, name)?;
+        let Some(below) = below else {
+            return Ok(FieldPath { through, field });
+        };
+        let Some(nested) = schema::object(schema, field) else {
+            fail!(
+                from origin,
+                with Refusal::MissingField,
+                "The path '{}' leads through '{}' which holds neither a table nor a struct", path, name
+            );
+        };
+        through.push(field);
+        object = nested;
+        remaining = below;
+    }
+}
+
+/// The first name of `path` and the path below it if there is one.
+fn split_path(path: &str) -> (&str, Option<&str>) {
+    match path.split_once('.') {
+        Some((name, below)) => (name, Some(below)),
+        None => (path, None),
+    }
 }

@@ -63,6 +63,22 @@ impl Layout {
         TableIndex((self.tables.len() - 1) as u16)
     }
 
+    /// Adds the table nested in `slot` unless it is already part of the
+    /// layout.
+    ///
+    /// Returns the index of the table.
+    pub(crate) fn add_nested_table(&mut self, slot: Slot) -> TableIndex {
+        let placement = TablePlacement::Nested(slot);
+        match self
+            .tables
+            .iter()
+            .position(|table| table.placement == placement)
+        {
+            Some(index) => TableIndex(index as u16),
+            None => self.add_table(placement),
+        }
+    }
+
     /// Adds the value at `index` to the table that holds `slot`.
     pub(crate) fn add_table_value(&mut self, slot: Slot, index: ValueIndex) {
         self.tables[usize::from(slot.table.0)].values.push(index);
@@ -85,8 +101,12 @@ impl Layout {
         });
     }
 
-    /// Adds the struct of `number_of_bytes` and `alignment` in `slot`.
+    /// Adds the struct of `number_of_bytes` and `alignment` in `slot` unless
+    /// it is already part of the layout.
     pub(crate) fn add_struct(&mut self, slot: Slot, number_of_bytes: u16, alignment: u16) {
+        if self.structs.iter().any(|entry| entry.slot == slot) {
+            return;
+        }
         self.structs.push(StructEntry {
             slot,
             number_of_bytes,
