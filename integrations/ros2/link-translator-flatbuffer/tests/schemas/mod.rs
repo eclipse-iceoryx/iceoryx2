@@ -17,6 +17,7 @@ pub const CHANNEL_FLOAT32: &[u8] = include_bytes!("channel_float32.bfbs");
 pub const CHANNEL_FLOAT32_MISMATCHED: &[u8] = include_bytes!("channel_float32_mismatched.bfbs");
 pub const HEADER: &[u8] = include_bytes!("header.bfbs");
 pub const HEADER_MISMATCHED: &[u8] = include_bytes!("header_mismatched.bfbs");
+pub const HEADER_RENAMED: &[u8] = include_bytes!("header_renamed.bfbs");
 pub const HEADER_STRUCT: &[u8] = include_bytes!("header_struct.bfbs");
 pub const JOINT_STATE: &[u8] = include_bytes!("joint_state.bfbs");
 pub const MULTI_ARRAY_DIMENSION: &[u8] = include_bytes!("multi_array_dimension.bfbs");
@@ -102,3 +103,8 @@ pub mod time;
 #[allow(clippy::all)]
 #[rustfmt::skip]
 pub mod uint8_enum;
+
+#[path = "time_renamed_generated.rs"]
+#[allow(clippy::all)]
+#[rustfmt::skip]
+pub mod time_renamed;

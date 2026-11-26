@@ -17,6 +17,7 @@ use r2r_rcl::{
 };
 
 use super::{CompileError, introspection, join_path, schema};
+use crate::overlay::Overlay;
 
 /// The pairs of the members of a message with the fields of a table or a
 /// struct.
@@ -38,8 +39,8 @@ pub(super) struct Pair<'a> {
 }
 
 impl<'a> Pairing<'a> {
-    /// Pairs each member of `message` with the field of its name in the table
-    /// or the struct `object`.
+    /// Pairs the members of `message` with the fields of the table or the
+    /// struct `object`.
     ///
     /// Fails when a member has no field.
     ///
@@ -49,13 +50,15 @@ impl<'a> Pairing<'a> {
     pub(super) unsafe fn of(
         object: Object<'a>,
         message: *const MessageMembers,
+        overlay: &'a Overlay,
         message_path: &str,
     ) -> Result<Self, CompileError> {
         let mut entries = Vec::new();
         for member in unsafe { introspection::members(message) } {
             let name = unsafe { introspection::member_name(member) };
             let member_path = join_path(message_path, name);
-            let field = schema::field(object, name).map_err(|refusal| CompileError {
+            let field_name = overlay.field(name).unwrap_or(name);
+            let field = schema::field(object, field_name).map_err(|refusal| CompileError {
                 path: member_path.clone(),
                 refusal,
             })?;

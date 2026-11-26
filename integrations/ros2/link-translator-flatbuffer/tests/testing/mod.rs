@@ -12,6 +12,7 @@
 
 pub mod flatbuffers;
 pub mod messages;
+pub mod overlays;
 
 use core::ffi::c_void;
 
@@ -20,7 +21,7 @@ use iceoryx2_bb_testing::assert_that;
 use iceoryx2_integrations_ros2_link_adapter::cdr::writer;
 use iceoryx2_integrations_ros2_link_adapter::typesupport::{self, IntrospectionKind};
 use iceoryx2_integrations_ros2_link_translator_flatbuffer::{
-    self as translator, CompileError, Compiled,
+    self as translator, CompileError, Compiled, Overlays,
 };
 use iceoryx2_link_backend::service_description::Schema;
 use iceoryx2_link_backend::wire::region::Region;
@@ -31,9 +32,17 @@ use r2r_rcl::{
 use rosidl_runtime_rs::RmwMessage;
 
 pub fn compile(schema: &[u8], message: &str) -> Result<Compiled, CompileError> {
+    compile_with(&Overlays::default(), schema, message)
+}
+
+pub fn compile_with(
+    overlays: &Overlays,
+    schema: &[u8],
+    message: &str,
+) -> Result<Compiled, CompileError> {
     let schema = Schema::new(schema.to_vec()).expect("is a schema");
     let typesupport = typesupport::get::<IntrospectionKind>(message).expect("is loaded");
-    translator::compile(&schema, &typesupport)
+    translator::compile(&schema, &typesupport, overlays)
 }
 
 pub fn encode(compiled: &Compiled, flatbuffer: &[u8]) -> Vec<u8> {

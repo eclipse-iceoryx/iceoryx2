@@ -27,7 +27,9 @@ use ros_env::std_msgs::msg::rmw::{Header, MultiArrayDimension, UInt8};
 
 use crate::schemas;
 use crate::schemas::arrays::test_msgs::msg as arrays;
+use crate::schemas::time_renamed::builtin_interfaces::msg as time_renamed;
 use crate::schemas::uint8_enum::std_msgs::msg as uint8_enum;
+use crate::testing::compile_with;
 use crate::testing::flatbuffers::{
     ToFlatbuffer, empty_flatbuffer, header_flatbuffer_with_a_struct_stamp,
     header_flatbuffer_without_a_stamp, pose_array_flatbuffer_with_struct_poses,
@@ -38,6 +40,7 @@ use crate::testing::messages::{
     arrays_message_of_zeros, joint_state_message, point_cloud_message, pose_array_message,
     pose_stamped_message, pose_with_covariance_message, pose_with_covariance_stamped_message,
 };
+use crate::testing::overlays;
 use crate::testing::{compile, encode, serialize};
 
 #[test]
@@ -529,4 +532,31 @@ fn refuses_a_vector_of_tables_with_another_number_of_elements() {
         error,
         eq FormatError::Write(cdr::WriteError::ArrayLength { expected: NUMBER_OF_ELEMENTS, actual: TOO_FEW_ELEMENTS })
     );
+}
+
+#[test]
+fn matches_the_rmw_for_a_field_an_overlay_names() {
+    let overlays = overlays::parse(overlays::TIME_RENAMED);
+    let compiled =
+        compile_with(&overlays, schemas::TIME_RENAMED, messages::TIME).expect("compiles");
+    let message = Time {
+        sec: 1_700_000_000,
+        nanosec: 123_456_789,
+    };
+    let mut builder = FlatBufferBuilder::new();
+    let root = time_renamed::Time::create(
+        &mut builder,
+        &time_renamed::TimeArgs {
+            sec: message.sec,
+            nsec: message.nanosec,
+        },
+    );
+    builder.finish_minimal(root);
+
+    let mut encoded_bytes = encode(&compiled, builder.finished_data());
+
+    let rmw_bytes = serialize(&message);
+    assert_that!(encoded_bytes.len(), le rmw_bytes.len());
+    encoded_bytes.resize(rmw_bytes.len(), 0);
+    assert_that!(encoded_bytes, eq rmw_bytes);
 }

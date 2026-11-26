@@ -27,6 +27,7 @@ use iceoryx2_link_backend::service_description::{
 use iceoryx2_log::{fail, origin};
 
 use crate::CompileError;
+use crate::overlay::Overlays;
 use crate::transcoder::FlatbufferTranscoder;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -163,7 +164,7 @@ impl Translator<SampleShape> for FlatbufferTranslator {
                 );
             }
         };
-        let compiled = match crate::compile(schema, &typesupport) {
+        let compiled = match crate::compile(schema, &typesupport, &Overlays::default()) {
             Ok(compiled) => compiled,
             Err(error) => {
                 fail!(

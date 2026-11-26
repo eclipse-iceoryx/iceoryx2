@@ -21,6 +21,7 @@ use super::resolve::Resolved;
 use super::{CompileError, introspection, resolve};
 use crate::flatbuffer::{FieldPlacement, Slot, StructOffset, TableIndex, TablePlacement};
 use crate::model::{Kind, Model, ModelIndex, ValueIndex};
+use crate::overlay::{Overlay, Overlays};
 use crate::{cdr, flatbuffer};
 
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -76,6 +77,7 @@ impl Compiled {
 
 pub(super) struct Compiler<'a> {
     pub(super) schema: reflection::Schema<'a>,
+    pub(super) overlays: &'a Overlays,
     pub(super) compiled: Compiled,
 }
 
@@ -112,7 +114,7 @@ impl<'a> Compiler<'a> {
         message: *const MessageMembers,
         message_path: &str,
     ) -> Result<(), CompileError> {
-        let pairing = unsafe { Pairing::of(object, message, message_path)? };
+        let pairing = unsafe { self.pair_members_with_fields(object, message, message_path)? };
         for PairingEntry::Pair(pair) in pairing.entries {
             match self.place_table_field(table, pair.field) {
                 FieldPlacement::Table(slot) => unsafe { self.compile_table_field(pair, slot)? },
@@ -208,7 +210,7 @@ impl<'a> Compiler<'a> {
         message: *const MessageMembers,
         message_path: &str,
     ) -> Result<(), CompileError> {
-        let pairing = unsafe { Pairing::of(object, message, message_path)? };
+        let pairing = unsafe { self.pair_members_with_fields(object, message, message_path)? };
         for PairingEntry::Pair(pair) in pairing.entries {
             let placement = self.place_struct_field(start, pair.field);
             unsafe { self.compile_struct_field(pair, placement)? };
@@ -341,6 +343,7 @@ impl<'a> Compiler<'a> {
         // Compile the message like a root message.
         let mut compiler = Compiler {
             schema: self.schema,
+            overlays: self.overlays,
             compiled: Compiled::default(),
         };
         unsafe { compiler.compile_table(object, message, TablePlacement::Root, message_path)? };
@@ -362,6 +365,7 @@ impl<'a> Compiler<'a> {
         // Compile the message with the struct as the root of its layout.
         let mut compiler = Compiler {
             schema: self.schema,
+            overlays: self.overlays,
             compiled: Compiled::default(),
         };
         compiler.compiled.flatbuffer.root = flatbuffer::RootObject::Struct {
@@ -378,6 +382,26 @@ impl<'a> Compiler<'a> {
         compiler.compiled.flatbuffer.update_plan();
 
         Ok(self.compiled.add_repeated(compiler.compiled))
+    }
+
+    /// Pairs the members of `message` with the fields of `object`.
+    ///
+    /// # Safety
+    ///
+    /// The introspection typesupport that `message` points into must be loaded.
+    unsafe fn pair_members_with_fields(
+        &self,
+        object: Object<'a>,
+        message: *const MessageMembers,
+        message_path: &str,
+    ) -> Result<Pairing<'a>, CompileError> {
+        let message_type = unsafe { introspection::message_type(message) };
+        let overlay = self
+            .overlays
+            .get(&message_type, object.name())
+            .unwrap_or(Overlay::empty());
+
+        unsafe { Pairing::of(object, message, overlay, message_path) }
     }
 
     /// Places `field` in its slot of the table at `table`.

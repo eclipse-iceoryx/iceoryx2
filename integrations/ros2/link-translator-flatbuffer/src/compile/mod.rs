@@ -22,6 +22,7 @@ use iceoryx2_link_backend::service_description::Schema;
 use iceoryx2_log::{fail, origin};
 
 use super::flatbuffer::TablePlacement;
+use super::overlay::Overlays;
 use compiler::Compiler;
 
 pub use compiler::Compiled;
@@ -48,13 +49,14 @@ pub enum Refusal {
     Unsupported { member: String },
 }
 
-/// Compiles the model of the message that `schema` and `typesupport` both
-/// describe and its layout in each of the two formats.
+/// Compiles a model for the message that `schema` and `typesupport` both
+/// describe and the layouts for both formats.
 ///
 /// Fails when the two do not describe the same message.
 pub fn compile(
     schema: &Schema,
     typesupport: &TypeSupport<IntrospectionKind>,
+    overlays: &Overlays,
 ) -> Result<Compiled, CompileError> {
     const ROOT_MESSAGE_PATH: &str = "";
 
@@ -67,6 +69,7 @@ pub fn compile(
     // Walk the message and the root table together.
     let mut compiler = Compiler {
         schema,
+        overlays,
         compiled: Compiled::default(),
     };
 

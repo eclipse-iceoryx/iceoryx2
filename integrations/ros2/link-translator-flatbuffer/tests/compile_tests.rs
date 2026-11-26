@@ -19,9 +19,12 @@ use iceoryx2_integrations_ros2_link_translator_flatbuffer::{Refusal, cdr, flatbu
 
 use crate::schemas::multi_array_dimension::std_msgs::msg as multi_array_dimension;
 use crate::schemas::pose_with_covariance_stamped::geometry_msgs::msg as pose_with_covariance_stamped;
+use crate::schemas::time_renamed::builtin_interfaces::msg as time_renamed;
 use crate::schemas::{self, header, header_struct, pose_stamped};
 use crate::testing::compile;
+use crate::testing::compile_with;
 use crate::testing::messages;
+use crate::testing::overlays;
 
 #[test]
 fn adds_one_value_per_member() {
@@ -435,4 +438,37 @@ fn pairs_bounded_sequences_like_sequences() {
         compiled.model.values[BASIC_TYPES_VALUES_INDEX],
         eq Kind::MessageSequence(BASIC_TYPES_MODEL_INDEX)
     );
+}
+
+#[test]
+fn pairs_a_member_with_the_field_an_overlay_names() {
+    const NANOSEC_VALUE_INDEX: ValueIndex = ValueIndex(1);
+
+    let overlays = overlays::parse(overlays::TIME_RENAMED);
+
+    let compiled =
+        compile_with(&overlays, schemas::TIME_RENAMED, messages::TIME).expect("compiles");
+
+    assert_that!(
+        compiled.flatbuffer.field(NANOSEC_VALUE_INDEX).placement.slot().expect("sits in a table").vtable_offset,
+        eq time_renamed::Time::VT_NSEC
+    );
+}
+
+#[test]
+fn applies_the_overlay_of_a_nested_message() {
+    const NANOSEC_VALUE_INDEX: ValueIndex = ValueIndex(1);
+    const NSEC_OFFSET: flatbuffer::StructOffset = flatbuffer::StructOffset(4);
+
+    let overlays = overlays::parse(overlays::TIME_RENAMED);
+
+    let compiled =
+        compile_with(&overlays, schemas::HEADER_RENAMED, messages::HEADER).expect("compiles");
+
+    let flatbuffer::FieldPlacement::Struct { offset, .. } =
+        compiled.flatbuffer.field(NANOSEC_VALUE_INDEX).placement
+    else {
+        panic!("the nanosec of the stamp sits in a struct");
+    };
+    assert_that!(offset, eq NSEC_OFFSET);
 }

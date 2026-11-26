@@ -28,12 +28,15 @@ use crate::schemas::pose_array_struct::geometry_msgs::msg as pose_array_struct;
 use crate::schemas::pose_with_covariance::geometry_msgs::msg as pose_with_covariance;
 use crate::schemas::pose_with_covariance_stamped::geometry_msgs::msg as pose_with_covariance_stamped;
 use crate::schemas::time::builtin_interfaces::msg as time;
+use crate::schemas::time_renamed::builtin_interfaces::msg as time_renamed;
 use crate::schemas::{self, header, header_struct, point_cloud, pose_stamped};
+use crate::testing::compile_with;
 use crate::testing::messages;
 use crate::testing::messages::{
     arrays_message, joint_state_message, point_cloud_message, pose_array_message,
     pose_stamped_message, pose_with_covariance_message, pose_with_covariance_stamped_message,
 };
+use crate::testing::overlays;
 use crate::testing::{compile, decode, encode, serialize};
 
 fn channel_float32_as_big_endian_cdr(message: &ChannelFloat32) -> Vec<u8> {
@@ -433,4 +436,21 @@ fn encoding_the_decoded_flatbuffer_reproduces_the_rmw_bytes_of_bounded_sequences
     assert_that!(encoded_bytes.len(), le rmw_bytes.len());
     encoded_bytes.resize(rmw_bytes.len(), 0);
     assert_that!(encoded_bytes, eq rmw_bytes);
+}
+
+#[test]
+fn writes_a_member_into_the_field_an_overlay_names() {
+    let overlays = overlays::parse(overlays::TIME_RENAMED);
+    let compiled =
+        compile_with(&overlays, schemas::TIME_RENAMED, messages::TIME).expect("compiles");
+    let message = Time {
+        sec: 1_700_000_000,
+        nanosec: 123_456_789,
+    };
+
+    let flatbuffer = decode(&compiled, &serialize(&message));
+
+    let decoded = time_renamed::root_as_time(&flatbuffer).expect("is a flatbuffer");
+    assert_that!(decoded.sec(), eq message.sec);
+    assert_that!(decoded.nsec(), eq message.nanosec);
 }
