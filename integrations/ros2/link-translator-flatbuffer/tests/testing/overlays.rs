@@ -133,3 +133,19 @@ ros2 = "builtin_interfaces/msg/Time"
 flatbuffer = "builtin_interfaces.msg.Time"
 constants = [{ ros2 = "nanosec", value = -1 }]
 "#;
+
+/// Pairs a time with the table `other.Time` and its `nanosec` with the
+/// field `nsec`.
+pub const TIME_RENAMED_TABLE: &str = r#"
+[[overlay]]
+ros2 = "builtin_interfaces/msg/Time"
+flatbuffer = "other.Time"
+pairs = [{ ros2 = "nanosec", flatbuffer = "nsec" }]
+"#;
+
+/// Pairs a stamped pose with the table `foxglove.PoseInFrame`.
+pub const POSE_STAMPED_AS_POSE_IN_FRAME: &str = r#"
+[[overlay]]
+ros2 = "geometry_msgs/msg/PoseStamped"
+flatbuffer = "foxglove.PoseInFrame"
+"#;

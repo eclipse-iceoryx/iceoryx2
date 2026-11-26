@@ -23,7 +23,7 @@ use iceoryx2_bb_testing::assert_that;
 use iceoryx2_bb_testing_macros::test;
 use iceoryx2_integrations_ros2_link_adapter::{MessageType, MirroredHeader, TypeName};
 use iceoryx2_integrations_ros2_link_translator_flatbuffer::{
-    FlatbufferTranslator, TranslationError,
+    FlatbufferTranslator, Overlays, TranslationError,
 };
 use iceoryx2_link_adapter::{SampleBytesRef, SampleTranscoders, Transcoder, Translator};
 use iceoryx2_link_backend::service_description::{
@@ -38,12 +38,14 @@ use ros_env::std_msgs::msg::rmw::Header;
 use rosidl_runtime_rs::RmwMessage;
 
 use crate::schemas;
+use crate::testing::overlays;
 use crate::testing::serialize;
 
 const JOINT_STATE_TYPE: &str = "sensor_msgs/msg/JointState";
 const POSE_STAMPED_TYPE: &str = "geometry_msgs/msg/PoseStamped";
 const POSE_WITH_COVARIANCE_TYPE: &str = "geometry_msgs/msg/PoseWithCovariance";
 const POLYGON_TYPE: &str = "geometry_msgs/msg/Polygon";
+const TIME_TYPE: &str = "builtin_interfaces/msg/Time";
 
 /// A directory of schema files, removed when dropped.
 struct SchemaDirectory(PathBuf);
@@ -80,6 +82,16 @@ fn translator(schema_path: Option<Path>) -> FlatbufferTranslator {
     FlatbufferTranslator {
         header: MirroredHeader::None,
         schema_path,
+        overlays: Overlays::default(),
+    }
+}
+
+/// A translator that pairs a time with the table `other.Time`.
+fn overlaid_translator(schema_path: Option<Path>) -> FlatbufferTranslator {
+    FlatbufferTranslator {
+        header: MirroredHeader::None,
+        schema_path,
+        overlays: overlays::parse(overlays::TIME_RENAMED_TABLE),
     }
 }
 
@@ -302,7 +314,18 @@ fn transcoders_refuse_a_schema_that_does_not_match_its_message() {
 /// The rmw bytes of `message` after decoding them into a flatbuffer and
 /// encoding that back, through the payload transcoder of `schema`.
 fn round_trip<M: RmwMessage>(schema: &[u8], type_name: &str, message: &M) -> (Vec<u8>, Vec<u8>) {
-    let translator = translator(None);
+    round_trip_with(&translator(None), schema, type_name, message)
+}
+
+/// The rmw bytes of `message` after decoding them into a flatbuffer and
+/// encoding that back, through the payload transcoder that `translator`
+/// builds for `schema`.
+fn round_trip_with<M: RmwMessage>(
+    translator: &FlatbufferTranslator,
+    schema: &[u8],
+    type_name: &str,
+    message: &M,
+) -> (Vec<u8>, Vec<u8>) {
     let rmw_bytes = serialize(message);
 
     let transcoders = translator
@@ -411,4 +434,62 @@ fn transcoders_carry_a_sequence_of_structs_through_both_directions() {
     let (rmw_bytes, encoded_bytes) = round_trip(POLYGON, POLYGON_TYPE, &message);
 
     assert_that!(encoded_bytes, eq rmw_bytes);
+}
+
+#[test]
+fn the_remote_type_is_the_message_an_overlay_names_for_the_root_type() {
+    let translator = overlaid_translator(None);
+
+    let remote = translator
+        .remote(&flatbuffer_types(schemas::TIME_RENAMED_TABLE))
+        .expect("translates");
+
+    assert_that!(remote, eq message_type(TIME_TYPE));
+}
+
+#[test]
+fn the_local_types_carry_the_schema_of_the_table_an_overlay_names_for_the_remote_type() {
+    let directory = SchemaDirectory::with(
+        "the_local_types_carry_the_schema_of_the_table_an_overlay_names_for_the_remote_type",
+        &[("other/Time.bfbs", schemas::TIME_RENAMED_TABLE)],
+    );
+    let translator = overlaid_translator(Some(directory.path()));
+
+    let local = translator
+        .local(&message_type(TIME_TYPE))
+        .expect("translates");
+
+    assert_that!(local, eq flatbuffer_types(schemas::TIME_RENAMED_TABLE));
+}
+
+#[test]
+fn transcoders_carry_a_message_of_an_overlay_through_both_directions() {
+    let translator = overlaid_translator(None);
+    let message = Time {
+        sec: 1_700_000_000,
+        nanosec: 123_456_789,
+    };
+
+    let (rmw_bytes, encoded_bytes) = round_trip_with(
+        &translator,
+        schemas::TIME_RENAMED_TABLE,
+        TIME_TYPE,
+        &message,
+    );
+
+    assert_that!(encoded_bytes, eq rmw_bytes);
+}
+
+#[test]
+fn transcoders_refuse_a_remote_type_other_than_the_one_an_overlay_names() {
+    let translator = overlaid_translator(None);
+
+    let error = translator
+        .transcoders(
+            &flatbuffer_types(schemas::TIME_RENAMED_TABLE),
+            &message_type(JOINT_STATE_TYPE),
+        )
+        .expect_err("refuses");
+
+    assert_that!(error, eq TranslationError::Mismatch);
 }

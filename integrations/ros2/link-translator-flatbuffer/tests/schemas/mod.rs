@@ -34,6 +34,7 @@ pub const TIME: &[u8] = include_bytes!("time.bfbs");
 pub const TIME_LOSSY: &[u8] = include_bytes!("time_lossy.bfbs");
 pub const TIME_MISMATCHED: &[u8] = include_bytes!("time_mismatched.bfbs");
 pub const TIME_RENAMED: &[u8] = include_bytes!("time_renamed.bfbs");
+pub const TIME_RENAMED_TABLE: &[u8] = include_bytes!("time_renamed_table.bfbs");
 pub const UINT8_ENUM: &[u8] = include_bytes!("uint8_enum.bfbs");
 pub const WSTRING: &[u8] = include_bytes!("wstring.bfbs");
 

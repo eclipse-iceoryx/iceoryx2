@@ -22,7 +22,7 @@ use iceoryx2_integrations_ros2_link_adapter::{
     TypeName,
 };
 use iceoryx2_integrations_ros2_link_translator_flatbuffer::{
-    FlatbufferTranslator, type_mismatches,
+    FlatbufferTranslator, Overlays, type_mismatches,
 };
 use iceoryx2_link::{Link, WakeCreationError};
 use iceoryx2_link_adapter::{Mapping, SampleShape, TranscodesSamples, Translator};
@@ -101,7 +101,7 @@ pub fn create_gateway(
         }
         (cli::Mapping::Static(path), cli::Translator::Flatbuffer) => {
             let mapping_config = load_static_mapping_config(&path)?;
-            for mismatch in type_mismatches(&mapping_config) {
+            for mismatch in type_mismatches(&mapping_config, &Overlays::default()) {
                 warn!(from ORIGIN, "{}", mismatch);
             }
             let (config, mapping) = static_mapping(mapping_config, &path)?;
@@ -257,6 +257,7 @@ fn flatbuffer_translator(
     Ok(FlatbufferTranslator {
         header: mirrored_header(cli),
         schema_path,
+        overlays: Overlays::default(),
     })
 }
 
