@@ -10,7 +10,9 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use crate::model::{ModelIndex, ScalarType, ScalarValue, Step, ValueIndex};
+use crate::model::{
+    Constant, ConstantIndex, ModelIndex, ScalarType, ScalarValue, Step, ValueIndex,
+};
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Layout {
@@ -24,6 +26,8 @@ pub struct Layout {
     pub structs: Vec<StructEntry>,
     /// By value index.
     pub fields: Vec<FieldEntry>,
+    /// By constant index.
+    pub constants: Vec<ConstantField>,
     /// By model index.
     pub repeated: Vec<Layout>,
     /// By order of writing.
@@ -37,6 +41,10 @@ impl Layout {
 
     pub fn table(&self, index: TableIndex) -> &TableEntry {
         &self.tables[usize::from(index.0)]
+    }
+
+    pub fn constant(&self, index: ConstantIndex) -> &ConstantField {
+        &self.constants[usize::from(index.0)]
     }
 
     pub fn repeated(&self, index: ModelIndex) -> &Layout {
@@ -58,6 +66,23 @@ impl Layout {
     /// Adds the value at `index` to the table that holds `slot`.
     pub(crate) fn add_table_value(&mut self, slot: Slot, index: ValueIndex) {
         self.tables[usize::from(slot.table.0)].values.push(index);
+    }
+
+    /// Adds `constant` as the field at `vtable_offset` of the table at
+    /// `table`.
+    pub(crate) fn add_table_constant(
+        &mut self,
+        table: TableIndex,
+        vtable_offset: u16,
+        constant: Constant,
+    ) {
+        self.constants.push(ConstantField {
+            slot: Slot {
+                table,
+                vtable_offset,
+            },
+            constant,
+        });
     }
 
     /// Adds the struct of `number_of_bytes` and `alignment` in `slot`.
@@ -138,6 +163,10 @@ impl Layout {
                 .copied()
                 .filter(|index| !self.is_scalar(*index));
             plan.extend(strings_and_vectors.map(Step::Value));
+            let string_constants = self
+                .table_constants(table_index)
+                .filter(|(_, constant)| matches!(constant, Constant::String(_)));
+            plan.extend(string_constants.map(|(index, _)| Step::Constant(index)));
 
             plan.push(Step::Open(table_scope));
             for (struct_position, struct_entry) in self.structs.iter().enumerate() {
@@ -156,6 +185,10 @@ impl Layout {
                 .copied()
                 .filter(|index| self.is_scalar(*index));
             plan.extend(scalars.map(Step::Value));
+            let scalar_constants = self
+                .table_constants(table_index)
+                .filter(|(_, constant)| matches!(constant, Constant::Scalar(_)));
+            plan.extend(scalar_constants.map(|(index, _)| Step::Constant(index)));
             plan.push(Step::Close(table_scope));
         }
 
@@ -164,6 +197,18 @@ impl Layout {
 
     fn is_scalar(&self, index: ValueIndex) -> bool {
         matches!(self.field(index).kind, FieldKind::Scalar { .. })
+    }
+
+    /// The constants of the fields of the table at `table`.
+    fn table_constants(
+        &self,
+        table: TableIndex,
+    ) -> impl Iterator<Item = (ConstantIndex, &Constant)> {
+        self.constants
+            .iter()
+            .enumerate()
+            .filter(move |(_, field)| field.slot.table == table)
+            .map(|(position, field)| (ConstantIndex(position as u16), &field.constant))
     }
 }
 
@@ -285,4 +330,11 @@ pub enum FieldKind {
         scalar_type: ScalarType,
         number_of_elements: u32,
     },
+}
+
+/// A field that no member holds.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ConstantField {
+    pub slot: Slot,
+    pub constant: Constant,
 }

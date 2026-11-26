@@ -49,6 +49,10 @@ pub enum Refusal {
     UnknownMember,
     /// An overlay scales a member that is not an integer.
     UnscalableMember,
+    /// An overlay gives a constant that its member or field cannot hold.
+    ConstantMismatch,
+    /// An overlay has a constant for a field of a struct.
+    ConstantInStruct,
     Mismatch {
         member: String,
         field: String,

@@ -17,7 +17,8 @@ use r2r_rcl::rosidl_typesupport_introspection_c__MessageMember as MessageMember;
 use super::pairing::Pair;
 use super::{Refusal, introspection, schema};
 use crate::flatbuffer::FieldPlacement;
-use crate::model::{Kind, ScalarType};
+use crate::model::{Constant, Kind, ScalarType, ScalarValue};
+use crate::overlay::Value;
 use crate::{cdr, flatbuffer};
 
 /// What a member and the field it is paired with hold together.
@@ -313,5 +314,66 @@ fn mismatch(member: &MessageMember, field: reflection::Field<'_>) -> Refusal {
     Refusal::Mismatch {
         member: introspection::member_type(member),
         field: schema::field_type(field),
+    }
+}
+
+pub(super) fn member_constant(member: &MessageMember, value: &Value) -> Result<Constant, Refusal> {
+    let origin = origin!("compile::resolve::member_constant");
+
+    let constant = match (member.type_id_, value) {
+        _ if member.is_array_ => None,
+        (introspection::STRING, Value::String(string)) => Some(Constant::String(string.clone())),
+        _ => introspection::scalar_type(member)
+            .and_then(|scalar_type| scalar_constant(scalar_type, value))
+            .map(Constant::Scalar),
+    };
+    let Some(constant) = constant else {
+        fail!(
+            from origin,
+            with Refusal::ConstantMismatch,
+            "The constant {:?} is not a value of a {} member", value, introspection::member_type(member)
+        );
+    };
+
+    Ok(constant)
+}
+
+pub(super) fn field_constant(
+    field: reflection::Field<'_>,
+    value: &Value,
+) -> Result<Constant, Refusal> {
+    let origin = origin!("compile::resolve::field_constant");
+
+    let constant = match (field.type_().base_type(), value) {
+        (BaseType::String, Value::String(string)) => Some(Constant::String(string.clone())),
+        _ => schema::scalar_type(field)
+            .and_then(|scalar_type| scalar_constant(scalar_type, value))
+            .map(Constant::Scalar),
+    };
+    let Some(constant) = constant else {
+        fail!(
+            from origin,
+            with Refusal::ConstantMismatch,
+            "The constant {:?} is not a value of a {} field", value, schema::field_type(field)
+        );
+    };
+
+    Ok(constant)
+}
+
+/// The constant `value` as a value of `scalar_type`.
+///
+/// Returns None when the type cannot represent the value.
+fn scalar_constant(scalar_type: ScalarType, value: &Value) -> Option<ScalarValue> {
+    match (scalar_type, value) {
+        (ScalarType::Bool, Value::Bool(value)) => Some(ScalarValue::Bool(*value)),
+        (ScalarType::F32, Value::Float(value)) => Some(ScalarValue::F32(*value as f32)),
+        (ScalarType::F64, Value::Float(value)) => Some(ScalarValue::F64(*value)),
+        (ScalarType::F32, Value::Integer(value)) => Some(ScalarValue::F32(*value as f32)),
+        (ScalarType::F64, Value::Integer(value)) => Some(ScalarValue::F64(*value as f64)),
+        (scalar_type, Value::Integer(value)) if scalar_type.is_integer() => {
+            ScalarValue::I64(*value).convert(scalar_type).ok()
+        }
+        _ => None,
     }
 }

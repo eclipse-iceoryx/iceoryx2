@@ -127,6 +127,15 @@ fn transcode<V: MessageView, W: MessageWriter>(
                     "Unable to transcode the value {}", index.0
                 );
             }
+            Step::Constant(index) => {
+                if let Err(error) = writer.write_constant(index) {
+                    fail!(
+                        from origin,
+                        with FormatError::Write(error),
+                        "Unable to write the constant {}", index.0
+                    );
+                }
+            }
             Step::Open(scope) => {
                 if let Err(error) = writer.open_scope(scope) {
                     fail!(

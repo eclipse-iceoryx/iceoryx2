@@ -19,18 +19,20 @@ use r2r_rcl::{
 
 use super::{CompileError, Refusal, introspection, join_path, schema};
 use crate::model::ScalarType;
-use crate::overlay::Overlay;
+use crate::overlay::{Overlay, Value};
 
-/// The pairs of the members of a message with the fields of a table or a
-/// struct.
+/// The members of a message or the fields of a flatbuffer table or a struct
+/// paired with its counterpart or with a constant.
 #[derive(Default)]
 pub(super) struct Pairing<'a> {
-    /// By order in the message.
+    /// By order in the message. Fields without a member come last.
     pub(super) entries: Vec<PairingEntry<'a>>,
 }
 
 pub(super) enum PairingEntry<'a> {
     Pair(Pair<'a>),
+    MemberConstant(MemberConstant<'a>),
+    FieldConstant(FieldConstant<'a>),
 }
 
 /// A member of a message and the field it is paired with.
@@ -51,6 +53,18 @@ pub(super) struct MemberPath<'a> {
     pub(super) path_from_message: String,
 }
 
+/// A member that has a constant and no field.
+pub(super) struct MemberConstant<'a> {
+    pub(super) member_path: MemberPath<'a>,
+    pub(super) value: &'a Value,
+}
+
+/// A field that has a constant and no member.
+pub(super) struct FieldConstant<'a> {
+    pub(super) field: reflection::Field<'a>,
+    pub(super) value: &'a Value,
+}
+
 impl<'a> Pairing<'a> {
     /// Pairs the members of `message` with the fields of the table or the
     /// struct `object`.
@@ -66,16 +80,28 @@ impl<'a> Pairing<'a> {
         overlay: &'a Overlay,
         message_path: &str,
     ) -> Result<Self, CompileError> {
-        // Check that the overlay fits the message.
+        let origin = origin!("compile::Pairing::of");
+
+        // Check that the overlay fits the message and the object.
         unsafe { require_members(overlay, message, message_path)? };
+        if object.is_struct()
+            && let Some(name) = overlay.constant_fields().next()
+        {
+            fail!(
+                from origin,
+                with CompileError { path: join_path(message_path, name), refusal: Refusal::ConstantInStruct },
+                "The field '{}' has a constant but it is a field of a struct", name
+            );
+        }
 
         let mut pairing = Self::default();
         unsafe { pairing.pair_members(object, message, overlay, message_path, "")? };
+        pairing.add_field_constants(object, overlay, message_path)?;
 
         Ok(pairing)
     }
 
-    /// Pairs each member of `message` with a field.
+    /// Pairs each member of `message` with a field or a constant.
     ///
     /// The members of a nested message that a path of `overlay` leads into
     /// are paired one by one. The diagram shows the paired members for the
@@ -127,9 +153,31 @@ impl<'a> Pairing<'a> {
 
         Ok(())
     }
+
+    /// Adds the fields of `object` that have a constant and no member.
+    fn add_field_constants(
+        &mut self,
+        object: Object<'a>,
+        overlay: &'a Overlay,
+        message_path: &str,
+    ) -> Result<(), CompileError> {
+        for name in overlay.constant_fields() {
+            let value = overlay
+                .field_constant(name)
+                .expect("the overlay has a constant for the field");
+            let field = schema::field(object, name).map_err(|refusal| CompileError {
+                path: join_path(message_path, name),
+                refusal,
+            })?;
+            self.entries
+                .push(PairingEntry::FieldConstant(FieldConstant { field, value }));
+        }
+
+        Ok(())
+    }
 }
 
-/// Pairs the member at `member_path` with a field.
+/// Pairs the member at `member_path` with a field or a constant.
 ///
 /// # Safety
 ///
@@ -143,6 +191,14 @@ unsafe fn pair_member<'a>(
 
     let member = member_path.member;
     let path_from_message = &member_path.path_from_message;
+
+    // A member with a constant has no field.
+    if let Some(value) = overlay.member_constant(path_from_message) {
+        return Ok(PairingEntry::MemberConstant(MemberConstant {
+            member_path,
+            value,
+        }));
+    }
 
     // Only an integer can have a factor.
     let factor = overlay.factor(path_from_message);
@@ -162,6 +218,15 @@ unsafe fn pair_member<'a>(
             "Member '{}' sits below a path of its overlay and has no pair", name
         );
     };
+
+    // A field with a constant has no member.
+    if overlay.field_constant(field_path).is_some() {
+        fail!(
+            from origin,
+            with CompileError { path: member_path.path_from_root, refusal: Refusal::MissingField },
+            "Member '{}' has no pair since the field '{}' has a constant", name, field_path
+        );
+    }
 
     let field = schema::field(object, field_path).map_err(|refusal| CompileError {
         path: member_path.path_from_root.clone(),

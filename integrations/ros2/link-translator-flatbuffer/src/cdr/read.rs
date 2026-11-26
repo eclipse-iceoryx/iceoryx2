@@ -13,10 +13,10 @@
 use iceoryx2_integrations_ros2_link_adapter::cdr::reader::{self, Endianness, Location};
 use iceoryx2_log::{fail, origin};
 
-use super::layout::{Layout, MemberKind};
+use super::layout::{Layout, MemberKind, OrderEntry};
 use crate::model::MessageElements as _;
 use crate::model::{
-    self, ByteOrder, MessageView, ModelIndex, NotAMultiple, ScalarElements, ScalarType,
+    self, ByteOrder, Constant, MessageView, ModelIndex, NotAMultiple, ScalarElements, ScalarType,
     ScalarValue, ValueIndex,
 };
 
@@ -311,7 +311,18 @@ fn walk_message(
     let origin = origin!("cdr::walk_message");
 
     // Go through the members in CDR order and report where each one starts.
-    for index in &layout.order {
+    for entry in &layout.order {
+        let index = match entry {
+            OrderEntry::Value(index) => index,
+            OrderEntry::Constant(index) => {
+                fail!(
+                    from origin,
+                    when skip_constant(reader, layout.constant(*index)),
+                    "Unable to read past a constant member"
+                );
+                continue;
+            }
+        };
         visit(*index, reader.location());
 
         // Read the member to move the reader to the start of the next one.
@@ -363,6 +374,15 @@ fn read_scalar(
         ScalarType::F32 => ScalarValue::F32(reader.read_f32()?),
         ScalarType::F64 => ScalarValue::F64(reader.read_f64()?),
     })
+}
+
+fn skip_constant(reader: &mut reader::Reader<'_>, constant: &Constant) -> Result<(), ReadError> {
+    match constant {
+        Constant::Scalar(value) => {
+            read_scalar(reader, MemberKind::Scalar(value.scalar_type())).map(|_| ())
+        }
+        Constant::String(_) => read_string(reader, MemberKind::String).map(|_| ()),
+    }
 }
 
 fn read_string<'a>(

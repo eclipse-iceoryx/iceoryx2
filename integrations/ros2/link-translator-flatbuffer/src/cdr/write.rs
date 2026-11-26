@@ -14,10 +14,10 @@ use iceoryx2_integrations_ros2_link_adapter::cdr::writer;
 use iceoryx2_link_backend::wire::region::{ForwardRegion, ResizeError};
 use iceoryx2_log::{fail, origin};
 
-use super::layout::{Layout, MemberKind, Scope};
+use super::layout::{Layout, MemberKind, OrderEntry, Scope};
 use crate::model::{
-    ByteOrder, ElementOrder, MessageWriter, OutOfRange, ScalarElements, ScalarType, ScalarValue,
-    Step, ValueIndex,
+    ByteOrder, Constant, ConstantIndex, ElementOrder, MessageWriter, OutOfRange, ScalarElements,
+    ScalarType, ScalarValue, Step, ValueIndex,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -166,6 +166,18 @@ impl<'a, R: ForwardRegion> MessageWriter for Writer<'a, R> {
             when write_string(self.writer, bytes),
             to WriteError,
             "Unable to write the string value {}", index.0
+        );
+
+        Ok(())
+    }
+
+    fn write_constant(&mut self, index: ConstantIndex) -> Result<(), WriteError> {
+        let origin = origin!("cdr::Writer::write_constant");
+
+        fail!(
+            from origin,
+            when write_constant(self.writer, self.layout.constant(index)),
+            "Unable to write the constant {}", index.0
         );
 
         Ok(())
@@ -377,14 +389,17 @@ impl<'a, R: ForwardRegion> MessageWriter for Writer<'a, R> {
 /// The members of a layout in the order of the CDR bytes.
 #[derive(Debug)]
 pub struct Plan<'a> {
-    order: core::slice::Iter<'a, ValueIndex>,
+    order: core::slice::Iter<'a, OrderEntry>,
 }
 
 impl Iterator for Plan<'_> {
     type Item = Step<Scope>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        self.order.next().map(|index| Step::Value(*index))
+        self.order.next().map(|entry| match entry {
+            OrderEntry::Value(index) => Step::Value(*index),
+            OrderEntry::Constant(index) => Step::Constant(*index),
+        })
     }
 }
 
@@ -432,6 +447,18 @@ fn write_length<R: ForwardRegion>(
     number_of_elements: usize,
 ) -> Result<(), writer::LengthError> {
     writer.write_length(number_of_elements)
+}
+
+fn write_constant<R: ForwardRegion>(
+    writer: &mut writer::Writer<R>,
+    constant: &Constant,
+) -> Result<(), WriteError> {
+    match constant {
+        Constant::Scalar(value) => write_scalar(writer, *value)?,
+        Constant::String(string) => write_string(writer, string.as_bytes())?,
+    }
+
+    Ok(())
 }
 
 fn write_scalar_sequence<R: ForwardRegion>(
@@ -507,7 +534,14 @@ fn write_zero_message<R: ForwardRegion>(
     writer: &mut writer::Writer<R>,
     layout: &Layout,
 ) -> Result<(), WriteError> {
-    for index in &layout.order {
+    for entry in &layout.order {
+        let index = match entry {
+            OrderEntry::Value(index) => index,
+            OrderEntry::Constant(index) => {
+                write_constant(writer, layout.constant(*index))?;
+                continue;
+            }
+        };
         match layout.member(*index).kind {
             MemberKind::Scalar(scalar_type) | MemberKind::ScaledScalar { scalar_type, .. } => {
                 write_scalar(writer, ScalarValue::from_le_bytes(scalar_type, &[0; 8]))?;

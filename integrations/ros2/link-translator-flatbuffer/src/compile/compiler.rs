@@ -16,9 +16,9 @@ use r2r_rcl::{
     rosidl_typesupport_introspection_c__MessageMembers as MessageMembers,
 };
 
-use super::pairing::{MemberPath, Pair, Pairing, PairingEntry};
+use super::pairing::{FieldConstant, MemberConstant, MemberPath, Pair, Pairing, PairingEntry};
 use super::resolve::Resolved;
-use super::{CompileError, introspection, resolve};
+use super::{CompileError, introspection, join_path, resolve};
 use crate::flatbuffer::{FieldPlacement, Slot, StructOffset, TableIndex, TablePlacement};
 use crate::model::{Kind, Model, ModelIndex, ValueIndex};
 use crate::overlay::{Overlay, Overlays};
@@ -50,7 +50,7 @@ impl Compiled {
         self.cdr
             .members
             .push(cdr::MemberEntry { kind: member_kind });
-        self.cdr.order.push(index);
+        self.cdr.order.push(cdr::OrderEntry::Value(index));
 
         // Add the field of the value to the flatbuffer layout.
         self.flatbuffer.fields.push(flatbuffer::FieldEntry {
@@ -115,11 +115,17 @@ impl<'a> Compiler<'a> {
         message_path: &str,
     ) -> Result<(), CompileError> {
         let pairing = unsafe { self.pair_members_with_fields(object, message, message_path)? };
-        for PairingEntry::Pair(pair) in pairing.entries {
-            match self.place_table_field(table, pair.field) {
-                FieldPlacement::Table(slot) => unsafe { self.compile_table_field(pair, slot)? },
-                FieldPlacement::Struct { .. } | FieldPlacement::VectorElement { .. } => {
-                    unreachable!("a field of a table sits in a slot")
+        for entry in pairing.entries {
+            match entry {
+                PairingEntry::Pair(pair) => match self.place_table_field(table, pair.field) {
+                    FieldPlacement::Table(slot) => unsafe { self.compile_table_field(pair, slot)? },
+                    FieldPlacement::Struct { .. } | FieldPlacement::VectorElement { .. } => {
+                        unreachable!("a field of a table sits in a slot")
+                    }
+                },
+                PairingEntry::MemberConstant(constant) => self.compile_member_constant(constant)?,
+                PairingEntry::FieldConstant(constant) => {
+                    self.compile_field_constant(table, constant, message_path)?
                 }
             }
         }
@@ -211,9 +217,17 @@ impl<'a> Compiler<'a> {
         message_path: &str,
     ) -> Result<(), CompileError> {
         let pairing = unsafe { self.pair_members_with_fields(object, message, message_path)? };
-        for PairingEntry::Pair(pair) in pairing.entries {
-            let placement = self.place_struct_field(start, pair.field);
-            unsafe { self.compile_struct_field(pair, placement)? };
+        for entry in pairing.entries {
+            match entry {
+                PairingEntry::Pair(pair) => {
+                    let placement = self.place_struct_field(start, pair.field);
+                    unsafe { self.compile_struct_field(pair, placement)? };
+                }
+                PairingEntry::MemberConstant(constant) => self.compile_member_constant(constant)?,
+                PairingEntry::FieldConstant(_) => {
+                    unreachable!("a struct holds no field with a constant")
+                }
+            }
         }
 
         Ok(())
@@ -382,6 +396,44 @@ impl<'a> Compiler<'a> {
         compiler.compiled.flatbuffer.update_plan();
 
         Ok(self.compiled.add_repeated(compiler.compiled))
+    }
+
+    /// Compiles the member of `constant` as a constant with no corresponding
+    /// field.
+    fn compile_member_constant(
+        &mut self,
+        constant: MemberConstant<'_>,
+    ) -> Result<(), CompileError> {
+        let MemberConstant { member_path, value } = constant;
+        let constant = resolve::member_constant(member_path.member, value).map_err(|refusal| {
+            CompileError {
+                path: member_path.path_from_root,
+                refusal,
+            }
+        })?;
+        self.compiled.cdr.add_constant(constant);
+
+        Ok(())
+    }
+
+    /// Compiles the field of `constant` as a constant with no corresponding
+    /// member.
+    fn compile_field_constant(
+        &mut self,
+        table: TableIndex,
+        constant: FieldConstant<'_>,
+        message_path: &str,
+    ) -> Result<(), CompileError> {
+        let FieldConstant { field, value } = constant;
+        let constant = resolve::field_constant(field, value).map_err(|refusal| CompileError {
+            path: join_path(message_path, field.name()),
+            refusal,
+        })?;
+        self.compiled
+            .flatbuffer
+            .add_table_constant(table, field.offset(), constant);
+
+        Ok(())
     }
 
     /// Pairs the members of `message` with the fields of `object`.

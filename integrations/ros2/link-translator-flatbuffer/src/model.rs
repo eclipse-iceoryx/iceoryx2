@@ -63,6 +63,10 @@ pub struct ValueIndex(pub u16);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModelIndex(pub u16);
 
+/// The position of a constant in the layout of a format.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConstantIndex(pub u16);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Scalar(ScalarType),
@@ -81,6 +85,12 @@ pub enum Kind {
         model: ModelIndex,
         number_of_elements: u32,
     },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Constant {
+    Scalar(ScalarValue),
+    String(String),
 }
 
 /// The interface to retrieve the values described by the model.
@@ -169,6 +179,9 @@ pub trait MessageWriter {
     /// Writes the bytes of the string value at `index`.
     fn write_string(&mut self, index: ValueIndex, bytes: &[u8]) -> Result<(), Self::Error>;
 
+    /// Writes the constant at `index` of the layout of the writer.
+    fn write_constant(&mut self, index: ConstantIndex) -> Result<(), Self::Error>;
+
     /// Writes the elements of the scalar sequence or scalar array value at
     /// `index`.
     ///
@@ -225,6 +238,8 @@ pub trait MessageWriter {
 pub enum Step<S> {
     /// Write the value at the index.
     Value(ValueIndex),
+    /// Write the constant at the index. Nothing is read for it.
+    Constant(ConstantIndex),
     Open(S),
     Close(S),
 }

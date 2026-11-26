@@ -21,8 +21,8 @@ use super::layout::{
     TablePlacement,
 };
 use crate::model::{
-    ByteOrder, ElementOrder, MessageWriter, OutOfRange, ScalarElements, ScalarType, ScalarValue,
-    Step, ValueIndex,
+    ByteOrder, Constant, ConstantIndex, ElementOrder, MessageWriter, OutOfRange, ScalarElements,
+    ScalarType, ScalarValue, Step, ValueIndex,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -262,6 +262,24 @@ impl<'a, 'fbb, A: Allocator> MessageWriter for Writer<'a, 'fbb, A> {
     fn write_string(&mut self, index: ValueIndex, bytes: &[u8]) -> Result<(), WriteError> {
         let offset = self.builder.create_byte_string(bytes).as_union_value();
         self.save_offset(index, offset);
+
+        Ok(())
+    }
+
+    /// Writes the constant at `index` into its field.
+    ///
+    /// A string is written before its table and a scalar into the open table.
+    fn write_constant(&mut self, index: ConstantIndex) -> Result<(), WriteError> {
+        let field = self.layout.constant(index);
+        match &field.constant {
+            Constant::Scalar(value) => {
+                write_scalar(self.builder, field.slot.vtable_offset, *value);
+            }
+            Constant::String(string) => {
+                let offset = self.builder.create_string(string).as_union_value();
+                self.value_offsets.push((field.slot.vtable_offset, offset));
+            }
+        }
 
         Ok(())
     }

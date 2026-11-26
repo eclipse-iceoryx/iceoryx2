@@ -13,13 +13,14 @@
 use iceoryx2_bb_testing::assert_that;
 use iceoryx2_bb_testing_macros::test;
 use iceoryx2_integrations_ros2_link_translator_flatbuffer::model::{
-    Kind, ModelIndex, ScalarType, ScalarValue, ValueIndex,
+    Constant, ConstantIndex, Kind, ModelIndex, ScalarType, ScalarValue, ValueIndex,
 };
 use iceoryx2_integrations_ros2_link_translator_flatbuffer::{Refusal, cdr, flatbuffer};
 
 use crate::schemas::joint_state_flat::sensor_msgs::msg as joint_state_flat;
 use crate::schemas::multi_array_dimension::std_msgs::msg as multi_array_dimension;
 use crate::schemas::pose_with_covariance_stamped::geometry_msgs::msg as pose_with_covariance_stamped;
+use crate::schemas::time::builtin_interfaces::msg as time;
 use crate::schemas::time_renamed::builtin_interfaces::msg as time_renamed;
 use crate::schemas::{self, header, header_struct, pose_stamped};
 use crate::testing::compile;
@@ -61,7 +62,11 @@ fn keeps_the_member_order_for_cdr() {
 
     assert_that!(
         compiled.cdr.order,
-        eq vec![ValueIndex(0), ValueIndex(1), ValueIndex(2)]
+        eq vec![
+            cdr::OrderEntry::Value(ValueIndex(0)),
+            cdr::OrderEntry::Value(ValueIndex(1)),
+            cdr::OrderEntry::Value(ValueIndex(2)),
+        ]
     );
     assert_that!(
         compiled.cdr.members,
@@ -628,4 +633,100 @@ fn refuses_a_factor_on_a_member_that_is_not_an_integer() {
 
     assert_that!(error.path, eq "values");
     assert_that!(error.refusal, eq Refusal::UnscalableMember);
+}
+
+#[test]
+fn adds_a_constant_member_to_the_cdr_only() {
+    const SEC_VALUE_INDEX: ValueIndex = ValueIndex(0);
+    const NANOSEC_CONSTANT_INDEX: ConstantIndex = ConstantIndex(0);
+    const NANOSEC: u32 = 5;
+
+    let overlays = overlays::parse(overlays::TIME_CONSTANT_MEMBER);
+
+    let compiled = compile_with(&overlays, schemas::TIME, messages::TIME).expect("compiles");
+
+    assert_that!(compiled.model.values, eq vec![Kind::Scalar(ScalarType::I32)]);
+    assert_that!(compiled.cdr.constants, eq vec![Constant::Scalar(ScalarValue::U32(NANOSEC))]);
+    assert_that!(
+        compiled.cdr.order,
+        eq vec![
+            cdr::OrderEntry::Value(SEC_VALUE_INDEX),
+            cdr::OrderEntry::Constant(NANOSEC_CONSTANT_INDEX),
+        ]
+    );
+}
+
+#[test]
+fn adds_a_constant_field_to_its_table() {
+    const ROOT_TABLE_INDEX: flatbuffer::TableIndex = flatbuffer::TableIndex(0);
+    const NANOSEC: u32 = 7;
+
+    let overlays = overlays::parse(overlays::TIME_CONSTANTS);
+
+    let compiled = compile_with(&overlays, schemas::TIME, messages::TIME).expect("compiles");
+
+    assert_that!(
+        compiled.flatbuffer.constants,
+        eq vec![flatbuffer::ConstantField {
+            slot: flatbuffer::Slot {
+                table: ROOT_TABLE_INDEX,
+                vtable_offset: time::Time::VT_NANOSEC,
+            },
+            constant: Constant::Scalar(ScalarValue::U32(NANOSEC)),
+        }]
+    );
+}
+
+#[test]
+fn adds_a_constant_member_of_a_message_that_a_struct_holds() {
+    const SEC_VALUE_INDEX: ValueIndex = ValueIndex(0);
+    const FRAME_ID_VALUE_INDEX: ValueIndex = ValueIndex(1);
+    const NANOSEC_CONSTANT_INDEX: ConstantIndex = ConstantIndex(0);
+    const NANOSEC: u32 = 5;
+
+    let overlays = overlays::parse(overlays::TIME_CONSTANT_MEMBER);
+
+    let compiled =
+        compile_with(&overlays, schemas::HEADER_STRUCT, messages::HEADER).expect("compiles");
+
+    assert_that!(
+        compiled.cdr.order,
+        eq vec![
+            cdr::OrderEntry::Value(SEC_VALUE_INDEX),
+            cdr::OrderEntry::Constant(NANOSEC_CONSTANT_INDEX),
+            cdr::OrderEntry::Value(FRAME_ID_VALUE_INDEX),
+        ]
+    );
+    assert_that!(compiled.cdr.constants, eq vec![Constant::Scalar(ScalarValue::U32(NANOSEC))]);
+}
+
+#[test]
+fn refuses_a_constant_field_of_a_struct() {
+    let overlays = overlays::parse(overlays::TIME_CONSTANTS);
+
+    let error =
+        compile_with(&overlays, schemas::HEADER_STRUCT, messages::HEADER).expect_err("refuses");
+
+    assert_that!(error.path, eq "stamp.nanosec");
+    assert_that!(error.refusal, eq Refusal::ConstantInStruct);
+}
+
+#[test]
+fn refuses_a_constant_of_another_kind_than_its_member() {
+    let overlays = overlays::parse(overlays::TIME_CONSTANT_OF_ANOTHER_KIND);
+
+    let error = compile_with(&overlays, schemas::TIME, messages::TIME).expect_err("refuses");
+
+    assert_that!(error.path, eq "nanosec");
+    assert_that!(error.refusal, eq Refusal::ConstantMismatch);
+}
+
+#[test]
+fn refuses_a_constant_outside_the_range_of_its_member() {
+    let overlays = overlays::parse(overlays::TIME_CONSTANT_OUT_OF_RANGE);
+
+    let error = compile_with(&overlays, schemas::TIME, messages::TIME).expect_err("refuses");
+
+    assert_that!(error.path, eq "nanosec");
+    assert_that!(error.refusal, eq Refusal::ConstantMismatch);
 }

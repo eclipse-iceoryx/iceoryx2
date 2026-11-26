@@ -86,3 +86,50 @@ ros2 = "sensor_msgs/msg/ChannelFloat32"
 flatbuffer = "sensor_msgs.msg.ChannelFloat32"
 pairs = [{ ros2 = "values", flatbuffer = "values", factor = 10 }]
 "#;
+
+/// Fills the `nanosec` of a time with 5.
+pub const TIME_CONSTANT_MEMBER: &str = r#"
+[[overlay]]
+ros2 = "builtin_interfaces/msg/Time"
+flatbuffer = "builtin_interfaces.msg.Time"
+constants = [{ ros2 = "nanosec", value = 5 }]
+"#;
+
+/// Fills the `nanosec` of a time with 5 and the field `nanosec` with 7.
+pub const TIME_CONSTANTS: &str = r#"
+[[overlay]]
+ros2 = "builtin_interfaces/msg/Time"
+flatbuffer = "builtin_interfaces.msg.Time"
+constants = [
+    { ros2 = "nanosec", value = 5 },
+    { flatbuffer = "nanosec", value = 7 },
+]
+"#;
+
+/// Fills the `frame_id` of a header with `map` and the field `frame_id` with
+/// `odom`.
+pub const HEADER_CONSTANTS: &str = r#"
+[[overlay]]
+ros2 = "std_msgs/msg/Header"
+flatbuffer = "std_msgs.msg.Header"
+constants = [
+    { ros2 = "frame_id", value = "map" },
+    { flatbuffer = "frame_id", value = "odom" },
+]
+"#;
+
+/// Fills the `nanosec` of a time with a string.
+pub const TIME_CONSTANT_OF_ANOTHER_KIND: &str = r#"
+[[overlay]]
+ros2 = "builtin_interfaces/msg/Time"
+flatbuffer = "builtin_interfaces.msg.Time"
+constants = [{ ros2 = "nanosec", value = "soon" }]
+"#;
+
+/// Fills the unsigned `nanosec` of a time with a negative value.
+pub const TIME_CONSTANT_OUT_OF_RANGE: &str = r#"
+[[overlay]]
+ros2 = "builtin_interfaces/msg/Time"
+flatbuffer = "builtin_interfaces.msg.Time"
+constants = [{ ros2 = "nanosec", value = -1 }]
+"#;

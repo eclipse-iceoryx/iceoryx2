@@ -734,3 +734,89 @@ fn refuses_a_product_outside_the_range_of_its_member() {
 
     assert_that!(error, eq FormatError::Write(cdr::WriteError::OutOfRange));
 }
+
+#[test]
+fn writes_the_constant_of_a_member() {
+    const NANOSEC: u32 = 5;
+    const IGNORED_NANOSEC: u32 = 999;
+
+    let overlays = overlays::parse(overlays::TIME_CONSTANT_MEMBER);
+    let compiled = compile_with(&overlays, schemas::TIME, messages::TIME).expect("compiles");
+    let flatbuffer = Time {
+        sec: 1_700_000_000,
+        nanosec: IGNORED_NANOSEC,
+    }
+    .to_flatbuffer();
+
+    let mut encoded_bytes = encode(&compiled, &flatbuffer);
+
+    let message = Time {
+        sec: 1_700_000_000,
+        nanosec: NANOSEC,
+    };
+    let rmw_bytes = serialize(&message);
+    assert_that!(encoded_bytes.len(), le rmw_bytes.len());
+    encoded_bytes.resize(rmw_bytes.len(), 0);
+    assert_that!(encoded_bytes, eq rmw_bytes);
+}
+
+#[test]
+fn writes_the_constant_string_of_a_member() {
+    const FRAME_ID: &str = "map";
+    const IGNORED_FRAME_ID: &str = "base_link";
+
+    let overlays = overlays::parse(overlays::HEADER_CONSTANTS);
+    let compiled = compile_with(&overlays, schemas::HEADER, messages::HEADER).expect("compiles");
+    let stamp = Time {
+        sec: 1_700_000_000,
+        nanosec: 123_456_789,
+    };
+    let flatbuffer = Header {
+        stamp: stamp.clone(),
+        frame_id: IGNORED_FRAME_ID.into(),
+    }
+    .to_flatbuffer();
+
+    let mut encoded_bytes = encode(&compiled, &flatbuffer);
+
+    let message = Header {
+        stamp,
+        frame_id: FRAME_ID.into(),
+    };
+    let rmw_bytes = serialize(&message);
+    assert_that!(encoded_bytes.len(), le rmw_bytes.len());
+    encoded_bytes.resize(rmw_bytes.len(), 0);
+    assert_that!(encoded_bytes, eq rmw_bytes);
+}
+
+#[test]
+fn writes_the_constant_member_of_a_message_that_a_struct_holds() {
+    const NANOSEC: u32 = 5;
+    const IGNORED_NANOSEC: u32 = 999;
+    const FRAME_ID: &str = "base_link";
+
+    let overlays = overlays::parse(overlays::TIME_CONSTANT_MEMBER);
+    let compiled =
+        compile_with(&overlays, schemas::HEADER_STRUCT, messages::HEADER).expect("compiles");
+    let flatbuffer = header_flatbuffer_with_a_struct_stamp(&Header {
+        stamp: Time {
+            sec: 1_700_000_000,
+            nanosec: IGNORED_NANOSEC,
+        },
+        frame_id: FRAME_ID.into(),
+    });
+
+    let mut encoded_bytes = encode(&compiled, &flatbuffer);
+
+    let message = Header {
+        stamp: Time {
+            sec: 1_700_000_000,
+            nanosec: NANOSEC,
+        },
+        frame_id: FRAME_ID.into(),
+    };
+    let rmw_bytes = serialize(&message);
+    assert_that!(encoded_bytes.len(), le rmw_bytes.len());
+    encoded_bytes.resize(rmw_bytes.len(), 0);
+    assert_that!(encoded_bytes, eq rmw_bytes);
+}

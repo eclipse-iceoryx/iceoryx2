@@ -591,3 +591,64 @@ fn refuses_a_value_that_is_not_a_multiple_of_its_factor() {
 
     assert_that!(error, eq FormatError::Read(cdr::ReadError::NotAMultiple));
 }
+
+#[test]
+fn reads_past_a_constant_member() {
+    const UNREAD_NANOSEC: u32 = 999;
+
+    let overlays = overlays::parse(overlays::TIME_CONSTANT_MEMBER);
+    let compiled = compile_with(&overlays, schemas::TIME, messages::TIME).expect("compiles");
+    let message = Time {
+        sec: 1_700_000_000,
+        nanosec: UNREAD_NANOSEC,
+    };
+
+    let flatbuffer = decode(&compiled, &serialize(&message));
+
+    let decoded = time::root_as_time(&flatbuffer).expect("is a flatbuffer");
+    assert_that!(decoded.sec(), eq message.sec);
+    assert_that!(decoded.nanosec(), eq 0);
+}
+
+#[test]
+fn writes_the_constant_of_a_field() {
+    const NANOSEC: u32 = 7;
+    const UNREAD_NANOSEC: u32 = 999;
+
+    let overlays = overlays::parse(overlays::TIME_CONSTANTS);
+    let compiled = compile_with(&overlays, schemas::TIME, messages::TIME).expect("compiles");
+    let message = Time {
+        sec: 1_700_000_000,
+        nanosec: UNREAD_NANOSEC,
+    };
+
+    let flatbuffer = decode(&compiled, &serialize(&message));
+
+    let decoded = time::root_as_time(&flatbuffer).expect("is a flatbuffer");
+    assert_that!(decoded.sec(), eq message.sec);
+    assert_that!(decoded.nanosec(), eq NANOSEC);
+}
+
+#[test]
+fn writes_the_constant_string_of_a_field() {
+    const FRAME_ID: &str = "odom";
+    const UNREAD_FRAME_ID: &str = "base_link";
+
+    let overlays = overlays::parse(overlays::HEADER_CONSTANTS);
+    let compiled = compile_with(&overlays, schemas::HEADER, messages::HEADER).expect("compiles");
+    let message = Header {
+        stamp: Time {
+            sec: 1_700_000_000,
+            nanosec: 123_456_789,
+        },
+        frame_id: UNREAD_FRAME_ID.into(),
+    };
+
+    let flatbuffer = decode(&compiled, &serialize(&message));
+
+    let decoded = header::std_msgs::msg::root_as_header(&flatbuffer).expect("is a flatbuffer");
+    let stamp = decoded.stamp().expect("holds a stamp");
+    assert_that!(stamp.sec(), eq message.stamp.sec);
+    assert_that!(stamp.nanosec(), eq message.stamp.nanosec);
+    assert_that!(decoded.frame_id(), eq Some(FRAME_ID));
+}
