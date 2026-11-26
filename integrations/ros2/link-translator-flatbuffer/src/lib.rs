@@ -137,12 +137,14 @@ pub mod cdr;
 mod compile;
 pub mod flatbuffer;
 pub mod model;
+pub mod overlay;
 mod transcode;
 mod transcoder;
 mod translator;
 mod validation;
 
 pub use compile::{CompileError, Compiled, Refusal, compile};
+pub use overlay::Overlays;
 pub use transcode::{FormatError, cdr_to_flatbuffer, flatbuffer_to_cdr};
 pub use transcoder::{DecodeError, EncodeError, FlatbufferTranscoder, TranscodeFailure};
 pub use translator::{FlatbufferTranslator, TranslationError};

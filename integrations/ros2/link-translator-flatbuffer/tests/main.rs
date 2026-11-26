@@ -13,6 +13,7 @@
 mod compile_tests;
 mod decode_tests;
 mod encode_tests;
+mod overlay_tests;
 mod schemas;
 mod testing;
 mod translator_tests;
