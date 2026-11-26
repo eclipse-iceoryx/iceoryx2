@@ -75,6 +75,15 @@ pub struct Cli {
 
     #[clap(
         long,
+        value_name = "TOML",
+        action = clap::ArgAction::Append,
+        help = "Apply the overlays of this file when translating between flatbuffer tables \
+                and ROS 2 messages with the Flatbuffer translator (repeatable)."
+    )]
+    pub overlays: Vec<PathBuf>,
+
+    #[clap(
+        long,
         help = "Create the services mirroring ROS 2 topics with the RosHeader user header. \
                 It carries the ROS 2 message info of each sample."
     )]

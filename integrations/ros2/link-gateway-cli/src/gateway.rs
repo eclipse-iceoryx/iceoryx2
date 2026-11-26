@@ -10,7 +10,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use iceoryx2::node::{Node, NodeBuilder};
 use iceoryx2::port::listener::Listener;
@@ -21,6 +21,7 @@ use iceoryx2_integrations_ros2_link_adapter::{
     PassthroughTranslator, PlainStructTranslator, PrefixMapping, Ros2Adapter, StaticMapping,
     TypeName,
 };
+use iceoryx2_integrations_ros2_link_translator_flatbuffer::overlay;
 use iceoryx2_integrations_ros2_link_translator_flatbuffer::{
     FlatbufferTranslator, Overlays, type_mismatches,
 };
@@ -101,11 +102,11 @@ pub fn create_gateway(
         }
         (cli::Mapping::Static(path), cli::Translator::Flatbuffer) => {
             let mapping_config = load_static_mapping_config(&path)?;
-            for mismatch in type_mismatches(&mapping_config, &Overlays::default()) {
+            let translator = flatbuffer_translator(cli, iceoryx_config)?;
+            for mismatch in type_mismatches(&mapping_config, &translator.overlays) {
                 warn!(from ORIGIN, "{}", mismatch);
             }
             let (config, mapping) = static_mapping(mapping_config, &path)?;
-            let translator = flatbuffer_translator(cli, iceoryx_config)?;
             Box::new(create(iceoryx_config, &config, mapping, translator, cli)?)
         }
     };
@@ -257,8 +258,34 @@ fn flatbuffer_translator(
     Ok(FlatbufferTranslator {
         header: mirrored_header(cli),
         schema_path,
-        overlays: Overlays::default(),
+        overlays: load_overlays(&cli.overlays)?,
     })
+}
+
+fn load_overlays(paths: &[PathBuf]) -> anyhow::Result<Overlays> {
+    let mut config = overlay::config::Config::default();
+
+    for path in paths {
+        info!(from ORIGIN, "Loading the overlays from {:?}", path);
+        let content = fail!(
+            from ORIGIN,
+            when std::fs::read_to_string(path),
+            "Failed to read the overlay file {:?}", path
+        );
+        let file: overlay::config::Config = fail!(
+            from ORIGIN,
+            when toml::from_str(&content),
+            "Failed to parse the overlay file {:?}", path
+        );
+        config.overlays.extend(file.overlays);
+    }
+    let overlays = fail!(
+        from ORIGIN,
+        when Overlays::new(config),
+        "The overlays of --overlays are invalid"
+    );
+
+    Ok(overlays)
 }
 
 fn mirrored_header(cli: &Cli) -> MirroredHeader {
