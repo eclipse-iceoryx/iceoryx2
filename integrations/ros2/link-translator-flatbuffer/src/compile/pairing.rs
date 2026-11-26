@@ -18,6 +18,7 @@ use r2r_rcl::{
 };
 
 use super::{CompileError, Refusal, introspection, join_path, schema};
+use crate::model::ScalarType;
 use crate::overlay::Overlay;
 
 /// The pairs of the members of a message with the fields of a table or a
@@ -37,6 +38,7 @@ pub(super) struct Pair<'a> {
     pub(super) member_path: MemberPath<'a>,
     pub(super) field: reflection::Field<'a>,
     pub(super) lossy: bool,
+    pub(super) factor: Option<u32>,
 }
 
 /// The path to a member from a message.
@@ -142,6 +144,15 @@ unsafe fn pair_member<'a>(
     let member = member_path.member;
     let path_from_message = &member_path.path_from_message;
 
+    // Only an integer can have a factor.
+    let factor = overlay.factor(path_from_message);
+    if factor.is_some() {
+        require_integer(member).map_err(|refusal| CompileError {
+            path: member_path.path_from_root.clone(),
+            refusal,
+        })?;
+    }
+
     // Find the field the member is paired with.
     let name = unsafe { introspection::member_name(member) };
     let Some(field_path) = field_name(overlay, path_from_message, name) else {
@@ -162,6 +173,7 @@ unsafe fn pair_member<'a>(
         member_path,
         field,
         lossy,
+        factor,
     }))
 }
 
@@ -197,6 +209,23 @@ unsafe fn require_members(
                 "The overlay names '{}' but the message has no such member", member
             );
         }
+    }
+
+    Ok(())
+}
+
+/// Fails when `member` is not a single integer.
+fn require_integer(member: &MessageMember) -> Result<(), Refusal> {
+    let origin = origin!("compile::require_integer");
+
+    let is_integer =
+        !member.is_array_ && introspection::scalar_type(member).is_some_and(ScalarType::is_integer);
+    if !is_integer {
+        fail!(
+            from origin,
+            with Refusal::UnscalableMember,
+            "A {} member is not an integer and cannot be scaled", introspection::member_type(member)
+        );
     }
 
     Ok(())

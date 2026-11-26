@@ -554,3 +554,40 @@ fn converts_the_elements_of_a_lossy_sequence() {
     let expected: Vec<f64> = VALUES.iter().map(|value| f64::from(*value)).collect();
     assert_that!(values, eq expected);
 }
+
+#[test]
+fn divides_the_value_of_a_pair_with_a_factor() {
+    const FACTOR: u32 = 1000;
+    const MICROSEC: u32 = 123_456;
+
+    let overlays = overlays::parse(overlays::TIME_SCALED);
+    let compiled = compile_with(&overlays, schemas::TIME, messages::TIME).expect("compiles");
+    let message = Time {
+        sec: 1_700_000_000,
+        nanosec: MICROSEC * FACTOR,
+    };
+
+    let flatbuffer = decode(&compiled, &serialize(&message));
+
+    let decoded = time::root_as_time(&flatbuffer).expect("is a flatbuffer");
+    assert_that!(decoded.sec(), eq message.sec);
+    assert_that!(decoded.nanosec(), eq MICROSEC);
+}
+
+#[test]
+fn refuses_a_value_that_is_not_a_multiple_of_its_factor() {
+    const NOT_A_MULTIPLE_OF_1000: u32 = 1001;
+
+    let overlays = overlays::parse(overlays::TIME_SCALED);
+    let compiled = compile_with(&overlays, schemas::TIME, messages::TIME).expect("compiles");
+    let message = Time {
+        sec: 0,
+        nanosec: NOT_A_MULTIPLE_OF_1000,
+    };
+    let mut builder = FlatBufferBuilder::new();
+
+    let error = translator::cdr_to_flatbuffer(&compiled, &serialize(&message), &mut builder)
+        .expect_err("refuses");
+
+    assert_that!(error, eq FormatError::Read(cdr::ReadError::NotAMultiple));
+}

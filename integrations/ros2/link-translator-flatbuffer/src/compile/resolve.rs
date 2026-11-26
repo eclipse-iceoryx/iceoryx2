@@ -126,7 +126,8 @@ fn struct_field<'a>(
 }
 
 fn value<'a>(pair: &Pair<'_>) -> Result<Resolved<'a>, Refusal> {
-    let (kind, member_kind, field_kind) = kinds(pair.member_path.member, pair.field, pair.lossy)?;
+    let (kind, member_kind, field_kind) =
+        kinds(pair.member_path.member, pair.field, pair.lossy, pair.factor)?;
 
     Ok(Resolved::Value {
         kind,
@@ -143,6 +144,7 @@ fn kinds(
     member: &MessageMember,
     field: reflection::Field<'_>,
     lossy: bool,
+    factor: Option<u32>,
 ) -> Result<(Kind, cdr::MemberKind, flatbuffer::FieldKind), Refusal> {
     let origin = origin!("compile::resolve::kinds");
 
@@ -273,7 +275,13 @@ fn kinds(
         (Some(member_type), Some(field_type)) if scalars_fit(member_type, field_type, lossy) => {
             Ok((
                 Kind::Scalar(field_type),
-                cdr::MemberKind::Scalar(member_type),
+                match factor {
+                    Some(factor) => cdr::MemberKind::ScaledScalar {
+                        scalar_type: member_type,
+                        factor,
+                    },
+                    None => cdr::MemberKind::Scalar(member_type),
+                },
                 flatbuffer::FieldKind::Scalar {
                     scalar_type: field_type,
                     default: schema::default_value(field, field_type),

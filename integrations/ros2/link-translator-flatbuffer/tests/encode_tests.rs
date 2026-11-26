@@ -690,3 +690,47 @@ fn converts_the_elements_of_a_lossy_sequence() {
     encoded_bytes.resize(rmw_bytes.len(), 0);
     assert_that!(encoded_bytes, eq rmw_bytes);
 }
+
+#[test]
+fn multiplies_the_value_of_a_pair_with_a_factor() {
+    const FACTOR: u32 = 1000;
+    const MICROSEC: u32 = 123_456;
+
+    let overlays = overlays::parse(overlays::TIME_SCALED);
+    let compiled = compile_with(&overlays, schemas::TIME, messages::TIME).expect("compiles");
+    let flatbuffer = Time {
+        sec: 1_700_000_000,
+        nanosec: MICROSEC,
+    }
+    .to_flatbuffer();
+
+    let mut encoded_bytes = encode(&compiled, &flatbuffer);
+
+    let message = Time {
+        sec: 1_700_000_000,
+        nanosec: MICROSEC * FACTOR,
+    };
+    let rmw_bytes = serialize(&message);
+    assert_that!(encoded_bytes.len(), le rmw_bytes.len());
+    encoded_bytes.resize(rmw_bytes.len(), 0);
+    assert_that!(encoded_bytes, eq rmw_bytes);
+}
+
+#[test]
+fn refuses_a_product_outside_the_range_of_its_member() {
+    let overlays = overlays::parse(overlays::TIME_SCALED);
+    let compiled = compile_with(&overlays, schemas::TIME, messages::TIME).expect("compiles");
+    let flatbuffer = Time {
+        sec: 0,
+        nanosec: u32::MAX,
+    }
+    .to_flatbuffer();
+    let mut cdr: Vec<u8> = Vec::new();
+
+    let mut writer = writer::Writer::new(cdr.forward()).expect("starts the CDR");
+
+    let error =
+        translator::flatbuffer_to_cdr(&compiled, &flatbuffer, &mut writer).expect_err("refuses");
+
+    assert_that!(error, eq FormatError::Write(cdr::WriteError::OutOfRange));
+}

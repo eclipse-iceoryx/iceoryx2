@@ -122,15 +122,32 @@ impl<'a, R: ForwardRegion> MessageWriter for Writer<'a, R> {
     fn write_scalar(&mut self, index: ValueIndex, value: ScalarValue) -> Result<(), WriteError> {
         let origin = origin!("cdr::Writer::write_scalar");
 
-        let MemberKind::Scalar(scalar_type) = self.layout.member(index).kind else {
-            unreachable!("the value is a scalar in the model")
+        let value = match self.layout.member(index).kind {
+            MemberKind::Scalar(scalar_type) => fail!(
+                from origin,
+                when value.convert(scalar_type),
+                to WriteError,
+                "The scalar value {} does not fit its member", index.0
+            ),
+            MemberKind::ScaledScalar {
+                scalar_type,
+                factor,
+            } => fail!(
+                from origin,
+                when value.multiply(scalar_type, factor),
+                to WriteError,
+                "The scalar value {} times {} does not fit its member", index.0, factor
+            ),
+            MemberKind::String
+            | MemberKind::ScalarSequence(_)
+            | MemberKind::ScalarArray { .. }
+            | MemberKind::StringSequence
+            | MemberKind::StringArray { .. }
+            | MemberKind::MessageSequence(_)
+            | MemberKind::MessageArray { .. } => {
+                unreachable!("the value is a scalar in the model")
+            }
         };
-        let value = fail!(
-            from origin,
-            when value.convert(scalar_type),
-            to WriteError,
-            "The scalar value {} does not fit its member", index.0
-        );
         fail!(
             from origin,
             when write_scalar(self.writer, value),
@@ -186,6 +203,7 @@ impl<'a, R: ForwardRegion> MessageWriter for Writer<'a, R> {
                 );
             }
             MemberKind::Scalar(_)
+            | MemberKind::ScaledScalar { .. }
             | MemberKind::String
             | MemberKind::StringSequence
             | MemberKind::StringArray { .. }
@@ -225,6 +243,7 @@ impl<'a, R: ForwardRegion> MessageWriter for Writer<'a, R> {
                 );
             }
             MemberKind::Scalar(_)
+            | MemberKind::ScaledScalar { .. }
             | MemberKind::String
             | MemberKind::ScalarSequence(_)
             | MemberKind::ScalarArray { .. }
@@ -305,6 +324,7 @@ impl<'a, R: ForwardRegion> MessageWriter for Writer<'a, R> {
                 );
             }
             MemberKind::Scalar(_)
+            | MemberKind::ScaledScalar { .. }
             | MemberKind::String
             | MemberKind::ScalarSequence(_)
             | MemberKind::ScalarArray { .. }
@@ -489,7 +509,7 @@ fn write_zero_message<R: ForwardRegion>(
 ) -> Result<(), WriteError> {
     for index in &layout.order {
         match layout.member(*index).kind {
-            MemberKind::Scalar(scalar_type) => {
+            MemberKind::Scalar(scalar_type) | MemberKind::ScaledScalar { scalar_type, .. } => {
                 write_scalar(writer, ScalarValue::from_le_bytes(scalar_type, &[0; 8]))?;
             }
             MemberKind::String => write_string(writer, &[])?,

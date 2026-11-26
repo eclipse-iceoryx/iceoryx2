@@ -44,6 +44,10 @@ pub struct MemberEntry {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MemberKind {
     Scalar(ScalarType),
+    ScaledScalar {
+        scalar_type: ScalarType,
+        factor: u32,
+    },
     String,
     ScalarSequence(ScalarType),
     ScalarArray {

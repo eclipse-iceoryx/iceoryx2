@@ -70,3 +70,19 @@ ros2 = "sensor_msgs/msg/ChannelFloat32"
 flatbuffer = "sensor_msgs.msg.ChannelFloat32"
 pairs = [{ ros2 = "values", flatbuffer = "values", lossy = true }]
 "#;
+
+/// Scales the `nanosec` of a time by 1000.
+pub const TIME_SCALED: &str = r#"
+[[overlay]]
+ros2 = "builtin_interfaces/msg/Time"
+flatbuffer = "builtin_interfaces.msg.Time"
+pairs = [{ ros2 = "nanosec", flatbuffer = "nanosec", factor = 1000 }]
+"#;
+
+/// Scales the `float32` values of a channel by 10.
+pub const CHANNEL_FLOAT32_SCALED: &str = r#"
+[[overlay]]
+ros2 = "sensor_msgs/msg/ChannelFloat32"
+flatbuffer = "sensor_msgs.msg.ChannelFloat32"
+pairs = [{ ros2 = "values", flatbuffer = "values", factor = 10 }]
+"#;

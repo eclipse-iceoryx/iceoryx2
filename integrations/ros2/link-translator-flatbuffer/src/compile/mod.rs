@@ -47,6 +47,8 @@ pub enum Refusal {
     MissingField,
     /// An overlay names a member that the message does not hold.
     UnknownMember,
+    /// An overlay scales a member that is not an integer.
+    UnscalableMember,
     Mismatch {
         member: String,
         field: String,

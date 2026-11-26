@@ -24,6 +24,18 @@ impl core::fmt::Display for OutOfRange {
 
 impl core::error::Error for OutOfRange {}
 
+/// A value that is not a multiple of the factor it is divided by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotAMultiple;
+
+impl core::fmt::Display for NotAMultiple {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "NotAMultiple")
+    }
+}
+
+impl core::error::Error for NotAMultiple {}
+
 /// Describes the values that appear within a message.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Model {
@@ -316,6 +328,44 @@ impl ScalarValue {
                 );
             }
         }
+    }
+
+    /// Multiplies the integer by `factor` into the type `target`.
+    ///
+    /// Fails when the product is outside the range of `target`.
+    pub fn multiply(self, target: ScalarType, factor: u32) -> Result<Self, OutOfRange> {
+        let origin = origin!("ScalarValue::multiply");
+
+        match ScalarValue::from_i128(self.to_i128() * i128::from(factor), target) {
+            Some(value) => Ok(value),
+            None => {
+                fail!(
+                    from origin,
+                    with OutOfRange,
+                    "The value {:?} times {} is outside the range of {:?}", self, factor, target
+                );
+            }
+        }
+    }
+
+    /// Divides the integer by `factor`, keeping its type.
+    ///
+    /// Fails when the integer is not a multiple of `factor`.
+    pub fn divide(self, factor: u32) -> Result<Self, NotAMultiple> {
+        let origin = origin!("ScalarValue::divide");
+
+        let integer = self.to_i128();
+        let factor = i128::from(factor);
+        if integer % factor != 0 {
+            fail!(
+                from origin,
+                with NotAMultiple,
+                "The value {:?} is not a multiple of {}", self, factor
+            );
+        }
+
+        Ok(ScalarValue::from_i128(integer / factor, self.scalar_type())
+            .expect("a quotient is in the range of its dividend"))
     }
 
     fn to_i128(self) -> i128 {

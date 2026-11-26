@@ -592,3 +592,40 @@ fn refuses_scalars_of_another_type_without_a_lossy_pair() {
         eq Refusal::Mismatch { member: "int32".into(), field: "UInt".into() }
     );
 }
+
+#[test]
+fn scales_the_member_of_a_pair_with_a_factor() {
+    const NANOSEC_VALUE_INDEX: ValueIndex = ValueIndex(1);
+    const FACTOR: u32 = 1000;
+
+    let overlays = overlays::parse(overlays::TIME_SCALED);
+
+    let compiled = compile_with(&overlays, schemas::TIME, messages::TIME).expect("compiles");
+
+    assert_that!(
+        compiled.cdr.member(NANOSEC_VALUE_INDEX).kind,
+        eq cdr::MemberKind::ScaledScalar { scalar_type: ScalarType::U32, factor: FACTOR }
+    );
+    assert_that!(
+        compiled.flatbuffer.field(NANOSEC_VALUE_INDEX).kind,
+        eq flatbuffer::FieldKind::Scalar {
+            scalar_type: ScalarType::U32,
+            default: ScalarValue::U32(0),
+        }
+    );
+}
+
+#[test]
+fn refuses_a_factor_on_a_member_that_is_not_an_integer() {
+    let overlays = overlays::parse(overlays::CHANNEL_FLOAT32_SCALED);
+
+    let error = compile_with(
+        &overlays,
+        schemas::CHANNEL_FLOAT32,
+        messages::CHANNEL_FLOAT32,
+    )
+    .expect_err("refuses");
+
+    assert_that!(error.path, eq "values");
+    assert_that!(error.refusal, eq Refusal::UnscalableMember);
+}
