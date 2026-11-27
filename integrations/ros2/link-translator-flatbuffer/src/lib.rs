@@ -17,8 +17,9 @@
 //! translate between the two. This operation only needs to be done once for
 //! a paired schema and message.
 //!
-//! The translator assumes that the flatbuffer and ROS 2 message have
-//! equivalent names and structure:
+//! Unless an [overlay](#overlays) is provided, the translator
+//! assumes that the flatbuffer and ROS 2 message have equivalent names and
+//! structure:
 //!
 //! * The root type of a flatbuffer schema must be the message type with dots
 //!   for slashes. e.g.
@@ -122,11 +123,54 @@
 //! flatbuffer ─► flatbuffer::Reader ─► transcode ─► cdr::Writer
 //! ```
 //!
+//! # Overlays
+//!
+//! An overlay describes differences between a table and a message that should
+//! be accommodated in the translation. The overlay names the table and the
+//! (nested) message it should be applied to. A message and a table can each
+//! have at most one overlay.
+//! The format is described at [`overlay::config::Config`].
+//!
+//! * The names of paired messages and tables can be specified.
+//! * The names of paired members and fields can be specified.
+//! * A lossy conversion between integer types, or between float types, can be
+//!   allowed.
+//! * Integer values can be scaled by a specified factor, such that the member
+//!   holds the value of the field multiplied by the factor.
+//! * A constant can be specified for a member or field that has nothing to
+//!   pair with in the other representation.
+//!
+//! For `builtin_interfaces/msg/Time` against a table with an unsigned `sec`
+//! and a renamed `nanosec`:
+//!
+//! ```toml
+//! [[overlay]]
+//! ros2 = "builtin_interfaces/msg/Time"
+//! flatbuffer = "builtin_interfaces.msg.Time"
+//! pairs = [
+//!     { ros2 = "sec", flatbuffer = "sec", lossy = true },
+//!     { ros2 = "nanosec", flatbuffer = "nsec" },
+//! ]
+//! ```
+//!
+//! The overlay compiles to:
+//!
+//! ```text
+//! builtin_interfaces/msg/Time          table Time
+//! ├─ sec       int32    lossy          ├─ sec    uint32, slot 4
+//! └─ nanosec   uint32   as nsec        └─ nsec   uint32, slot 6
+//!
+//! cdr::Layout             Model               flatbuffer::Layout
+//! members                 values              fields
+//! 0  Scalar(I32)  ── 0 ── Scalar(U32) ── 0 ── table 0, slot 4
+//! 1  Scalar(U32)  ── 1 ── Scalar(U32) ── 1 ── table 0, slot 6
+//! ```
+//!
 //! # Compiling
 //!
 //! Compiling a message takes four steps for each of its members.
 //!
-//! * Pair the member with the field it goes to.
+//! * Pair a member with a field resolved with any provided overlay.
 //! * Place the field in the slot of a table or at an offset of a struct.
 //! * Resolve the pair into one value, a nested message or a repeated message.
 //!   A pair whose types do not fit is refused.
