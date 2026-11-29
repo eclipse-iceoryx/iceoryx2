@@ -183,7 +183,7 @@ impl MessageView for Reader<'_> {
     /// The scalar value at `index`.
     ///
     /// It is the default of the field when the flatbuffer omits it.
-    fn scalar(&self, index: ValueIndex) -> Result<ScalarValue, Infallible> {
+    fn read_scalar(&self, index: ValueIndex) -> Result<ScalarValue, Infallible> {
         let field = self.layout.field(index);
         let FieldKind::Scalar {
             scalar_type,
@@ -202,7 +202,7 @@ impl MessageView for Reader<'_> {
     /// The string value at `index`.
     ///
     /// It is empty when the flatbuffer omits it.
-    fn string(&self, index: ValueIndex) -> Result<&[u8], Infallible> {
+    fn read_string(&self, index: ValueIndex) -> Result<&[u8], Infallible> {
         Ok(match self.locate_field(self.layout.field(index)) {
             // SAFETY: the field holds a string.
             Some(location) => unsafe { ForwardsUOffset::<&[u8]>::follow(self.buffer, location.0) },
@@ -213,7 +213,7 @@ impl MessageView for Reader<'_> {
     /// The elements of the scalar sequence or scalar array value at `index`.
     ///
     /// None when the flatbuffer omits it.
-    fn scalar_elements(&self, index: ValueIndex) -> Result<ScalarElements<'_>, Infallible> {
+    fn read_scalar_elements(&self, index: ValueIndex) -> Result<ScalarElements<'_>, Infallible> {
         let field = self.layout.field(index);
         let buffer = self.buffer;
         let bytes = match (field.kind, self.locate_field(field)) {
@@ -253,7 +253,7 @@ impl MessageView for Reader<'_> {
     /// The elements of the string sequence or string array value at `index`.
     ///
     /// None when the flatbuffer omits it.
-    fn string_elements(&self, index: ValueIndex) -> Result<StringElementIter<'_>, Infallible> {
+    fn read_string_elements(&self, index: ValueIndex) -> Result<StringElementIter<'_>, Infallible> {
         let vector = match self.locate_field(self.layout.field(index)) {
             // SAFETY: the field holds a vector of strings.
             Some(location) => unsafe {
@@ -273,7 +273,7 @@ impl MessageView for Reader<'_> {
     /// The elements of the message sequence or message array value at `index`.
     ///
     /// None when the flatbuffer omits it.
-    fn message_elements(&self, index: ValueIndex) -> Result<MessageElements<'_>, Infallible> {
+    fn read_message_elements(&self, index: ValueIndex) -> Result<MessageElements<'_>, Infallible> {
         let field = self.layout.field(index);
         let (FieldKind::TableVector(model) | FieldKind::StructVector(model)) = field.kind else {
             unreachable!("the value holds message elements in the model")

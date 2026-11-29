@@ -95,6 +95,7 @@ impl<'a> Compiler<'a> {
         let table = self.compiled.flatbuffer.add_table(placement);
         unsafe { self.compile_table_fields(object, table, message, message_path)? };
         self.compiled.flatbuffer.sort_struct_values();
+        self.compiled.flatbuffer.update_plan();
 
         Ok(())
     }
@@ -374,6 +375,7 @@ impl<'a> Compiler<'a> {
         unsafe { compiler.compile_struct_fields(object, start, message, message_path)? };
 
         compiler.compiled.flatbuffer.sort_struct_values();
+        compiler.compiled.flatbuffer.update_plan();
 
         Ok(self.compiled.add_repeated(compiler.compiled))
     }

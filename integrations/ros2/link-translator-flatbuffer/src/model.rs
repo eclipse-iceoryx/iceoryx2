@@ -19,6 +19,16 @@ pub struct Model {
     pub repeated: Vec<Model>,
 }
 
+impl Model {
+    pub fn value(&self, index: ValueIndex) -> Kind {
+        self.values[usize::from(index.0)]
+    }
+
+    pub fn repeated(&self, index: ModelIndex) -> &Model {
+        &self.repeated[usize::from(index.0)]
+    }
+}
+
 /// The position of a value in a [`Model`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ValueIndex(pub u16);
@@ -26,62 +36,6 @@ pub struct ValueIndex(pub u16);
 /// The position of a repeated model in a [`Model`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModelIndex(pub u16);
-
-/// The interface to retrieve the values described by the model.
-pub trait MessageView {
-    type Error;
-
-    /// The string elements of a value in their order.
-    type StringElementIter<'a>: ExactSizeIterator<Item = Result<&'a [u8], Self::Error>>
-    where
-        Self: 'a;
-
-    /// The message elements of a value.
-    type MessageElements<'a>: MessageElements<Error = Self::Error>
-    where
-        Self: 'a;
-
-    /// Returns the scalar value at `index`, or an error when the source
-    /// cannot provide it.
-    fn scalar(&self, index: ValueIndex) -> Result<ScalarValue, Self::Error>;
-
-    /// Returns the bytes of the string value at `index`, or an error when
-    /// the source cannot provide it.
-    fn string(&self, index: ValueIndex) -> Result<&[u8], Self::Error>;
-
-    /// Returns the elements of the scalar sequence or scalar array value at
-    /// `index`, or an error when the source cannot provide them.
-    ///
-    /// The source of an array may hold no elements.
-    fn scalar_elements(&self, index: ValueIndex) -> Result<ScalarElements<'_>, Self::Error>;
-
-    /// Returns the elements of the string sequence or string array value at
-    /// `index`, or an error when the source cannot provide them.
-    ///
-    /// The source of an array may hold no elements.
-    fn string_elements(
-        &self,
-        index: ValueIndex,
-    ) -> Result<Self::StringElementIter<'_>, Self::Error>;
-
-    /// Returns the elements of the message sequence or message array value at
-    /// `index`, or an error when the source cannot provide them.
-    ///
-    /// The source of an array may hold no elements.
-    fn message_elements(&self, index: ValueIndex)
-    -> Result<Self::MessageElements<'_>, Self::Error>;
-}
-
-/// The interface to retrieve the message elements of a value.
-pub trait MessageElements {
-    type Error;
-    type Element<'a>: MessageView<Error = Self::Error>
-    where
-        Self: 'a;
-
-    fn number_of_elements(&self) -> usize;
-    fn element(&self, position: usize) -> Self::Element<'_>;
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -103,26 +57,158 @@ pub enum Kind {
     },
 }
 
-/// The order of the bytes of a scalar.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ByteOrder {
-    Little,
-    Big,
+/// The interface to retrieve the values described by the model.
+pub trait MessageView {
+    type Error;
+
+    /// The string elements of a value in their order.
+    type StringElementIter<'a>: ExactSizeIterator<Item = Result<&'a [u8], Self::Error>>
+    where
+        Self: 'a;
+
+    /// The message elements of a value.
+    type MessageElements<'a>: MessageElements<Error = Self::Error>
+    where
+        Self: 'a;
+
+    /// Returns the scalar value at `index`, or an error when the source
+    /// cannot provide it.
+    fn read_scalar(&self, index: ValueIndex) -> Result<ScalarValue, Self::Error>;
+
+    /// Returns the bytes of the string value at `index`, or an error when
+    /// the source cannot provide it.
+    fn read_string(&self, index: ValueIndex) -> Result<&[u8], Self::Error>;
+
+    /// Returns the elements of the scalar sequence or scalar array value at
+    /// `index`, or an error when the source cannot provide them.
+    ///
+    /// The source of an array may hold no elements.
+    fn read_scalar_elements(&self, index: ValueIndex) -> Result<ScalarElements<'_>, Self::Error>;
+
+    /// Returns the elements of the string sequence or string array value at
+    /// `index`, or an error when the source cannot provide them.
+    ///
+    /// The source of an array may hold no elements.
+    fn read_string_elements(
+        &self,
+        index: ValueIndex,
+    ) -> Result<Self::StringElementIter<'_>, Self::Error>;
+
+    /// Returns the elements of the message sequence or message array value at
+    /// `index`, or an error when the source cannot provide them.
+    ///
+    /// The source of an array may hold no elements.
+    fn read_message_elements(
+        &self,
+        index: ValueIndex,
+    ) -> Result<Self::MessageElements<'_>, Self::Error>;
 }
 
-impl ByteOrder {
-    #[cfg(target_endian = "little")]
-    pub const HOST: ByteOrder = ByteOrder::Little;
-    #[cfg(target_endian = "big")]
-    pub const HOST: ByteOrder = ByteOrder::Big;
+/// The interface to retrieve the message elements of a value.
+pub trait MessageElements {
+    type Error;
+    type Element<'a>: MessageView<Error = Self::Error>
+    where
+        Self: 'a;
+
+    fn number_of_elements(&self) -> usize;
+    fn element(&self, position: usize) -> Self::Element<'_>;
 }
 
-/// The elements of a sequence or an array of scalars as they lie in their
-/// source.
+/// The interface to write the values described by the model.
+pub trait MessageWriter {
+    type Error;
+
+    /// A span of the plan that the writer opens before and closes after the
+    /// steps within it.
+    type Scope;
+
+    /// The sequence of steps that writes one message.
+    type Plan: Iterator<Item = Step<Self::Scope>>;
+
+    /// The writer of one message element of a value.
+    type Element<'a>: MessageWriter<Error = Self::Error>
+    where
+        Self: 'a;
+
+    fn plan(&self) -> Self::Plan;
+
+    fn open_scope(&mut self, scope: Self::Scope) -> Result<(), Self::Error>;
+
+    fn close_scope(&mut self, scope: Self::Scope) -> Result<(), Self::Error>;
+
+    /// Writes the scalar value at `index`.
+    fn write_scalar(&mut self, index: ValueIndex, value: ScalarValue) -> Result<(), Self::Error>;
+
+    /// Writes the bytes of the string value at `index`.
+    fn write_string(&mut self, index: ValueIndex, bytes: &[u8]) -> Result<(), Self::Error>;
+
+    /// Writes the elements of the scalar sequence or scalar array value at
+    /// `index`.
+    ///
+    /// The source of an array may hold no elements.
+    fn write_scalar_elements(
+        &mut self,
+        index: ValueIndex,
+        elements: ScalarElements<'_>,
+    ) -> Result<(), Self::Error>;
+
+    /// Starts the string sequence or string array value at `index`.
+    ///
+    /// Its elements follow one by one in their order. The source of an array
+    /// may hold no elements.
+    fn begin_string_elements(
+        &mut self,
+        index: ValueIndex,
+        number_of_elements: usize,
+    ) -> Result<(), Self::Error>;
+
+    /// Writes the next element of the started string sequence or string
+    /// array.
+    fn write_string_element(&mut self, bytes: &[u8]) -> Result<(), Self::Error>;
+
+    fn end_string_elements(
+        &mut self,
+        index: ValueIndex,
+        number_of_elements: usize,
+    ) -> Result<(), Self::Error>;
+
+    /// Starts the message sequence or message array value at `index`.
+    ///
+    /// Returns the order in which its elements have to follow. The source of
+    /// an array may hold no elements.
+    fn begin_message_elements(
+        &mut self,
+        index: ValueIndex,
+        number_of_elements: usize,
+    ) -> Result<ElementOrder, Self::Error>;
+
+    /// The writer of the next element of the started message sequence or
+    /// message array at `index`.
+    fn message_element_writer(&mut self, index: ValueIndex) -> Self::Element<'_>;
+
+    fn end_message_elements(
+        &mut self,
+        index: ValueIndex,
+        number_of_elements: usize,
+    ) -> Result<(), Self::Error>;
+}
+
+/// A step of the plan of a [`MessageWriter`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ScalarElements<'a> {
-    pub bytes: &'a [u8],
-    pub byte_order: ByteOrder,
+pub enum Step<S> {
+    /// Write the value at the index.
+    Value(ValueIndex),
+    Open(S),
+    Close(S),
+}
+
+/// The order in which a [`MessageWriter`] takes the message elements of a
+/// value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ElementOrder {
+    FirstToLast,
+    LastToFirst,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,6 +226,17 @@ pub enum ScalarType {
     F64,
 }
 
+impl ScalarType {
+    pub fn number_of_bytes(self) -> usize {
+        match self {
+            ScalarType::Bool | ScalarType::U8 | ScalarType::I8 => 1,
+            ScalarType::U16 | ScalarType::I16 => 2,
+            ScalarType::U32 | ScalarType::I32 | ScalarType::F32 => 4,
+            ScalarType::U64 | ScalarType::I64 | ScalarType::F64 => 8,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ScalarValue {
     Bool(bool),
@@ -153,17 +250,6 @@ pub enum ScalarValue {
     I64(i64),
     F32(f32),
     F64(f64),
-}
-
-impl ScalarType {
-    pub fn number_of_bytes(self) -> usize {
-        match self {
-            ScalarType::Bool | ScalarType::U8 | ScalarType::I8 => 1,
-            ScalarType::U16 | ScalarType::I16 => 2,
-            ScalarType::U32 | ScalarType::I32 | ScalarType::F32 => 4,
-            ScalarType::U64 | ScalarType::I64 | ScalarType::F64 => 8,
-        }
-    }
 }
 
 impl ScalarValue {
@@ -247,4 +333,26 @@ impl ScalarValue {
             ScalarType::F64 => ScalarValue::F64(from_be_bytes!(f64)),
         }
     }
+}
+
+/// The elements of a sequence or an array of scalars as they lie in their
+/// source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScalarElements<'a> {
+    pub bytes: &'a [u8],
+    pub byte_order: ByteOrder,
+}
+
+/// The order of the bytes of a scalar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ByteOrder {
+    Little,
+    Big,
+}
+
+impl ByteOrder {
+    #[cfg(target_endian = "little")]
+    pub const HOST: ByteOrder = ByteOrder::Little;
+    #[cfg(target_endian = "big")]
+    pub const HOST: ByteOrder = ByteOrder::Big;
 }

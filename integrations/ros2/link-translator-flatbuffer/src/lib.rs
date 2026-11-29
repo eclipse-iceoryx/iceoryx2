@@ -115,12 +115,12 @@
 //! `ValueIndex` in the model, in the order required by their layouts.
 //!
 //! ```text
-//! decode  CDR        ─► cdr::Reader        ─► MessageView ─► flatbuffer::write
-//! encode  flatbuffer ─► flatbuffer::Reader ─► MessageView ─► cdr::write
+//! cdr_to_flatbuffer  CDR        ─► cdr::Reader        ─► transcode ─► flatbuffer::Writer
+//! flatbuffer_to_cdr  flatbuffer ─► flatbuffer::Reader ─► transcode ─► cdr::Writer
 //! ```
 //!
-//! * A writer never sees the other format. It only knows its own layout and has
-//!   a `MessageView` to access its values.
+//! * A writer never sees the other format. It only knows its own layout and is
+//!   handed its values in the order of its plan.
 //! * The CDR is walked once to locate its values and the flatbuffer reads
 //!   values directly by their offsets.
 //! * The elements of a sequence of messages are also accessed by
@@ -140,17 +140,15 @@
 
 pub mod cdr;
 mod compile;
-mod decode;
-mod encode;
 pub mod flatbuffer;
 pub mod model;
+mod transcode;
 mod transcoder;
 mod translator;
 mod validation;
 
 pub use compile::{CompileError, Compiled, Refusal, compile};
-pub use decode::{DecodeError, decode};
-pub use encode::{EncodeError, encode};
-pub use transcoder::{FlatbufferTranscoder, TranscodeFailure};
+pub use transcode::{FormatError, cdr_to_flatbuffer, flatbuffer_to_cdr};
+pub use transcoder::{DecodeError, EncodeError, FlatbufferTranscoder, TranscodeFailure};
 pub use translator::{FlatbufferTranslator, TranslationError};
 pub use validation::{TypeMismatch, type_mismatches};

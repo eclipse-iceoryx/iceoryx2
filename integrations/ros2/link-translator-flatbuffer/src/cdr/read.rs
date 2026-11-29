@@ -128,7 +128,7 @@ pub struct LocatedMessage<'a> {
 }
 
 impl LocatedMessage<'_> {
-    pub fn view(&self) -> Reader<'_> {
+    pub fn reader(&self) -> Reader<'_> {
         const POSITION_OF_MESSAGE: usize = 0;
 
         self.elements.element(POSITION_OF_MESSAGE)
@@ -225,35 +225,35 @@ impl MessageView for Reader<'_> {
     where
         Self: 'a;
 
-    fn scalar(&self, index: ValueIndex) -> Result<ScalarValue, ReadError> {
+    fn read_scalar(&self, index: ValueIndex) -> Result<ScalarValue, ReadError> {
         read_scalar(
             &mut self.reader.at(self.location(index)),
             self.layout.member(index).kind,
         )
     }
 
-    fn string(&self, index: ValueIndex) -> Result<&[u8], ReadError> {
+    fn read_string(&self, index: ValueIndex) -> Result<&[u8], ReadError> {
         read_string(
             &mut self.reader.at(self.location(index)),
             self.layout.member(index).kind,
         )
     }
 
-    fn scalar_elements(&self, index: ValueIndex) -> Result<ScalarElements<'_>, ReadError> {
+    fn read_scalar_elements(&self, index: ValueIndex) -> Result<ScalarElements<'_>, ReadError> {
         read_scalar_elements(
             &mut self.reader.at(self.location(index)),
             self.layout.member(index).kind,
         )
     }
 
-    fn string_elements(&self, index: ValueIndex) -> Result<StringElementIter<'_>, ReadError> {
+    fn read_string_elements(&self, index: ValueIndex) -> Result<StringElementIter<'_>, ReadError> {
         read_string_elements(
             self.reader.at(self.location(index)),
             self.layout.member(index).kind,
         )
     }
 
-    fn message_elements(&self, index: ValueIndex) -> Result<MessageElements<'_>, ReadError> {
+    fn read_message_elements(&self, index: ValueIndex) -> Result<MessageElements<'_>, ReadError> {
         read_message_elements(self.reader.at(self.location(index)), self.layout, index)
     }
 }

@@ -14,6 +14,6 @@ mod layout;
 mod read;
 mod write;
 
-pub use layout::{Layout, MemberEntry, MemberKind};
+pub use layout::{Layout, MemberEntry, MemberKind, Scope};
 pub use read::{LocatedMessage, MessageElements, ReadError, Reader, StringElementIter, locate};
-pub use write::{WriteError, write};
+pub use write::{Plan, WriteError, Writer};

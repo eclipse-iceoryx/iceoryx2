@@ -13,7 +13,10 @@
 use flatbuffers::FlatBufferBuilder;
 use iceoryx2_bb_testing::assert_that;
 use iceoryx2_bb_testing_macros::test;
-use iceoryx2_integrations_ros2_link_translator_flatbuffer::{self as translator, EncodeError};
+use iceoryx2_integrations_ros2_link_adapter::cdr::writer;
+use iceoryx2_integrations_ros2_link_translator_flatbuffer::{
+    self as translator, FormatError, cdr, flatbuffer,
+};
 use iceoryx2_link_backend::wire::region::Region;
 use ros_env::builtin_interfaces::msg::rmw::Time;
 use ros_env::geometry_msgs::msg::rmw::{
@@ -106,9 +109,12 @@ fn refuses_a_flatbuffer_without_a_root_offset() {
     let compiled = compile(schemas::TIME, messages::TIME).expect("compiles");
     let mut cdr: Vec<u8> = Vec::new();
 
-    let error = translator::encode(&compiled, &NO_ROOT_OFFSET, cdr.forward()).expect_err("refuses");
+    let mut writer = writer::Writer::new(cdr.forward()).expect("starts the CDR");
 
-    assert_that!(error, eq EncodeError::Truncated);
+    let error = translator::flatbuffer_to_cdr(&compiled, &NO_ROOT_OFFSET, &mut writer)
+        .expect_err("refuses");
+
+    assert_that!(error, eq FormatError::Read(flatbuffer::ReadError::MissingRootOffset));
 }
 
 #[test]
@@ -291,14 +297,17 @@ fn refuses_a_vector_with_another_number_of_elements() {
         pose_with_covariance_flatbuffer(&pose_with_covariance_message().pose, &TOO_FEW_ELEMENTS);
     let mut cdr: Vec<u8> = Vec::new();
 
-    let error = translator::encode(&compiled, &flatbuffer, cdr.forward()).expect_err("refuses");
+    let mut writer = writer::Writer::new(cdr.forward()).expect("starts the CDR");
+
+    let error =
+        translator::flatbuffer_to_cdr(&compiled, &flatbuffer, &mut writer).expect_err("refuses");
 
     assert_that!(
         error,
-        eq EncodeError::ArrayLength {
+        eq FormatError::Write(cdr::WriteError::ArrayLength {
             expected: COVARIANCE_NUMBER_OF_ELEMENTS,
             actual: TOO_FEW_ELEMENTS.len(),
-        }
+        })
     );
 }
 
@@ -511,11 +520,13 @@ fn refuses_a_vector_of_tables_with_another_number_of_elements() {
     builder.finish_minimal(root);
     let mut cdr: Vec<u8> = Vec::new();
 
-    let error =
-        translator::encode(&compiled, builder.finished_data(), cdr.forward()).expect_err("refuses");
+    let mut writer = writer::Writer::new(cdr.forward()).expect("starts the CDR");
+
+    let error = translator::flatbuffer_to_cdr(&compiled, builder.finished_data(), &mut writer)
+        .expect_err("refuses");
 
     assert_that!(
         error,
-        eq EncodeError::ArrayLength { expected: NUMBER_OF_ELEMENTS, actual: TOO_FEW_ELEMENTS }
+        eq FormatError::Write(cdr::WriteError::ArrayLength { expected: NUMBER_OF_ELEMENTS, actual: TOO_FEW_ELEMENTS })
     );
 }

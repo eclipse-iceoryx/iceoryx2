@@ -10,7 +10,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use crate::model::{ModelIndex, ScalarType, ScalarValue, ValueIndex};
+use crate::model::{ModelIndex, ScalarType, ScalarValue, Step, ValueIndex};
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Layout {
@@ -26,6 +26,8 @@ pub struct Layout {
     pub fields: Vec<FieldEntry>,
     /// By model index.
     pub repeated: Vec<Layout>,
+    /// By order of writing.
+    pub plan: Vec<Step<Scope>>,
 }
 
 impl Layout {
@@ -101,6 +103,68 @@ impl Layout {
             sort_by_offset(values, &self.fields);
         }
     }
+
+    /// Updates the plan to write every table, struct and value that was added
+    /// to this layout.
+    ///
+    /// The plan is outdated as soon as another table, struct or value is
+    /// added. The values of each struct must be sorted by their offsets.
+    ///
+    /// A flatbuffer is built back to front. A table is written after the
+    /// strings, vectors and tables that it refers to, and a struct is written
+    /// from its last value to its first.
+    pub(crate) fn update_plan(&mut self) {
+        let mut plan = Vec::new();
+
+        if let RootObject::Struct {
+            values: struct_values,
+            ..
+        } = &self.root
+        {
+            plan.push(Step::Open(Scope::RootStruct));
+            plan.extend(struct_values.iter().rev().copied().map(Step::Value));
+            plan.push(Step::Close(Scope::RootStruct));
+        }
+
+        for (table_position, table) in self.tables.iter().enumerate().rev() {
+            let table_index = TableIndex(table_position as u16);
+            let table_scope = Scope::Table(table_index);
+
+            // Strings and vectors are written before the table that refers
+            // to them.
+            let strings_and_vectors = table
+                .values
+                .iter()
+                .copied()
+                .filter(|index| !self.is_scalar(*index));
+            plan.extend(strings_and_vectors.map(Step::Value));
+
+            plan.push(Step::Open(table_scope));
+            for (struct_position, struct_entry) in self.structs.iter().enumerate() {
+                if struct_entry.slot.table == table_index {
+                    let struct_scope = Scope::Struct(StructIndex(struct_position as u16));
+                    let struct_values = struct_entry.values.iter().rev().copied();
+
+                    plan.push(Step::Open(struct_scope));
+                    plan.extend(struct_values.map(Step::Value));
+                    plan.push(Step::Close(struct_scope));
+                }
+            }
+            let scalars = table
+                .values
+                .iter()
+                .copied()
+                .filter(|index| self.is_scalar(*index));
+            plan.extend(scalars.map(Step::Value));
+            plan.push(Step::Close(table_scope));
+        }
+
+        self.plan = plan;
+    }
+
+    fn is_scalar(&self, index: ValueIndex) -> bool {
+        matches!(self.field(index).kind, FieldKind::Scalar { .. })
+    }
 }
 
 fn sort_by_offset(values: &mut [ValueIndex], fields: &[FieldEntry]) {
@@ -108,6 +172,18 @@ fn sort_by_offset(values: &mut [ValueIndex], fields: &[FieldEntry]) {
         FieldPlacement::Struct { offset, .. } | FieldPlacement::VectorElement { offset } => offset,
         FieldPlacement::Table(_) => unreachable!("the value sits in a struct"),
     });
+}
+
+/// A scope of the plan of a [`Layout`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    /// The table at the index. The strings, vectors and tables that it
+    /// refers to must be written before it is opened.
+    Table(TableIndex),
+    /// The struct at the index. Must be opened within the scope that contains it.
+    Struct(StructIndex),
+    /// The struct at the root of the layout.
+    RootStruct,
 }
 
 /// The table or the struct that holds one message in a flatbuffer.

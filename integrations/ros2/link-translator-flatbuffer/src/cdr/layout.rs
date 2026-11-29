@@ -32,6 +32,10 @@ impl Layout {
     }
 }
 
+/// CDR is flat with no value scopes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MemberEntry {
     pub kind: MemberKind,

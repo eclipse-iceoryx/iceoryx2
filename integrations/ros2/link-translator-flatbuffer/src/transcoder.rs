@@ -10,15 +10,20 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+use core::convert::Infallible;
 use core::ops::{Deref, DerefMut};
 
 use flatbuffers::{Allocator, FlatBufferBuilder};
 use iceoryx2_integrations_ros2_link_adapter::TypeName;
+use iceoryx2_integrations_ros2_link_adapter::cdr::writer;
 use iceoryx2_link_adapter::{SampleBytesRef, TranscodeError, Transcoder};
 use iceoryx2_link_backend::wire::region::{BackwardRegion, Region, ResizeError};
 use iceoryx2_log::{fail, origin};
 
-use crate::{Compiled, DecodeError, EncodeError};
+use crate::{Compiled, FormatError, cdr, cdr_to_flatbuffer, flatbuffer, flatbuffer_to_cdr};
+
+pub type EncodeError = FormatError<flatbuffer::ReadError, cdr::WriteError>;
+pub type DecodeError = FormatError<cdr::ReadError, Infallible>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TranscodeFailure {
@@ -53,9 +58,16 @@ impl<'a> Transcoder<SampleBytesRef<'a>> for FlatbufferTranscoder {
         let origin = origin!("FlatbufferTranscoder::encode");
 
         // The CDR is written into the payload from its front.
-        match crate::encode(&self.compiled, local.payload, into.forward()) {
+        let mut writer = fail!(
+            from origin,
+            when writer::Writer::new(into.forward()),
+            with TranscodeError::Refused,
+            "The payload region rejected the start of the CDR of a '{}'", self.type_name.as_str()
+        );
+
+        match flatbuffer_to_cdr(&self.compiled, local.payload, &mut writer) {
             Ok(()) => Ok(()),
-            Err(EncodeError::Region(_)) => {
+            Err(FormatError::Write(cdr::WriteError::Region(_))) => {
                 fail!(
                     from origin,
                     with TranscodeError::Refused,
@@ -91,7 +103,7 @@ impl<'a> Transcoder<SampleBytesRef<'a>> for FlatbufferTranscoder {
 
         // Build the flatbuffer
         let mut builder = FlatBufferBuilder::new_in(RegionAllocator(region));
-        if let Err(error) = crate::decode(&self.compiled, wire.payload, &mut builder) {
+        if let Err(error) = cdr_to_flatbuffer(&self.compiled, wire.payload, &mut builder) {
             fail!(
                 from origin,
                 with TranscodeError::Transcoder(TranscodeFailure::Decode(error)),

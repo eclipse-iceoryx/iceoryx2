@@ -14,15 +14,14 @@ use iceoryx2_integrations_ros2_link_adapter::cdr::writer;
 use iceoryx2_link_backend::wire::region::{ForwardRegion, ResizeError};
 use iceoryx2_log::{fail, origin};
 
-use super::layout::{Layout, MemberKind};
+use super::layout::{Layout, MemberKind, Scope};
 use crate::model::{
-    ByteOrder, MessageElements, MessageView, ScalarElements, ScalarType, ScalarValue,
+    ByteOrder, ElementOrder, MessageWriter, ScalarElements, ScalarType, ScalarValue, Step,
+    ValueIndex,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WriteError<E> {
-    /// A value cannot be read from the view of the message.
-    Read(E),
+pub enum WriteError {
     /// The CDR cannot be written into the provided region.
     Region(ResizeError),
     /// A string or a sequence exceeds its length prefix.
@@ -32,23 +31,15 @@ pub enum WriteError<E> {
     ArrayLength { expected: usize, actual: usize },
 }
 
-impl<E: core::fmt::Debug> core::fmt::Display for WriteError<E> {
+impl core::fmt::Display for WriteError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(f, "WriteError::{self:?}")
     }
 }
 
-impl<E: core::fmt::Debug> core::error::Error for WriteError<E> {}
+impl core::error::Error for WriteError {}
 
-impl<E> From<writer::CreateError> for WriteError<E> {
-    fn from(error: writer::CreateError) -> Self {
-        match error {
-            writer::CreateError::Region(error) => WriteError::Region(error),
-        }
-    }
-}
-
-impl<E> From<writer::ScalarError> for WriteError<E> {
+impl From<writer::ScalarError> for WriteError {
     fn from(error: writer::ScalarError) -> Self {
         match error {
             writer::ScalarError::Region(error) => WriteError::Region(error),
@@ -56,7 +47,7 @@ impl<E> From<writer::ScalarError> for WriteError<E> {
     }
 }
 
-impl<E> From<writer::StringError> for WriteError<E> {
+impl From<writer::StringError> for WriteError {
     fn from(error: writer::StringError) -> Self {
         match error {
             writer::StringError::Region(error) => WriteError::Region(error),
@@ -65,7 +56,7 @@ impl<E> From<writer::StringError> for WriteError<E> {
     }
 }
 
-impl<E> From<writer::LengthError> for WriteError<E> {
+impl From<writer::LengthError> for WriteError {
     fn from(error: writer::LengthError) -> Self {
         match error {
             writer::LengthError::Region(error) => WriteError::Region(error),
@@ -74,7 +65,7 @@ impl<E> From<writer::LengthError> for WriteError<E> {
     }
 }
 
-impl<E> From<writer::SequenceError> for WriteError<E> {
+impl From<writer::SequenceError> for WriteError {
     fn from(error: writer::SequenceError) -> Self {
         match error {
             writer::SequenceError::Region(error) => WriteError::Region(error),
@@ -83,94 +74,82 @@ impl<E> From<writer::SequenceError> for WriteError<E> {
     }
 }
 
-/// Writes `message` as the CDR that `layout` describes into `region`.
-///
-/// Fails when a value cannot be taken from `message` or the region cannot
-/// hold the CDR.
-pub fn write<M: MessageView, R: ForwardRegion>(
-    layout: &Layout,
-    message: &M,
-    region: R,
-) -> Result<(), WriteError<M::Error>> {
-    let origin = origin!("cdr::write");
-
-    let mut writer = fail!(
-        from origin,
-        when writer::Writer::new(region),
-        to WriteError<M::Error>,
-        "Unable to start the CDR"
-    );
-
-    fail!(
-        from origin,
-        when write_message(&mut writer, layout, message),
-        "Unable to write the message as CDR"
-    );
-
-    Ok(())
+/// Writes the values of a layout as CDR.
+pub struct Writer<'a, R: ForwardRegion> {
+    layout: &'a Layout,
+    writer: &'a mut writer::Writer<R>,
 }
 
-fn write_message<M: MessageView, R: ForwardRegion>(
-    writer: &mut writer::Writer<R>,
-    layout: &Layout,
-    message: &M,
-) -> Result<(), WriteError<M::Error>> {
-    let origin = origin!("cdr::write_message");
+impl<'a, R: ForwardRegion> Writer<'a, R> {
+    /// Creates a writer of the values described by `layout` into the provided
+    /// `writer`.
+    pub fn new(layout: &'a Layout, writer: &'a mut writer::Writer<R>) -> Self {
+        Self { layout, writer }
+    }
+}
 
-    // Write the members in CDR order.
-    for index in &layout.order {
-        match layout.member(*index).kind {
-            MemberKind::Scalar(_) => {
-                let value = match message.scalar(*index) {
-                    Ok(value) => value,
-                    Err(error) => {
-                        fail!(
-                            from origin,
-                            with WriteError::Read(error),
-                            "Unable to take the scalar value {}", index.0
-                        );
-                    }
-                };
-                fail!(
-                    from origin,
-                    when write_scalar(writer, value),
-                    to WriteError<M::Error>,
-                    "Unable to write the scalar value {}", index.0
-                );
-            }
-            MemberKind::String => {
-                let bytes = match message.string(*index) {
-                    Ok(bytes) => bytes,
-                    Err(error) => {
-                        fail!(
-                            from origin,
-                            with WriteError::Read(error),
-                            "Unable to take the string value {}", index.0
-                        );
-                    }
-                };
-                fail!(
-                    from origin,
-                    when writer.write_string(bytes),
-                    to WriteError<M::Error>,
-                    "Unable to write the string value {}", index.0
-                );
-            }
+impl<'a, R: ForwardRegion> MessageWriter for Writer<'a, R> {
+    type Error = WriteError;
+    type Scope = Scope;
+    type Plan = Plan<'a>;
+    type Element<'b>
+        = Writer<'b, R>
+    where
+        Self: 'b;
+
+    fn plan(&self) -> Plan<'a> {
+        Plan {
+            order: self.layout.order.iter(),
+        }
+    }
+
+    fn open_scope(&mut self, scope: Scope) -> Result<(), WriteError> {
+        match scope {}
+    }
+
+    fn close_scope(&mut self, scope: Scope) -> Result<(), WriteError> {
+        match scope {}
+    }
+
+    fn write_scalar(&mut self, index: ValueIndex, value: ScalarValue) -> Result<(), WriteError> {
+        let origin = origin!("cdr::Writer::write_scalar");
+
+        fail!(
+            from origin,
+            when write_scalar(self.writer, value),
+            to WriteError,
+            "Unable to write the scalar value {}", index.0
+        );
+
+        Ok(())
+    }
+
+    fn write_string(&mut self, index: ValueIndex, bytes: &[u8]) -> Result<(), WriteError> {
+        let origin = origin!("cdr::Writer::write_string");
+
+        fail!(
+            from origin,
+            when write_string(self.writer, bytes),
+            to WriteError,
+            "Unable to write the string value {}", index.0
+        );
+
+        Ok(())
+    }
+
+    fn write_scalar_elements(
+        &mut self,
+        index: ValueIndex,
+        elements: ScalarElements<'_>,
+    ) -> Result<(), WriteError> {
+        let origin = origin!("cdr::Writer::write_scalar_elements");
+
+        match self.layout.member(index).kind {
             MemberKind::ScalarSequence(scalar_type) => {
-                let elements = match message.scalar_elements(*index) {
-                    Ok(elements) => elements,
-                    Err(error) => {
-                        fail!(
-                            from origin,
-                            with WriteError::Read(error),
-                            "Unable to take the scalar sequence value {}", index.0
-                        );
-                    }
-                };
                 fail!(
                     from origin,
-                    when write_scalar_sequence(writer, scalar_type, elements),
-                    to WriteError<M::Error>,
+                    when write_scalar_sequence(self.writer, scalar_type, elements),
+                    to WriteError,
                     "Unable to write the scalar sequence value {}", index.0
                 );
             }
@@ -178,162 +157,210 @@ fn write_message<M: MessageView, R: ForwardRegion>(
                 scalar_type,
                 number_of_elements,
             } => {
-                let elements = match message.scalar_elements(*index) {
-                    Ok(elements) => elements,
-                    Err(error) => {
-                        fail!(
-                            from origin,
-                            with WriteError::Read(error),
-                            "Unable to take the scalar array value {}", index.0
-                        );
-                    }
-                };
-
-                // A source without elements is written as zeros.
-                let expected = number_of_elements as usize;
                 let actual = elements.bytes.len() / scalar_type.number_of_bytes();
-                if actual != 0 && actual != expected {
-                    fail!(
-                        from origin,
-                        with WriteError::ArrayLength { expected, actual },
-                        "The scalar array value {} holds {} elements and its source {}",
-                        index.0, expected, actual
-                    );
-                }
                 fail!(
                     from origin,
-                    when write_scalar_array(writer, scalar_type, number_of_elements, elements),
-                    to WriteError<M::Error>,
+                    when require_array_length(number_of_elements, actual),
+                    "The source of the scalar array value {} holds {} elements", index.0, actual
+                );
+                fail!(
+                    from origin,
+                    when write_scalar_array(self.writer, scalar_type, number_of_elements, elements),
+                    to WriteError,
                     "Unable to write the scalar array value {}", index.0
                 );
             }
+            MemberKind::Scalar(_)
+            | MemberKind::String
+            | MemberKind::StringSequence
+            | MemberKind::StringArray { .. }
+            | MemberKind::MessageSequence(_)
+            | MemberKind::MessageArray { .. } => {
+                unreachable!("the value holds scalar elements in the model")
+            }
+        }
+
+        Ok(())
+    }
+
+    fn begin_string_elements(
+        &mut self,
+        index: ValueIndex,
+        number_of_elements: usize,
+    ) -> Result<(), WriteError> {
+        let origin = origin!("cdr::Writer::begin_string_elements");
+
+        match self.layout.member(index).kind {
             MemberKind::StringSequence => {
-                let elements = match message.string_elements(*index) {
-                    Ok(elements) => elements,
-                    Err(error) => {
-                        fail!(
-                            from origin,
-                            with WriteError::Read(error),
-                            "Unable to take the string sequence value {}", index.0
-                        );
-                    }
-                };
                 fail!(
                     from origin,
-                    when writer.write_length(elements.len()),
-                    to WriteError<M::Error>,
+                    when write_length(self.writer, number_of_elements),
+                    to WriteError,
                     "Unable to write the length of the string sequence value {}", index.0
                 );
+            }
+            MemberKind::StringArray {
+                number_of_elements: expected,
+            } => {
                 fail!(
                     from origin,
-                    when write_string_elements::<M, R>(writer, elements),
-                    "Unable to write the string sequence value {}", index.0
+                    when require_array_length(expected, number_of_elements),
+                    "The source of the string array value {} holds {} elements",
+                    index.0, number_of_elements
                 );
             }
-            MemberKind::StringArray { number_of_elements } => {
-                let elements = match message.string_elements(*index) {
-                    Ok(elements) => elements,
-                    Err(error) => {
-                        fail!(
-                            from origin,
-                            with WriteError::Read(error),
-                            "Unable to take the string array value {}", index.0
-                        );
-                    }
-                };
+            MemberKind::Scalar(_)
+            | MemberKind::String
+            | MemberKind::ScalarSequence(_)
+            | MemberKind::ScalarArray { .. }
+            | MemberKind::MessageSequence(_)
+            | MemberKind::MessageArray { .. } => {
+                unreachable!("the value holds string elements in the model")
+            }
+        }
 
-                let expected = number_of_elements as usize;
-                let actual = elements.len();
-                if actual == 0 {
-                    // A source without elements is written as an empty string.
-                    for _ in 0..number_of_elements {
-                        fail!(
-                            from origin,
-                            when writer.write_string(&[]),
-                            to WriteError<M::Error>,
-                            "Unable to write an empty string of the string array value {}", index.0
-                        );
-                    }
-                } else if actual == expected {
-                    fail!(
-                        from origin,
-                        when write_string_elements::<M, R>(writer, elements),
-                        "Unable to write the string array value {}", index.0
-                    );
-                } else {
-                    fail!(
-                        from origin,
-                        with WriteError::ArrayLength { expected, actual },
-                        "The string array value {} holds {} elements and its source {}",
-                        index.0, expected, actual
-                    );
-                }
-            }
-            MemberKind::MessageSequence(model) => {
-                let elements = match message.message_elements(*index) {
-                    Ok(elements) => elements,
-                    Err(error) => {
-                        fail!(
-                            from origin,
-                            with WriteError::Read(error),
-                            "Unable to take the message sequence value {}", index.0
-                        );
-                    }
-                };
+        Ok(())
+    }
+
+    fn write_string_element(&mut self, bytes: &[u8]) -> Result<(), WriteError> {
+        let origin = origin!("cdr::Writer::write_string_element");
+
+        fail!(
+            from origin,
+            when write_string(self.writer, bytes),
+            to WriteError,
+            "Unable to write a string element of {} bytes", bytes.len()
+        );
+
+        Ok(())
+    }
+
+    fn end_string_elements(
+        &mut self,
+        index: ValueIndex,
+        number_of_elements: usize,
+    ) -> Result<(), WriteError> {
+        let origin = origin!("cdr::Writer::end_string_elements");
+
+        // An array whose source held no elements is filled with empty
+        // strings.
+        if let MemberKind::StringArray {
+            number_of_elements: expected,
+        } = self.layout.member(index).kind
+            && number_of_elements == 0
+        {
+            for _ in 0..expected {
                 fail!(
                     from origin,
-                    when writer.write_length(elements.number_of_elements()),
-                    to WriteError<M::Error>,
-                    "Unable to write the length of the message sequence value {}", index.0
+                    when write_string(self.writer, &[]),
+                    to WriteError,
+                    "Unable to write an empty string of the string array value {}", index.0
                 );
+            }
+        }
+
+        Ok(())
+    }
+
+    fn begin_message_elements(
+        &mut self,
+        index: ValueIndex,
+        number_of_elements: usize,
+    ) -> Result<ElementOrder, WriteError> {
+        let origin = origin!("cdr::Writer::begin_message_elements");
+
+        match self.layout.member(index).kind {
+            MemberKind::MessageSequence(_) => {
                 fail!(
                     from origin,
-                    when write_message_elements(writer, layout.repeated(model), &elements),
-                    "Unable to write the message sequence value {}", index.0
+                    when write_length(self.writer, number_of_elements),
+                    to WriteError,
+                    "Unable to write the length of the message sequence value {}", index.0
                 );
             }
             MemberKind::MessageArray {
-                model,
-                number_of_elements,
+                number_of_elements: expected,
+                ..
             } => {
-                let elements = match message.message_elements(*index) {
-                    Ok(elements) => elements,
-                    Err(error) => {
-                        fail!(
-                            from origin,
-                            with WriteError::Read(error),
-                            "Unable to take the message array value {}", index.0
-                        );
-                    }
-                };
-
-                let expected = number_of_elements as usize;
-                let actual = elements.number_of_elements();
-                if actual == 0 {
-                    // A source without elements is written as zeros.
-                    for _ in 0..number_of_elements {
-                        fail!(
-                            from origin,
-                            when write_zero_message(writer, layout.repeated(model)),
-                            "Unable to write a message of zeros of the message array value {}", index.0
-                        );
-                    }
-                } else if actual == expected {
-                    fail!(
-                        from origin,
-                        when write_message_elements(writer, layout.repeated(model), &elements),
-                        "Unable to write the message array value {}", index.0
-                    );
-                } else {
-                    fail!(
-                        from origin,
-                        with WriteError::ArrayLength { expected, actual },
-                        "The message array value {} holds {} elements and its source {}",
-                        index.0, expected, actual
-                    );
-                }
+                fail!(
+                    from origin,
+                    when require_array_length(expected, number_of_elements),
+                    "The source of the message array value {} holds {} elements",
+                    index.0, number_of_elements
+                );
+            }
+            MemberKind::Scalar(_)
+            | MemberKind::String
+            | MemberKind::ScalarSequence(_)
+            | MemberKind::ScalarArray { .. }
+            | MemberKind::StringSequence
+            | MemberKind::StringArray { .. } => {
+                unreachable!("the value holds message elements in the model")
             }
         }
+
+        Ok(ElementOrder::FirstToLast)
+    }
+
+    fn message_element_writer(&mut self, index: ValueIndex) -> Writer<'_, R> {
+        let (MemberKind::MessageSequence(model) | MemberKind::MessageArray { model, .. }) =
+            self.layout.member(index).kind
+        else {
+            unreachable!("the value holds message elements in the model")
+        };
+
+        Writer::new(self.layout.repeated(model), self.writer)
+    }
+
+    fn end_message_elements(
+        &mut self,
+        index: ValueIndex,
+        number_of_elements: usize,
+    ) -> Result<(), WriteError> {
+        let origin = origin!("cdr::Writer::end_message_elements");
+
+        // An array whose source held no elements is filled with zeros.
+        if let MemberKind::MessageArray {
+            model,
+            number_of_elements: expected,
+        } = self.layout.member(index).kind
+            && number_of_elements == 0
+        {
+            for _ in 0..expected {
+                fail!(
+                    from origin,
+                    when write_zero_message(self.writer, self.layout.repeated(model)),
+                    "Unable to write a message of zeros of the message array value {}", index.0
+                );
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// The members of a layout in the order of the CDR bytes.
+#[derive(Debug)]
+pub struct Plan<'a> {
+    order: core::slice::Iter<'a, ValueIndex>,
+}
+
+impl Iterator for Plan<'_> {
+    type Item = Step<Scope>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.order.next().map(|index| Step::Value(*index))
+    }
+}
+
+/// Fails when a source of `actual` elements cannot fill an array of
+/// `expected` elements.
+///
+/// A source without elements fills an array of any size.
+fn require_array_length(expected: u32, actual: usize) -> Result<(), WriteError> {
+    let expected = expected as usize;
+    if actual != 0 && actual != expected {
+        return Err(WriteError::ArrayLength { expected, actual });
     }
 
     Ok(())
@@ -358,6 +385,20 @@ fn write_scalar<R: ForwardRegion>(
     }
 }
 
+fn write_string<R: ForwardRegion>(
+    writer: &mut writer::Writer<R>,
+    bytes: &[u8],
+) -> Result<(), writer::StringError> {
+    writer.write_string(bytes)
+}
+
+fn write_length<R: ForwardRegion>(
+    writer: &mut writer::Writer<R>,
+    number_of_elements: usize,
+) -> Result<(), writer::LengthError> {
+    writer.write_length(number_of_elements)
+}
+
 fn write_scalar_sequence<R: ForwardRegion>(
     writer: &mut writer::Writer<R>,
     scalar_type: ScalarType,
@@ -370,7 +411,7 @@ fn write_scalar_sequence<R: ForwardRegion>(
         writer.write_sequence(elements.bytes, number_of_bytes)?;
     } else {
         // The elements lie in the other byte order. Write them one by one.
-        writer.write_length(elements.bytes.len() / number_of_bytes)?;
+        write_length(writer, elements.bytes.len() / number_of_bytes)?;
         for bytes in elements.bytes.chunks_exact(number_of_bytes) {
             let value = ScalarValue::from_bytes(scalar_type, bytes, elements.byte_order);
             write_scalar(writer, value)?;
@@ -413,68 +454,21 @@ fn is_copyable(scalar_type: ScalarType, elements: ScalarElements<'_>) -> bool {
     elements.byte_order == ByteOrder::HOST || scalar_type.number_of_bytes() == 1
 }
 
-fn write_string_elements<M: MessageView, R: ForwardRegion>(
-    writer: &mut writer::Writer<R>,
-    elements: M::StringElementIter<'_>,
-) -> Result<(), WriteError<M::Error>> {
-    let origin = origin!("cdr::write_string_elements");
-
-    for element in elements {
-        let bytes = match element {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                fail!(
-                    from origin,
-                    with WriteError::Read(error),
-                    "Unable to take a string element"
-                );
-            }
-        };
-        fail!(
-            from origin,
-            when writer.write_string(bytes),
-            to WriteError<M::Error>,
-            "Unable to write a string element of {} bytes", bytes.len()
-        );
-    }
-
-    Ok(())
-}
-
-fn write_message_elements<E: MessageElements, R: ForwardRegion>(
-    writer: &mut writer::Writer<R>,
-    layout: &Layout,
-    elements: &E,
-) -> Result<(), WriteError<E::Error>> {
-    let origin = origin!("cdr::write_message_elements");
-
-    for position in 0..elements.number_of_elements() {
-        let element = elements.element(position);
-        fail!(
-            from origin,
-            when write_message(writer, layout, &element),
-            "Unable to write a message element"
-        );
-    }
-
-    Ok(())
-}
-
 /// Writes a message of `layout` whose scalars are zero and whose strings and
 /// sequences are empty.
-fn write_zero_message<E, R: ForwardRegion>(
+fn write_zero_message<R: ForwardRegion>(
     writer: &mut writer::Writer<R>,
     layout: &Layout,
-) -> Result<(), WriteError<E>> {
+) -> Result<(), WriteError> {
     for index in &layout.order {
         match layout.member(*index).kind {
             MemberKind::Scalar(scalar_type) => {
                 write_scalar(writer, ScalarValue::from_le_bytes(scalar_type, &[0; 8]))?;
             }
-            MemberKind::String => writer.write_string(&[])?,
+            MemberKind::String => write_string(writer, &[])?,
             MemberKind::ScalarSequence(_)
             | MemberKind::StringSequence
-            | MemberKind::MessageSequence(_) => writer.write_length(0)?,
+            | MemberKind::MessageSequence(_) => write_length(writer, 0)?,
             MemberKind::ScalarArray {
                 scalar_type,
                 number_of_elements,
@@ -485,7 +479,7 @@ fn write_zero_message<E, R: ForwardRegion>(
             }
             MemberKind::StringArray { number_of_elements } => {
                 for _ in 0..number_of_elements {
-                    writer.write_string(&[])?;
+                    write_string(writer, &[])?;
                 }
             }
             MemberKind::MessageArray {

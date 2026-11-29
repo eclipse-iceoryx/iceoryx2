@@ -13,7 +13,7 @@
 use flatbuffers::FlatBufferBuilder;
 use iceoryx2_bb_testing::assert_that;
 use iceoryx2_bb_testing_macros::test;
-use iceoryx2_integrations_ros2_link_translator_flatbuffer::{self as translator, DecodeError};
+use iceoryx2_integrations_ros2_link_translator_flatbuffer::{self as translator, FormatError, cdr};
 use ros_env::builtin_interfaces::msg::rmw::Time;
 use ros_env::sensor_msgs::msg::rmw::ChannelFloat32;
 use ros_env::std_msgs::msg::rmw::{Header, MultiArrayDimension};
@@ -155,14 +155,14 @@ fn refuses_a_cdr_that_ends_within_a_value() {
     let rmw_bytes = serialize(&message);
     let mut builder = FlatBufferBuilder::new();
 
-    let error = translator::decode(
+    let error = translator::cdr_to_flatbuffer(
         &compiled,
         &rmw_bytes[..NUMBER_OF_BYTES_WITHIN_SEC],
         &mut builder,
     )
     .expect_err("refuses");
 
-    assert_that!(error, eq DecodeError::Truncated);
+    assert_that!(error, eq FormatError::Read(cdr::ReadError::Truncated));
 }
 
 #[test]

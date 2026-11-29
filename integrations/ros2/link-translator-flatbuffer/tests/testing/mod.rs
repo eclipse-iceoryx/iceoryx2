@@ -17,6 +17,7 @@ use core::ffi::c_void;
 
 use ::flatbuffers::FlatBufferBuilder;
 use iceoryx2_bb_testing::assert_that;
+use iceoryx2_integrations_ros2_link_adapter::cdr::writer;
 use iceoryx2_integrations_ros2_link_adapter::typesupport::{self, IntrospectionKind};
 use iceoryx2_integrations_ros2_link_translator_flatbuffer::{
     self as translator, CompileError, Compiled,
@@ -37,13 +38,14 @@ pub fn compile(schema: &[u8], message: &str) -> Result<Compiled, CompileError> {
 
 pub fn encode(compiled: &Compiled, flatbuffer: &[u8]) -> Vec<u8> {
     let mut cdr: Vec<u8> = Vec::new();
-    translator::encode(compiled, flatbuffer, cdr.forward()).expect("encodes");
+    let mut writer = writer::Writer::new(cdr.forward()).expect("starts the CDR");
+    translator::flatbuffer_to_cdr(compiled, flatbuffer, &mut writer).expect("encodes");
     cdr
 }
 
 pub fn decode(compiled: &Compiled, cdr: &[u8]) -> Vec<u8> {
     let mut builder = FlatBufferBuilder::new();
-    translator::decode(compiled, cdr, &mut builder).expect("decodes");
+    translator::cdr_to_flatbuffer(compiled, cdr, &mut builder).expect("decodes");
     builder.finished_data().to_vec()
 }
 

@@ -10,277 +10,411 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+use core::convert::Infallible;
+
 use flatbuffers::{
-    Allocator, FlatBufferBuilder, Push, PushAlignment, TableFinishedWIPOffset, UnionWIPOffset,
-    VOffsetT, WIPOffset,
+    Allocator, FlatBufferBuilder, Push, PushAlignment, TableFinishedWIPOffset,
+    TableUnfinishedWIPOffset, UnionWIPOffset, VOffsetT, WIPOffset,
 };
-use iceoryx2_log::{fail, origin};
 
 use super::layout::{
-    FieldKind, FieldPlacement, Layout, RootObject, StructEntry, TableIndex, TablePlacement,
+    FieldKind, FieldPlacement, Layout, RootObject, Scope, StructIndex, StructOffset, TableIndex,
+    TablePlacement,
 };
 use crate::model::{
-    ByteOrder, MessageElements, MessageView, ScalarElements, ScalarType, ScalarValue, ValueIndex,
+    ByteOrder, ElementOrder, MessageWriter, ScalarElements, ScalarType, ScalarValue, Step,
+    ValueIndex,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WriteError<E> {
-    /// A value cannot be read from the view of the message.
-    Read(E),
+/// Writes the values of a layout into a flatbuffer.
+pub struct Writer<'a, 'fbb, A: Allocator> {
+    layout: &'a Layout,
+    builder: &'a mut FlatBufferBuilder<'fbb, A>,
+    root: RootDestination<'a>,
+    /// The offsets of the values that are written before their table. Each
+    /// offset is kept with the vtable offset of the slot that refers to it.
+    value_offsets: Vec<(VOffsetT, WIPOffset<UnionWIPOffset>)>,
+    /// The offsets of the elements that are written before their vector.
+    element_offsets: Vec<WIPOffset<UnionWIPOffset>>,
+    /// The offsets of the tables that are written. By table index.
+    table_offsets: Vec<Option<WIPOffset<TableFinishedWIPOffset>>>,
+    /// The start of the table that is open.
+    open_table: Option<WIPOffset<TableUnfinishedWIPOffset>>,
+    open_struct: Option<OpenStruct>,
 }
 
-impl<E: core::fmt::Debug> core::fmt::Display for WriteError<E> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "WriteError::{self:?}")
-    }
-}
-
-impl<E: core::fmt::Debug> core::error::Error for WriteError<E> {}
-
-/// Writes `message` into `builder` as a finished flatbuffer.
-///
-/// `layout` gives the place of each value in the flatbuffer. Fails when a
-/// value cannot be taken from `message`.
-pub fn write<M: MessageView, A: Allocator>(
-    layout: &Layout,
-    message: &M,
-    builder: &mut FlatBufferBuilder<'_, A>,
-) -> Result<(), WriteError<M::Error>> {
-    let origin = origin!("flatbuffer::write");
-
-    let root = fail!(
-        from origin,
-        when write_message(builder, layout, message),
-        "Unable to write the message into the flatbuffer"
-    );
-    builder.finish(root, None);
-
-    Ok(())
-}
-
-/// Writes `message` as the tables described by `layout`.
-///
-/// Returns the offset of the root table.
-fn write_message<M: MessageView, A: Allocator>(
-    builder: &mut FlatBufferBuilder<'_, A>,
-    layout: &Layout,
-    message: &M,
-) -> Result<WIPOffset<TableFinishedWIPOffset>, WriteError<M::Error>> {
-    let origin = origin!("flatbuffer::write_message");
-
-    // Lists that hold the offsets of one table at a time. They are created
-    // here so that writing each table reuses their memory to save
-    // reallocation.
-    let mut value_offsets = Vec::new();
-    let mut element_offsets = Vec::new();
-
-    // Write the tables last to first, so that a nested table is written
-    // before the table that holds it.
-    let mut table_offsets: Vec<Option<WIPOffset<TableFinishedWIPOffset>>> =
-        vec![None; layout.tables.len()];
-    for index in (0..layout.tables.len()).rev() {
-        let table = fail!(
-            from origin,
-            when write_table(builder, layout, TableIndex(index as u16), &table_offsets, &mut value_offsets, &mut element_offsets, message),
-            "Unable to write the table {}", index
-        );
-        table_offsets[index] = Some(table);
+impl<'a, 'fbb, A: Allocator> Writer<'a, 'fbb, A> {
+    /// Creates a writer of the values described by `layout` into the provided
+    /// `builder`.
+    pub fn new(layout: &'a Layout, builder: &'a mut FlatBufferBuilder<'fbb, A>) -> Self {
+        Self::with_root(layout, builder, RootDestination::Flatbuffer)
     }
 
-    Ok(table_offsets[0].expect("a layout has a root table"))
-}
+    fn with_root(
+        layout: &'a Layout,
+        builder: &'a mut FlatBufferBuilder<'fbb, A>,
+        root: RootDestination<'a>,
+    ) -> Self {
+        Self {
+            layout,
+            builder,
+            root,
+            value_offsets: Vec::new(),
+            element_offsets: Vec::new(),
+            table_offsets: vec![None; layout.tables.len()],
+            open_table: None,
+            open_struct: None,
+        }
+    }
 
-/// Writes `message` as the table at `table` of `layout`.
-///
-/// Returns the offset of the table.
-fn write_table<M: MessageView, A: Allocator>(
-    builder: &mut FlatBufferBuilder<'_, A>,
-    layout: &Layout,
-    table: TableIndex,
-    table_offsets: &[Option<WIPOffset<TableFinishedWIPOffset>>],
-    value_offsets: &mut Vec<(VOffsetT, WIPOffset<UnionWIPOffset>)>,
-    element_offsets: &mut Vec<WIPOffset<UnionWIPOffset>>,
-    message: &M,
-) -> Result<WIPOffset<TableFinishedWIPOffset>, WriteError<M::Error>> {
-    let origin = origin!("flatbuffer::write_table");
-
-    // Write the strings and vectors of this table into the flatbuffer and
-    // save their offsets.
-    value_offsets.clear();
-    for index in &layout.table(table).values {
-        let field = layout.field(*index);
-        let FieldPlacement::Table(slot) = field.placement else {
-            unreachable!("a value of a table sits in one of its slots")
+    /// Saves the offset of the string or vector value at `index` for the
+    /// table that holds it.
+    fn save_offset(&mut self, index: ValueIndex, offset: WIPOffset<UnionWIPOffset>) {
+        let FieldPlacement::Table(slot) = self.layout.field(index).placement else {
+            unreachable!("a string or a vector sits in the slot of a table")
         };
-        match field.kind {
-            FieldKind::Scalar { .. } | FieldKind::ScalarArray { .. } => {}
-            FieldKind::String => {
-                let bytes = match message.string(*index) {
-                    Ok(bytes) => bytes,
-                    Err(error) => {
-                        fail!(
-                            from origin,
-                            with WriteError::Read(error),
-                            "Unable to take the string value {}", index.0
-                        );
-                    }
-                };
-                let string_offset = builder.create_byte_string(bytes).as_union_value();
-                value_offsets.push((slot.vtable_offset, string_offset));
-            }
-            FieldKind::ScalarVector(scalar_type) => {
-                let elements = match message.scalar_elements(*index) {
-                    Ok(elements) => elements,
-                    Err(error) => {
-                        fail!(
-                            from origin,
-                            with WriteError::Read(error),
-                            "Unable to take the scalar elements of the value {}", index.0
-                        );
-                    }
-                };
-                let vector_offset = write_scalar_vector(builder, scalar_type, elements);
-                value_offsets.push((slot.vtable_offset, vector_offset));
-            }
-            FieldKind::StringVector => {
-                let elements = match message.string_elements(*index) {
-                    Ok(elements) => elements,
-                    Err(error) => {
-                        fail!(
-                            from origin,
-                            with WriteError::Read(error),
-                            "Unable to take the string elements of the value {}", index.0
-                        );
-                    }
-                };
+        self.value_offsets.push((slot.vtable_offset, offset));
+    }
 
-                // Write the strings first. The vector then refers to them by
-                // their offsets.
-                element_offsets.clear();
-                for element in elements {
-                    let bytes = match element {
-                        Ok(bytes) => bytes,
-                        Err(error) => {
-                            fail!(
-                                from origin,
-                                with WriteError::Read(error),
-                                "Unable to take a string element of the value {}", index.0
-                            );
-                        }
-                    };
-                    element_offsets.push(builder.create_byte_string(bytes).as_union_value());
+    fn open_table(&mut self, table: TableIndex) {
+        // Collect the offsets of the tables nested in this table.
+        for (nested, table_offset) in self.layout.tables.iter().zip(&self.table_offsets) {
+            let TablePlacement::Nested(slot) = nested.placement else {
+                continue;
+            };
+            if slot.table == table {
+                let table_offset =
+                    table_offset.expect("a nested table is written before the table that holds it");
+                self.value_offsets
+                    .push((slot.vtable_offset, table_offset.as_union_value()));
+            }
+        }
+
+        // Everything from here to the end of the table sits inside it.
+        self.open_table = Some(self.builder.start_table());
+
+        // Refer to the strings, vectors and nested tables written before by
+        // their offsets.
+        for (vtable_offset, value_offset) in self.value_offsets.drain(..) {
+            self.builder.push_slot_always(vtable_offset, value_offset);
+        }
+    }
+
+    fn open_struct(&mut self, index: StructIndex) {
+        let entry = &self.layout.structs[usize::from(index.0)];
+        align(
+            self.builder,
+            usize::from(entry.number_of_bytes),
+            usize::from(entry.alignment),
+        );
+        self.open_struct = Some(OpenStruct {
+            destination: StructDestination::Slot(entry.slot.vtable_offset),
+            position: usize::from(entry.number_of_bytes),
+        });
+    }
+
+    fn open_root_struct(&mut self) {
+        let RootObject::Struct {
+            number_of_bytes, ..
+        } = &self.layout.root
+        else {
+            unreachable!("the root of the layout is a struct")
+        };
+        self.open_struct = Some(OpenStruct {
+            destination: StructDestination::Vector,
+            position: usize::from(*number_of_bytes),
+        });
+    }
+
+    /// Pushes the padding between the value that starts at `offset` with
+    /// `number_of_bytes` and the value pushed before.
+    ///
+    /// Returns the builder and the open struct, which takes the bytes of the
+    /// value next.
+    fn pad_struct_value(
+        &mut self,
+        offset: StructOffset,
+        number_of_bytes: usize,
+    ) -> (&mut FlatBufferBuilder<'fbb, A>, &mut OpenStruct) {
+        let open = self
+            .open_struct
+            .as_mut()
+            .expect("the struct of the value is open");
+        let end = usize::from(offset.0) + number_of_bytes;
+        push_padding(self.builder, open.destination, &mut open.position, end);
+
+        (&mut *self.builder, open)
+    }
+
+    fn close_struct(&mut self) {
+        let mut open = self.open_struct.take().expect("the struct is open");
+
+        // Push the padding before the first value.
+        push_padding(self.builder, open.destination, &mut open.position, 0);
+    }
+
+    fn close_table(&mut self, table: TableIndex) {
+        let start = self.open_table.take().expect("the table is open");
+        let table_offset = self.builder.end_table(start);
+        self.table_offsets[usize::from(table.0)] = Some(table_offset);
+
+        if self.layout.table(table).placement == TablePlacement::Root {
+            match &mut self.root {
+                RootDestination::Flatbuffer => self.builder.finish(table_offset, None),
+                RootDestination::Element(element_offsets) => {
+                    element_offsets.push(table_offset.as_union_value())
                 }
-                let vector_offset = builder
-                    .create_vector(element_offsets.as_slice())
-                    .as_union_value();
-                value_offsets.push((slot.vtable_offset, vector_offset));
             }
-            FieldKind::TableVector(model) => {
-                let elements = match message.message_elements(*index) {
-                    Ok(elements) => elements,
-                    Err(error) => {
-                        fail!(
-                            from origin,
-                            with WriteError::Read(error),
-                            "Unable to take the message elements of the value {}", index.0
-                        );
-                    }
-                };
+        }
+    }
+}
 
-                // Write the table of each element first. The vector then
-                // refers to them by their offsets.
-                element_offsets.clear();
-                for position in 0..elements.number_of_elements() {
-                    let element = elements.element(position);
-                    let element_offset = fail!(
-                        from origin,
-                        when write_message(builder, layout.repeated(model), &element),
-                        "Unable to write a message element of the value {}", index.0
+impl<'a, 'fbb, A: Allocator> MessageWriter for Writer<'a, 'fbb, A> {
+    type Error = Infallible;
+    type Scope = Scope;
+    type Plan = core::iter::Copied<core::slice::Iter<'a, Step<Scope>>>;
+    type Element<'b>
+        = Writer<'b, 'fbb, A>
+    where
+        Self: 'b;
+
+    fn plan(&self) -> Self::Plan {
+        let layout: &'a Layout = self.layout;
+
+        layout.plan.iter().copied()
+    }
+
+    fn open_scope(&mut self, scope: Scope) -> Result<(), Infallible> {
+        match scope {
+            Scope::Table(table) => self.open_table(table),
+            Scope::Struct(index) => self.open_struct(index),
+            Scope::RootStruct => self.open_root_struct(),
+        }
+
+        Ok(())
+    }
+
+    fn close_scope(&mut self, scope: Scope) -> Result<(), Infallible> {
+        match scope {
+            Scope::Table(table) => self.close_table(table),
+            Scope::Struct(_) | Scope::RootStruct => self.close_struct(),
+        }
+
+        Ok(())
+    }
+
+    /// Writes the scalar value at `index`.
+    ///
+    /// A scalar of a table is omitted when it is at its default.
+    fn write_scalar(&mut self, index: ValueIndex, value: ScalarValue) -> Result<(), Infallible> {
+        let field = self.layout.field(index);
+        let FieldKind::Scalar {
+            scalar_type,
+            default,
+        } = field.kind
+        else {
+            unreachable!("the value is a scalar in the model")
+        };
+
+        match field.placement {
+            FieldPlacement::Table(slot) => {
+                if value != default {
+                    write_scalar(self.builder, slot.vtable_offset, value);
+                }
+            }
+            FieldPlacement::Struct { offset, .. } | FieldPlacement::VectorElement { offset } => {
+                let bytes = &value.to_le_bytes()[..scalar_type.number_of_bytes()];
+                let (builder, open) = self.pad_struct_value(offset, bytes.len());
+                push_bytes(builder, open.destination, &mut open.position, bytes);
+            }
+        }
+
+        Ok(())
+    }
+
+    fn write_string(&mut self, index: ValueIndex, bytes: &[u8]) -> Result<(), Infallible> {
+        let offset = self.builder.create_byte_string(bytes).as_union_value();
+        self.save_offset(index, offset);
+
+        Ok(())
+    }
+
+    /// Writes the elements of the scalar vector or scalar array value at
+    /// `index`.
+    ///
+    /// An array without elements is left zero.
+    fn write_scalar_elements(
+        &mut self,
+        index: ValueIndex,
+        elements: ScalarElements<'_>,
+    ) -> Result<(), Infallible> {
+        let field = self.layout.field(index);
+        match (field.kind, field.placement) {
+            (FieldKind::ScalarVector(scalar_type), _) => {
+                let offset = write_scalar_vector(self.builder, scalar_type, elements);
+                self.save_offset(index, offset);
+            }
+            (
+                FieldKind::ScalarArray {
+                    scalar_type,
+                    number_of_elements,
+                },
+                FieldPlacement::Struct { offset, .. } | FieldPlacement::VectorElement { offset },
+            ) => {
+                let number_of_bytes = number_of_elements as usize * scalar_type.number_of_bytes();
+                let (builder, open) = self.pad_struct_value(offset, number_of_bytes);
+                if elements.bytes.len() == number_of_bytes {
+                    push_scalar_elements(
+                        builder,
+                        open.destination,
+                        &mut open.position,
+                        scalar_type,
+                        elements,
                     );
-                    element_offsets.push(element_offset.as_union_value());
                 }
-                let vector_offset = builder
-                    .create_vector(element_offsets.as_slice())
-                    .as_union_value();
-                value_offsets.push((slot.vtable_offset, vector_offset));
+            }
+            _ => unreachable!("the value holds scalar elements in the model"),
+        }
+
+        Ok(())
+    }
+
+    fn begin_string_elements(
+        &mut self,
+        _index: ValueIndex,
+        _number_of_elements: usize,
+    ) -> Result<(), Infallible> {
+        self.element_offsets.clear();
+
+        Ok(())
+    }
+
+    /// Writes the next string of the started vector of strings.
+    ///
+    /// The strings are written first. The vector then refers to them by their
+    /// offsets.
+    fn write_string_element(&mut self, bytes: &[u8]) -> Result<(), Infallible> {
+        let offset = self.builder.create_byte_string(bytes).as_union_value();
+        self.element_offsets.push(offset);
+
+        Ok(())
+    }
+
+    fn end_string_elements(
+        &mut self,
+        index: ValueIndex,
+        _number_of_elements: usize,
+    ) -> Result<(), Infallible> {
+        let offset = self
+            .builder
+            .create_vector(self.element_offsets.as_slice())
+            .as_union_value();
+        self.save_offset(index, offset);
+
+        Ok(())
+    }
+
+    /// Starts the vector of tables or the vector of structs at `index`.
+    ///
+    /// The table of each element is written first. The vector then refers to
+    /// them by their offsets. Structs are written into the vector one after
+    /// the other, aligned as a whole, and the builder needs the last one
+    /// first.
+    fn begin_message_elements(
+        &mut self,
+        index: ValueIndex,
+        number_of_elements: usize,
+    ) -> Result<ElementOrder, Infallible> {
+        match self.layout.field(index).kind {
+            FieldKind::TableVector(_) => {
+                self.element_offsets.clear();
+
+                Ok(ElementOrder::FirstToLast)
             }
             FieldKind::StructVector(model) => {
-                let elements = match message.message_elements(*index) {
-                    Ok(elements) => elements,
-                    Err(error) => {
-                        fail!(
-                            from origin,
-                            with WriteError::Read(error),
-                            "Unable to take the message elements of the value {}", index.0
-                        );
-                    }
+                let RootObject::Struct {
+                    number_of_bytes,
+                    alignment,
+                    ..
+                } = &self.layout.repeated(model).root
+                else {
+                    unreachable!("the elements of a vector of structs are structs")
                 };
-                let vector_offset = fail!(
-                    from origin,
-                    when write_struct_vector(builder, layout.repeated(model), &elements),
-                    "Unable to write the vector of structs of the value {}", index.0
+                let number_of_vector_bytes = number_of_elements * usize::from(*number_of_bytes);
+                self.builder.start_vector::<u8>(number_of_vector_bytes);
+                align(
+                    self.builder,
+                    number_of_vector_bytes,
+                    usize::from(*alignment),
                 );
-                value_offsets.push((slot.vtable_offset, vector_offset));
+
+                Ok(ElementOrder::LastToFirst)
             }
+            _ => unreachable!("the value holds message elements in the model"),
         }
     }
 
-    // Collect the offsets of the tables nested in this table.
-    for (nested, table_offset) in layout.tables.iter().zip(table_offsets) {
-        let TablePlacement::Nested(slot) = nested.placement else {
-            continue;
+    fn message_element_writer(&mut self, index: ValueIndex) -> Writer<'_, 'fbb, A> {
+        let (FieldKind::TableVector(model) | FieldKind::StructVector(model)) =
+            self.layout.field(index).kind
+        else {
+            unreachable!("the value holds message elements in the model")
         };
-        if slot.table == table {
-            let table_offset =
-                table_offset.expect("a nested table is written before the table that holds it");
-            value_offsets.push((slot.vtable_offset, table_offset.as_union_value()));
-        }
+
+        Writer::with_root(
+            self.layout.repeated(model),
+            self.builder,
+            RootDestination::Element(&mut self.element_offsets),
+        )
     }
 
-    // Write this table. Everything from here to its end sits inside it.
-    let start = builder.start_table();
+    fn end_message_elements(
+        &mut self,
+        index: ValueIndex,
+        number_of_elements: usize,
+    ) -> Result<(), Infallible> {
+        let offset = match self.layout.field(index).kind {
+            FieldKind::TableVector(_) => self
+                .builder
+                .create_vector(self.element_offsets.as_slice())
+                .as_union_value(),
+            FieldKind::StructVector(_) => self
+                .builder
+                .end_vector::<u8>(number_of_elements)
+                .as_union_value(),
+            _ => unreachable!("the value holds message elements in the model"),
+        };
+        self.save_offset(index, offset);
 
-    // Refer to the strings, vectors and nested tables written before by their
-    // offsets.
-    for (vtable_offset, value_offset) in value_offsets.iter() {
-        builder.push_slot_always(*vtable_offset, *value_offset);
+        Ok(())
     }
+}
 
-    // Write the structs of this table into their slots.
-    for entry in &layout.structs {
-        if entry.slot.table == table {
-            fail!(
-                from origin,
-                when write_struct(builder, layout, entry, message),
-                "Unable to write the struct in the slot {}", entry.slot.vtable_offset
-            );
-        }
-    }
+/// Where the root table of a writer goes once it is written.
+enum RootDestination<'a> {
+    /// The table is the root of the flatbuffer. The flatbuffer is finished
+    /// with it.
+    Flatbuffer,
+    /// The table is an element of a vector of tables. Its offset is added to
+    /// the list.
+    Element(&'a mut Vec<WIPOffset<UnionWIPOffset>>),
+}
 
-    // Write the scalars of this table into their slots. A scalar at its
-    // default is omitted.
-    for index in &layout.table(table).values {
-        let field = layout.field(*index);
-        if let (FieldKind::Scalar { default, .. }, FieldPlacement::Table(slot)) =
-            (field.kind, field.placement)
-        {
-            let value = match message.scalar(*index) {
-                Ok(value) => value,
-                Err(error) => {
-                    fail!(
-                        from origin,
-                        with WriteError::Read(error),
-                        "Unable to take the scalar value {}", index.0
-                    );
-                }
-            };
-            if value != default {
-                write_scalar(builder, slot.vtable_offset, value);
-            }
-        }
-    }
+/// The struct that takes the values written next.
+struct OpenStruct {
+    destination: StructDestination,
+    /// The number of bytes from the start of the struct that are not written
+    /// yet.
+    position: usize,
+}
 
-    Ok(builder.end_table(start))
+/// Where a struct that is pushed into the builder should be placed.
+#[derive(Debug, Clone, Copy)]
+enum StructDestination {
+    /// A slot of the open table.
+    Slot(VOffsetT),
+    /// The open vector.
+    Vector,
 }
 
 /// Writes `value` into the slot at `vtable_offset` of the open table.
@@ -348,165 +482,6 @@ fn write_scalar_vector<A: Allocator>(
         ScalarType::F32 => vector!(f32),
         ScalarType::F64 => vector!(f64),
     }
-}
-
-/// Writes `elements` as a vector of the struct that is the root of `layout`.
-///
-/// Returns the offset of the vector.
-fn write_struct_vector<E: MessageElements, A: Allocator>(
-    builder: &mut FlatBufferBuilder<'_, A>,
-    layout: &Layout,
-    elements: &E,
-) -> Result<WIPOffset<UnionWIPOffset>, WriteError<E::Error>> {
-    let origin = origin!("flatbuffer::write_struct_vector");
-
-    let RootObject::Struct {
-        number_of_bytes,
-        alignment,
-        values: struct_values,
-    } = &layout.root
-    else {
-        unreachable!("the elements of a vector of structs are structs")
-    };
-
-    // Write the structs one after the other, aligned as a whole.
-    let number_of_elements = elements.number_of_elements();
-    let number_of_vector_bytes = number_of_elements * usize::from(*number_of_bytes);
-    builder.start_vector::<u8>(number_of_vector_bytes);
-    align(builder, number_of_vector_bytes, usize::from(*alignment));
-
-    // The builder fills the flatbuffer back to front and needs the last
-    // element first.
-    for position in (0..number_of_elements).rev() {
-        let element = elements.element(position);
-        fail!(
-            from origin,
-            when push_struct(builder, layout, struct_values, *number_of_bytes, StructDestination::Vector, &element),
-            "Unable to write an element of a vector of structs"
-        );
-    }
-
-    Ok(builder
-        .end_vector::<u8>(number_of_elements)
-        .as_union_value())
-}
-
-/// Writes `message` as the struct `entry` into its slot of the open table.
-fn write_struct<M: MessageView, A: Allocator>(
-    builder: &mut FlatBufferBuilder<'_, A>,
-    layout: &Layout,
-    entry: &StructEntry,
-    message: &M,
-) -> Result<(), WriteError<M::Error>> {
-    align(
-        builder,
-        usize::from(entry.number_of_bytes),
-        usize::from(entry.alignment),
-    );
-    push_struct(
-        builder,
-        layout,
-        &entry.values,
-        entry.number_of_bytes,
-        StructDestination::Slot(entry.slot.vtable_offset),
-        message,
-    )
-}
-
-/// Where a struct that is pushed into the builder should be placed.
-#[derive(Debug, Clone, Copy)]
-enum StructDestination {
-    /// A slot of the open table.
-    Slot(VOffsetT),
-    /// The open vector.
-    Vector,
-}
-
-/// Pushes the struct of `number_of_bytes` that holds `struct_values`.
-///
-/// `struct_values` are in the order of their offsets.
-fn push_struct<M: MessageView, A: Allocator>(
-    builder: &mut FlatBufferBuilder<'_, A>,
-    layout: &Layout,
-    struct_values: &[ValueIndex],
-    number_of_bytes: u16,
-    destination: StructDestination,
-    message: &M,
-) -> Result<(), WriteError<M::Error>> {
-    let origin = origin!("flatbuffer::push_struct");
-
-    // The builder fills the flatbuffer back to front. Push the values last
-    // to first with the padding that follows each.
-    let mut position = usize::from(number_of_bytes);
-    for index in struct_values.iter().rev() {
-        let field = layout.field(*index);
-        let (FieldPlacement::Struct { offset, .. } | FieldPlacement::VectorElement { offset }) =
-            field.placement
-        else {
-            unreachable!("the value sits in the struct")
-        };
-        match field.kind {
-            FieldKind::Scalar { scalar_type, .. } => {
-                let value = match message.scalar(*index) {
-                    Ok(value) => value,
-                    Err(error) => {
-                        fail!(
-                            from origin,
-                            with WriteError::Read(error),
-                            "Unable to take the scalar value {}", index.0
-                        );
-                    }
-                };
-
-                let bytes = &value.to_le_bytes()[..scalar_type.number_of_bytes()];
-                let end = usize::from(offset.0) + bytes.len();
-                push_padding(builder, destination, &mut position, end);
-                push_bytes(builder, destination, &mut position, bytes);
-            }
-            FieldKind::ScalarArray {
-                scalar_type,
-                number_of_elements,
-            } => {
-                let elements = match message.scalar_elements(*index) {
-                    Ok(elements) => elements,
-                    Err(error) => {
-                        fail!(
-                            from origin,
-                            with WriteError::Read(error),
-                            "Unable to take the scalar elements of the value {}", index.0
-                        );
-                    }
-                };
-
-                let number_of_bytes = number_of_elements as usize * scalar_type.number_of_bytes();
-                let end = usize::from(offset.0) + number_of_bytes;
-                push_padding(builder, destination, &mut position, end);
-
-                // Left zero if no elements to push.
-                if elements.bytes.len() == number_of_bytes {
-                    push_scalar_elements(
-                        builder,
-                        destination,
-                        &mut position,
-                        scalar_type,
-                        elements,
-                    );
-                }
-            }
-            FieldKind::String
-            | FieldKind::ScalarVector(_)
-            | FieldKind::StringVector
-            | FieldKind::TableVector(_)
-            | FieldKind::StructVector(_) => {
-                unreachable!("a struct holds scalars and arrays of scalars")
-            }
-        }
-    }
-
-    // Push the padding before the first value.
-    push_padding(builder, destination, &mut position, 0);
-
-    Ok(())
 }
 
 /// Pushes `elements` of the type `scalar_type` into a struct last to first from
