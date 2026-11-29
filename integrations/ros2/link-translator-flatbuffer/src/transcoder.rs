@@ -10,23 +10,25 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+use core::convert::Infallible;
 use core::ops::{Deref, DerefMut};
 
 use flatbuffers::{Allocator, FlatBufferBuilder};
 use iceoryx2_integrations_ros2_link_adapter::TypeName;
+use iceoryx2_integrations_ros2_link_adapter::cdr::writer;
 use iceoryx2_link_adapter::{SampleBytesRef, TranscodeError, Transcoder};
 use iceoryx2_link_backend::wire::region::{BackwardRegion, Region, ResizeError};
 use iceoryx2_log::{fail, origin};
 
-use crate::pairing::Table;
-use crate::{decode, encode};
+use crate::{Compiled, FormatError, cdr, cdr_to_flatbuffer, flatbuffer, flatbuffer_to_cdr};
+
+pub type EncodeError = FormatError<flatbuffer::ReadError, cdr::WriteError>;
+pub type DecodeError = FormatError<cdr::ReadError, Infallible>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TranscodeFailure {
-    /// The payload does not encode as the message.
-    Encode(encode::EncodeError),
-    /// The wire bytes do not decode as the schema.
-    Decode(decode::DecodeError),
+    Encode(EncodeError),
+    Decode(DecodeError),
 }
 
 impl core::fmt::Display for TranscodeFailure {
@@ -37,12 +39,12 @@ impl core::fmt::Display for TranscodeFailure {
 
 impl core::error::Error for TranscodeFailure {}
 
-/// Converts between a flatbuffer and the CDR of the ROS 2 message its
-/// schema mirrors using the table compiled for the pair.
+/// Transcodes between a flatbuffer and the CDR of a ROS 2 message through a
+/// pre-compiled model.
 #[derive(Debug)]
 pub struct FlatbufferTranscoder {
     pub(crate) type_name: TypeName,
-    pub(crate) table: Table,
+    pub(crate) compiled: Compiled,
 }
 
 impl<'a> Transcoder<SampleBytesRef<'a>> for FlatbufferTranscoder {
@@ -56,9 +58,16 @@ impl<'a> Transcoder<SampleBytesRef<'a>> for FlatbufferTranscoder {
         let origin = origin!("FlatbufferTranscoder::encode");
 
         // The CDR is written into the payload from its front.
-        match encode::cdr(&self.table, local.payload, into.forward()) {
+        let mut writer = fail!(
+            from origin,
+            when writer::Writer::new(into.forward()),
+            with TranscodeError::Refused,
+            "The payload region rejected the start of the CDR of a '{}'", self.type_name.as_str()
+        );
+
+        match flatbuffer_to_cdr(&self.compiled, local.payload, &mut writer) {
             Ok(()) => Ok(()),
-            Err(encode::EncodeError::Region(_)) => {
+            Err(FormatError::Write(cdr::WriteError::Region(_))) => {
                 fail!(
                     from origin,
                     with TranscodeError::Refused,
@@ -94,7 +103,7 @@ impl<'a> Transcoder<SampleBytesRef<'a>> for FlatbufferTranscoder {
 
         // Build the flatbuffer
         let mut builder = FlatBufferBuilder::new_in(RegionAllocator(region));
-        if let Err(error) = decode::flatbuffer(&self.table, wire.payload, &mut builder) {
+        if let Err(error) = cdr_to_flatbuffer(&self.compiled, wire.payload, &mut builder) {
             fail!(
                 from origin,
                 with TranscodeError::Transcoder(TranscodeFailure::Decode(error)),
@@ -116,7 +125,7 @@ impl<'a> Transcoder<SampleBytesRef<'a>> for FlatbufferTranscoder {
     }
 }
 
-/// A backward region as the memory a flatbuffer is built in.
+/// Implementation of a flatbuffer allocator over a backwards-growing region.
 struct RegionAllocator<B: BackwardRegion>(B);
 
 impl<B: BackwardRegion> Deref for RegionAllocator<B> {
