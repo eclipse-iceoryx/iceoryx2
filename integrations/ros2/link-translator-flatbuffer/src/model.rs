@@ -13,7 +13,7 @@
 /// Describes the values that appear within a message.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Model {
-    /// Values that appear once per message without any repitition.
+    /// Values that appear once per message without any repetition.
     pub values: Vec<Kind>,
     /// Describes a recurring model of values within a message.
     pub repeated: Vec<Model>,
