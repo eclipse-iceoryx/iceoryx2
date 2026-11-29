@@ -16,7 +16,7 @@ use r2r_rcl::{
     rosidl_typesupport_introspection_c__MessageMembers as MessageMembers,
 };
 
-use super::pairing::{Pair, Pairing};
+use super::pairing::{Pair, Pairing, PairingEntry};
 use super::resolve::Resolved;
 use super::{CompileError, introspection, resolve};
 use crate::flatbuffer::{FieldPlacement, Slot, StructOffset, TableIndex, TablePlacement};
@@ -112,7 +112,7 @@ impl<'a> Compiler<'a> {
         message_path: &str,
     ) -> Result<(), CompileError> {
         let pairing = unsafe { Pairing::of(object, message, message_path)? };
-        for pair in pairing.pairs {
+        for PairingEntry::Pair(pair) in pairing.entries {
             match self.place_table_field(table, pair.field) {
                 FieldPlacement::Table(slot) => unsafe { self.compile_table_field(pair, slot)? },
                 FieldPlacement::Struct { .. } | FieldPlacement::VectorElement { .. } => {
@@ -208,7 +208,7 @@ impl<'a> Compiler<'a> {
         message_path: &str,
     ) -> Result<(), CompileError> {
         let pairing = unsafe { Pairing::of(object, message, message_path)? };
-        for pair in pairing.pairs {
+        for PairingEntry::Pair(pair) in pairing.entries {
             let placement = self.place_struct_field(start, pair.field);
             unsafe { self.compile_struct_field(pair, placement)? };
         }

@@ -22,7 +22,11 @@ use super::{CompileError, introspection, join_path, schema};
 /// struct.
 pub(super) struct Pairing<'a> {
     /// By order in the message.
-    pub(super) pairs: Vec<Pair<'a>>,
+    pub(super) entries: Vec<PairingEntry<'a>>,
+}
+
+pub(super) enum PairingEntry<'a> {
+    Pair(Pair<'a>),
 }
 
 /// A member of a message and the field it is paired with.
@@ -47,7 +51,7 @@ impl<'a> Pairing<'a> {
         message: *const MessageMembers,
         message_path: &str,
     ) -> Result<Self, CompileError> {
-        let mut pairs = Vec::new();
+        let mut entries = Vec::new();
         for member in unsafe { introspection::members(message) } {
             let name = unsafe { introspection::member_name(member) };
             let member_path = join_path(message_path, name);
@@ -55,13 +59,13 @@ impl<'a> Pairing<'a> {
                 path: member_path.clone(),
                 refusal,
             })?;
-            pairs.push(Pair {
+            entries.push(PairingEntry::Pair(Pair {
                 member,
                 member_path,
                 field,
-            });
+            }));
         }
 
-        Ok(Self { pairs })
+        Ok(Self { entries })
     }
 }
