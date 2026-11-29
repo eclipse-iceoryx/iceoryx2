@@ -13,32 +13,39 @@
 //! A translator between flatbuffer payloads and ROS 2 messages.
 //!
 //! The translator reads the schema of the payload and the introspection
-//! typesupport of the message. A schema describes the message it translates
-//! to.
+//! typesupport of the message to compile information required to
+//! translate between the two. This operation only needs to be done once for
+//! a paired schema and message.
 //!
-//! * The root type is the message type with dots for slashes e.g.
-//!   `sensor_msgs.msg.JointState` for `sensor_msgs/msg/JointState`.
-//! * A field pairs with the member of the same name. A table or struct
-//!   pairs with a nested message, a vector with a sequence or an array.
+//! The translator assumes that the flatbuffer and ROS 2 message have
+//! equivalent names and structure:
 //!
-//! The [`FlatbufferTranslator`] names the topic type after the root type of a
-//! local service. For a topic it looks the schema up by the root type in the
-//! flatbuffer schema search path `iceoryx2` is configured with.
+//! * The root type of a flatbuffer schema must be the message type with dots
+//!   for slashes. e.g.
+//!   `sensor_msgs.msg.JointState` vs. `sensor_msgs/msg/JointState`
+//! * Message members must have the same name as flatbuffer fields.
+//! * Flatbuffer vectors and arrays are associated with sequences and arrays.
+//! * Flatbuffer tables and structs are associated with nested messages.
 //!
-//! # The Model and the Layouts
+//! The binary schema is found by searching the path matching the message
+//! type e.g. `sensor_msgs/msg/JointState` is first searched for at
+//! `SCHEMA_PATH/sensor_msgs/msg/joint_state.bfbs`, where `SCHEMA_PATH` is a
+//! path that the translator is configured with.
 //!
-//! A message is translated through a model that belongs to neither format.
+//! # Models and Layouts
 //!
-//! * The [`Model`](model::Model) lists the values a message holds. Each value
-//!   has a kind, e.g. a scalar, a string or a sequence, and is numbered by its
-//!   [`ValueIndex`](model::ValueIndex).
-//! * A layout says where each value sits in one format. The [`cdr::Layout`] and
-//!   the [`flatbuffer::Layout`] are derived for the same model, so value `N` is
-//!   the same value in both.
+//! The information that the translator compiles is:
 //!
-//! The three are compiled together from the introspection typesupport of the
-//! message and the schema of the flatbuffer. For `std_msgs/msg/Header` and a
-//! schema that matches it:
+//! * A [`model::Model`] of the values contained in the message
+//! * A [`cdr::Layout`] describing how the values are organized in CDR bytes
+//! * A [`flatbuffer::Layout`] describing how the values are organized in a
+//!   flatbuffer
+//!
+//! The value [`model::Model`] assigns an index to each value. These indexes
+//! are used to organize the values within each layout.
+//!
+//! For the `std_msgs/msg/Header` message with a matching schema, the
+//! compilation yields the following:
 //!
 //! ```text
 //! std_msgs/msg/Header                  table Header
@@ -60,27 +67,19 @@
 //!                                             structs [slot 4, values 0 and 1]
 //! ```
 //!
-//! * The nested message `stamp` is not a value. Its members are values of the
-//!   model, and only the flatbuffer layout records that a struct holds them.
-//! * The CDR layout keeps only the order of the members. CDR writes the members
-//!   of a nested message in place, one after the other, so the nesting leaves
-//!   no trace in the bytes. It also has no offsets, so a member is found by
-//!   reading past the ones before it.
-//! * The flatbuffer layout keeps the nesting. A flatbuffer stores a nested
-//!   message as a separate table or struct, and a field is reached through the
-//!   slot of the table that holds it. So the layout records the tables, the
-//!   structs and where each field sits in them.
+//! * Structural information is only described in the layouts for each
+//!   supported format. The value model only describes the values that are
+//!   present.
+//!     * The [`flatbuffer::Layout`] describes the nesting of the `sec` and
+//!       `nanosec` values within the struct `stamp`
+//!     * The [`cdr::Layout`] describes the order the values appear in the
+//!       CDR.
 //!
 //! # Sequences of Messages
 //!
-//! A sequence or an array of messages is one value of the model, however many
-//! elements it holds.
-//!
-//! Every element has the same shape, so the message that repeats is compiled
-//! once, into a model and two layouts like any other message. The value refers
-//! to them by a [`ModelIndex`](model::ModelIndex). The same index identifies
-//! the model of an element and its layout in each format, so both formats agree
-//! on what an element is.
+//! A sequence or an array of messages is described by a nested value model
+//! within the model it is contained in. This single model is referred to when
+//! describing the layout of its elements within the overall layout.
 //!
 //! For `geometry_msgs/msg/Polygon`:
 //!
@@ -103,29 +102,25 @@
 //!                                                          root is a struct
 //! ```
 //!
-//! A flatbuffer holds the elements in a vector of tables or in a vector of
-//! structs. The flatbuffer layout of an element starts at that table or struct.
-//! In the example the vector holds structs, so the fields of an element sit at
-//! offsets from the start of its struct.
+//! A flatbuffer may differ in the layout of a sequence depending on its
+//! schema. A sequence may be represented as a vector of tables or a
+//! vector of structs.
 //!
-//! # Translating
+//! # Transcoding
 //!
-//! Each format provides a [`MessageView`](model::MessageView) of its bytes and
-//! a writer for its layout. Values are retrieved from the view by their
-//! `ValueIndex` in the model, in the order required by their layouts.
+//! Reading and writing values described by the value model is abstracted
+//! behind a [`model::MessageView`] and [`model::MessageWriter`] that locate
+//! the values by their [`model::ValueIndex`] in the model. These
+//! are implemented for both the CDR and flatbuffer representations as
+//! their corresponding readers and writers.
+//!
+//! The transcode operation reads each value in-place within one representation
+//! and writes it directly to the other:
 //!
 //! ```text
-//! cdr_to_flatbuffer  CDR        ─► cdr::Reader        ─► transcode ─► flatbuffer::Writer
-//! flatbuffer_to_cdr  flatbuffer ─► flatbuffer::Reader ─► transcode ─► cdr::Writer
+//! CDR        ─► cdr::Reader        ─► transcode ─► flatbuffer::Writer
+//! flatbuffer ─► flatbuffer::Reader ─► transcode ─► cdr::Writer
 //! ```
-//!
-//! * A writer never sees the other format. It only knows its own layout and is
-//!   handed its values in the order of its plan.
-//! * The CDR is walked once to locate its values and the flatbuffer reads
-//!   values directly by their offsets.
-//! * The elements of a sequence of messages are also accessed by
-//!   [`MessageView`](model::MessageView)s. They are a described by a single
-//!   layout which is used to retrieve their values.
 //!
 //! # Compiling
 //!
