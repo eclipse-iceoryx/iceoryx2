@@ -16,9 +16,9 @@ use r2r_rcl::{
     rosidl_typesupport_introspection_c__MessageMembers as MessageMembers,
 };
 
-use super::pairing::Pair;
+use super::pairing::{Pair, Pairing};
 use super::resolve::Resolved;
-use super::{CompileError, Refusal, introspection, pairing, resolve, schema};
+use super::{CompileError, introspection, resolve};
 use crate::flatbuffer::{FieldPlacement, Slot, StructOffset, TableIndex, TablePlacement};
 use crate::model::{Kind, Model, ModelIndex, ValueIndex};
 use crate::{cdr, flatbuffer};
@@ -111,17 +111,10 @@ impl<'a> Compiler<'a> {
         message: *const MessageMembers,
         message_path: &str,
     ) -> Result<(), CompileError> {
-        for pair in unsafe { pairing::pair_members_with_fields(message, message_path) } {
-            let (placement, field) = self
-                .place_table_field(object, table, pair.field_path)
-                .map_err(|refusal| CompileError {
-                    path: pair.member_path.clone(),
-                    refusal,
-                })?;
-            match placement {
-                FieldPlacement::Table(slot) => unsafe {
-                    self.compile_table_field(pair, field, slot)?
-                },
+        let pairing = unsafe { Pairing::of(object, message, message_path)? };
+        for pair in pairing.pairs {
+            match self.place_table_field(table, pair.field) {
+                FieldPlacement::Table(slot) => unsafe { self.compile_table_field(pair, slot)? },
                 FieldPlacement::Struct { .. } | FieldPlacement::VectorElement { .. } => {
                     unreachable!("a field of a table sits in a slot")
                 }
@@ -131,7 +124,7 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// Compiles the table field `field` with the member it is paired with.
+    /// Compiles the member and the table field of `pair`.
     ///
     /// # Safety
     ///
@@ -139,16 +132,14 @@ impl<'a> Compiler<'a> {
     unsafe fn compile_table_field(
         &mut self,
         pair: Pair<'_>,
-        field: reflection::Field<'a>,
         slot: Slot,
     ) -> Result<(), CompileError> {
         let placement = FieldPlacement::Table(slot);
-        let resolved = resolve::pair(self.schema, &pair, field, placement).map_err(|refusal| {
-            CompileError {
+        let resolved =
+            resolve::pair(self.schema, &pair, placement).map_err(|refusal| CompileError {
                 path: pair.member_path.clone(),
                 refusal,
-            }
-        })?;
+            })?;
         let Pair {
             member,
             member_path,
@@ -216,20 +207,16 @@ impl<'a> Compiler<'a> {
         message: *const MessageMembers,
         message_path: &str,
     ) -> Result<(), CompileError> {
-        for pair in unsafe { pairing::pair_members_with_fields(message, message_path) } {
-            let (placement, field) = self
-                .place_struct_field(object, start, pair.field_path)
-                .map_err(|refusal| CompileError {
-                    path: pair.member_path.clone(),
-                    refusal,
-                })?;
-            unsafe { self.compile_struct_field(pair, field, placement)? };
+        let pairing = unsafe { Pairing::of(object, message, message_path)? };
+        for pair in pairing.pairs {
+            let placement = self.place_struct_field(start, pair.field);
+            unsafe { self.compile_struct_field(pair, placement)? };
         }
 
         Ok(())
     }
 
-    /// Compiles the struct field `field` with the member it is paired with.
+    /// Compiles the member and the struct field of `pair`.
     ///
     /// # Safety
     ///
@@ -237,15 +224,13 @@ impl<'a> Compiler<'a> {
     unsafe fn compile_struct_field(
         &mut self,
         pair: Pair<'_>,
-        field: reflection::Field<'a>,
         placement: FieldPlacement,
     ) -> Result<(), CompileError> {
-        let resolved = resolve::pair(self.schema, &pair, field, placement).map_err(|refusal| {
-            CompileError {
+        let resolved =
+            resolve::pair(self.schema, &pair, placement).map_err(|refusal| CompileError {
                 path: pair.member_path.clone(),
                 refusal,
-            }
-        })?;
+            })?;
         let Pair {
             member,
             member_path,
@@ -393,36 +378,21 @@ impl<'a> Compiler<'a> {
         Ok(self.compiled.add_repeated(compiler.compiled))
     }
 
-    /// Places the field `field_path` of the table `object`.
-    ///
-    /// Fails when the table has no such field.
-    fn place_table_field(
-        &self,
-        object: Object<'a>,
-        table: TableIndex,
-        field_path: &str,
-    ) -> Result<(FieldPlacement, reflection::Field<'a>), Refusal> {
-        let field = schema::field(object, field_path)?;
-        let slot = Slot {
+    /// Places `field` in its slot of the table at `table`.
+    fn place_table_field(&self, table: TableIndex, field: reflection::Field<'a>) -> FieldPlacement {
+        FieldPlacement::Table(Slot {
             table,
             vtable_offset: field.offset(),
-        };
-
-        Ok((FieldPlacement::Table(slot), field))
+        })
     }
 
-    /// Places the field `field_path` of the struct `object`.
-    ///
-    /// `start` is the placement of the first byte of `object`. Fails when the
-    /// struct has no such field.
+    /// Places `field` at its offset of the struct that starts at `start`.
     fn place_struct_field(
         &self,
-        object: Object<'a>,
         start: FieldPlacement,
-        field_path: &str,
-    ) -> Result<(FieldPlacement, reflection::Field<'a>), Refusal> {
-        let field = schema::field(object, field_path)?;
-        let placement = match start {
+        field: reflection::Field<'a>,
+    ) -> FieldPlacement {
+        match start {
             FieldPlacement::Struct { slot, offset } => FieldPlacement::Struct {
                 slot,
                 offset: StructOffset(offset.0 + field.offset()),
@@ -431,9 +401,7 @@ impl<'a> Compiler<'a> {
                 offset: StructOffset(offset.0 + field.offset()),
             },
             FieldPlacement::Table(_) => unreachable!("a struct starts in a struct"),
-        };
-
-        Ok((placement, field))
+        }
     }
 }
 

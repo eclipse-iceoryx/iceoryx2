@@ -39,19 +39,18 @@ pub(super) enum Resolved<'a> {
     },
 }
 
-/// Resolves `pair` against the `field` that it is placed at.
+/// Resolves what the member and the field of `pair` hold together.
 ///
 /// Fails when the member and the field do not hold compatible values.
 pub(super) fn pair<'a>(
     schema: reflection::Schema<'a>,
     pair: &Pair<'_>,
-    field: reflection::Field<'_>,
     placement: FieldPlacement,
 ) -> Result<Resolved<'a>, Refusal> {
     match placement {
-        FieldPlacement::Table(_) => table_field(schema, pair, field),
+        FieldPlacement::Table(_) => table_field(schema, pair),
         FieldPlacement::Struct { .. } | FieldPlacement::VectorElement { .. } => {
-            struct_field(schema, pair, field)
+            struct_field(schema, pair)
         }
     }
 }
@@ -59,11 +58,10 @@ pub(super) fn pair<'a>(
 fn table_field<'a>(
     schema: reflection::Schema<'a>,
     pair: &Pair<'_>,
-    field: reflection::Field<'_>,
 ) -> Result<Resolved<'a>, Refusal> {
     let origin = origin!("compile::resolve::table_field");
 
-    let member = pair.member;
+    let Pair { member, field, .. } = *pair;
 
     if member.type_id_ == introspection::MESSAGE && member.is_array_ {
         let Some(element) = schema::element_object(schema, field) else {
@@ -97,17 +95,16 @@ fn table_field<'a>(
         return Ok(Resolved::Nested { object });
     }
 
-    value(pair, field)
+    value(pair)
 }
 
 fn struct_field<'a>(
     schema: reflection::Schema<'a>,
     pair: &Pair<'_>,
-    field: reflection::Field<'_>,
 ) -> Result<Resolved<'a>, Refusal> {
     let origin = origin!("compile::resolve::struct_field");
 
-    let member = pair.member;
+    let Pair { member, field, .. } = *pair;
 
     // A struct holds a nested message only as a nested struct.
     if member.type_id_ == introspection::MESSAGE && !member.is_array_ {
@@ -123,11 +120,11 @@ fn struct_field<'a>(
         };
     }
 
-    value(pair, field)
+    value(pair)
 }
 
-fn value<'a>(pair: &Pair<'_>, field: reflection::Field<'_>) -> Result<Resolved<'a>, Refusal> {
-    let (kind, member_kind, field_kind) = kinds(pair.member, field)?;
+fn value<'a>(pair: &Pair<'_>) -> Result<Resolved<'a>, Refusal> {
+    let (kind, member_kind, field_kind) = kinds(pair.member, pair.field)?;
 
     Ok(Resolved::Value {
         kind,

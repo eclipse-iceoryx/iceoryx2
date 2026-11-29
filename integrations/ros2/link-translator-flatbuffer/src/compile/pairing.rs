@@ -10,40 +10,58 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+use iceoryx2_bb_flatbuffers::reflection::{self, Object};
 use r2r_rcl::{
     rosidl_typesupport_introspection_c__MessageMember as MessageMember,
     rosidl_typesupport_introspection_c__MessageMembers as MessageMembers,
 };
 
-use super::{introspection, join_path};
+use super::{CompileError, introspection, join_path, schema};
+
+/// The pairs of the members of a message with the fields of a table or a
+/// struct.
+pub(super) struct Pairing<'a> {
+    /// By order in the message.
+    pub(super) pairs: Vec<Pair<'a>>,
+}
 
 /// A member of a message and the field it is paired with.
 pub(super) struct Pair<'a> {
-    pub member: &'a MessageMember,
+    pub(super) member: &'a MessageMember,
     /// The path of the member from the root message.
-    pub member_path: String,
-    /// The path of the field from the table or the struct of the message.
-    pub field_path: &'a str,
+    pub(super) member_path: String,
+    pub(super) field: reflection::Field<'a>,
 }
 
-/// Pairs each member of `message` with the field of its name.
-///
-/// # Safety
-///
-/// The introspection typesupport that `message` points into must be loaded.
-pub(super) unsafe fn pair_members_with_fields<'a>(
-    message: *const MessageMembers,
-    message_path: &str,
-) -> Vec<Pair<'a>> {
-    unsafe { introspection::members(message) }
-        .iter()
-        .map(|member| {
+impl<'a> Pairing<'a> {
+    /// Pairs each member of `message` with the field of its name in the table
+    /// or the struct `object`.
+    ///
+    /// Fails when a member has no field.
+    ///
+    /// # Safety
+    ///
+    /// The introspection typesupport that `message` points into must be loaded.
+    pub(super) unsafe fn of(
+        object: Object<'a>,
+        message: *const MessageMembers,
+        message_path: &str,
+    ) -> Result<Self, CompileError> {
+        let mut pairs = Vec::new();
+        for member in unsafe { introspection::members(message) } {
             let name = unsafe { introspection::member_name(member) };
-            Pair {
+            let member_path = join_path(message_path, name);
+            let field = schema::field(object, name).map_err(|refusal| CompileError {
+                path: member_path.clone(),
+                refusal,
+            })?;
+            pairs.push(Pair {
                 member,
-                member_path: join_path(message_path, name),
-                field_path: name,
-            }
-        })
-        .collect()
+                member_path,
+                field,
+            });
+        }
+
+        Ok(Self { pairs })
+    }
 }
