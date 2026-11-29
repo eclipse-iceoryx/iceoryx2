@@ -144,3 +144,5 @@ pub mod time_nested;
 #[allow(clippy::all)]
 #[rustfmt::skip]
 pub mod time_nested_struct;
+
+pub mod foxglove;
