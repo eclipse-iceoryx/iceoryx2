@@ -14,6 +14,7 @@ extern crate alloc;
 
 use crate::node::SharedNode;
 use crate::service;
+use crate::service::resource::flatbuffer_schema_source::FlatbufferSchemaCompatibilityCheck;
 use crate::service::resource::type_definition::{TypeDefinition, TypeDefinitionStorage};
 use crate::service::resource::{RemoveStaleResourcesError, ServiceResource};
 use iceoryx2_bb_concurrency::atomic::{AtomicBool, Ordering};
@@ -30,6 +31,7 @@ pub(crate) const PAYLOAD_TYPE_DEFINITION: FileName =
 pub struct PublishSubscribeResourceConfig<ServiceType: service::Service> {
     pub(crate) type_definition: Option<TypeDefinition>,
     pub(crate) shared_node: SharedNode<ServiceType>,
+    pub(crate) flatbuffer_schema_compatibility_check: FlatbufferSchemaCompatibilityCheck,
 }
 
 #[derive(Debug)]
@@ -111,9 +113,14 @@ impl<ServiceType: service::Service> ServiceResource for PublishSubscribeResource
     ) -> Result<Self, crate::service::builder::ServiceOpenError> {
         match TypeDefinitionStorage::<ServiceType>::open_and_verify(
             resource_config.type_definition.as_ref(),
+            &static_config
+                .publish_subscribe()
+                .message_type_details()
+                .payload,
             &PAYLOAD_TYPE_DEFINITION,
             resource_config.shared_node.config(),
             static_config,
+            resource_config.flatbuffer_schema_compatibility_check,
         ) {
             Ok(Some(v)) => Ok(Self {
                 type_definition_storage: Some(v.storage),

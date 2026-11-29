@@ -17,8 +17,10 @@ use alloc::string::ToString;
 use crate::service::{
     ServiceDetailsError,
     builder::{ServiceCreateError, ServiceOpenError},
-    resource::RemoveStaleResourcesError,
-    static_config::message_type_details::TypeName,
+    resource::{
+        RemoveStaleResourcesError, flatbuffer_schema_source::FlatbufferSchemaCompatibilityCheck,
+    },
+    static_config::message_type_details::{TypeDetail, TypeName},
 };
 use alloc::sync::Arc;
 use alloc::vec;
@@ -152,9 +154,11 @@ impl<S: crate::service::Service> TypeDefinitionStorage<S> {
     /// payload without a type definition has no storage and yields `None`.
     pub fn open_and_verify(
         type_definition: Option<&TypeDefinition>,
+        expected_payload: &TypeDetail,
         name: &FileName,
         config: &crate::config::Config,
         static_config: &crate::service::static_config::StaticConfig,
+        flatbuffer_schema_compatibility_check: FlatbufferSchemaCompatibilityCheck,
     ) -> Result<Option<Self>, ServiceOpenError> {
         let Some(type_definition) = type_definition else {
             return Ok(None);
@@ -164,6 +168,21 @@ impl<S: crate::service::Service> TypeDefinitionStorage<S> {
             "Unable to open type definition storage for \"{}\"",
             type_definition.type_name
         );
+
+        if let FlatbufferSchemaCompatibilityCheck::Skip = flatbuffer_schema_compatibility_check {
+            return Self::open_unverified(name, config, static_config);
+        }
+
+        if let FlatbufferSchemaCompatibilityCheck::RootType = flatbuffer_schema_compatibility_check
+        {
+            if type_definition.type_name == expected_payload.type_name {
+                return Self::open_unverified(name, config, static_config);
+            } else {
+                fail!(from origin, with ServiceOpenError::IncompatiblePayload,
+                      "{msg} since the payload type name in the provided type definition is not equal to the type definition of the service.");
+            }
+        }
+
         let static_storage_config = Self::static_storage_config(config, static_config);
 
         let static_storage = match
@@ -270,6 +289,45 @@ impl<S: crate::service::Service> TypeDefinitionStorage<S> {
                     "{msg} due to an internal failure.");
             }
         }
+    }
+
+    fn open_unverified(
+        name: &FileName,
+        config: &crate::config::Config,
+        static_config: &crate::service::static_config::StaticConfig,
+    ) -> Result<Option<Self>, ServiceOpenError> {
+        let origin = "TypeDefinitionStorage::open_unverified()";
+        let msg = "Unable to open type definition storage";
+        let static_storage_config = Self::static_storage_config(config, static_config);
+        let static_storage = match
+        <<S::StaticStorage as iceoryx2_cal::static_storage::StaticStorage>::Builder as NamedConceptBuilder::<S::StaticStorage>>::new(name).config(&static_storage_config).open(Duration::ZERO) {
+            Ok(static_storage) => static_storage,
+            Err(StaticStorageOpenError::InsufficientPermissions) => {
+                fail!(from origin, with ServiceOpenError::InsufficientPermissions,
+                      "{msg} since the type definition could not be opened.");
+            }
+            Err(StaticStorageOpenError::Interrupt) => {
+                fail!(from origin, with ServiceOpenError::Interrupt,
+                      "{msg} since the operation was interrupted by a signal.");
+            }
+            Err(StaticStorageOpenError::InitializationNotYetFinalized) => {
+                fail!(from origin, with ServiceOpenError::HangsInCreation,
+                      "{msg} since the type definition file is not yet initialized.");
+            }
+            Err(StaticStorageOpenError::DoesNotExist) => {
+                fail!(from origin, with ServiceOpenError::ServiceInCorruptedState,
+                      "{msg} since the type definition file does not exist but it should be available.");
+            }
+            Err(e) => {
+                fail!(from origin, with ServiceOpenError::InternalFailure,
+                      "{msg} due to an internal failure while opening the type definition storage. [{e:?}]");
+            }
+        };
+        static_storage.release_ownership();
+        Ok(Some(Self {
+            storage: static_storage,
+            path_hint: *static_storage_config.get_path_hint(),
+        }))
     }
 
     fn static_storage_config(

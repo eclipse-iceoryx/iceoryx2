@@ -89,6 +89,17 @@ impl From<SchemaPathError> for ResolveTypeDefinitionError {
     }
 }
 
+/// Which check to perform for the schema source compatibility verification.
+#[derive(Debug, Clone, Copy)]
+pub enum FlatbufferSchemaCompatibilityCheck {
+    /// The source files must match exactly.
+    Exact,
+    /// The root types must match. This can be used for schema evolution.
+    RootType,
+    /// The check will be skipped.
+    Skip,
+}
+
 /// Where the schema of a flatbuffer payload comes from.
 #[derive(Debug, Clone)]
 #[allow(clippy::large_enum_variant)]
