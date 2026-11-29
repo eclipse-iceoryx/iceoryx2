@@ -22,6 +22,7 @@ use iceoryx2_link_backend::service_description::Schema;
 use iceoryx2_log::{fail, origin};
 
 use super::flatbuffer::TablePlacement;
+use super::overlay::Overlays;
 use compiler::Compiler;
 
 pub use compiler::Compiled;
@@ -44,17 +45,31 @@ impl core::error::Error for CompileError {}
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
     MissingField,
-    Mismatch { member: String, field: String },
-    Unsupported { member: String },
+    /// An overlay names a member that the message does not hold.
+    UnknownMember,
+    /// An overlay scales a member that is not an integer.
+    UnscalableMember,
+    /// An overlay gives a constant that its member or field cannot hold.
+    ConstantMismatch,
+    /// An overlay has a constant for a field of a struct.
+    ConstantInStruct,
+    Mismatch {
+        member: String,
+        field: String,
+    },
+    Unsupported {
+        member: String,
+    },
 }
 
-/// Compiles the model of the message that `schema` and `typesupport` both
-/// describe and its layout in each of the two formats.
+/// Compiles a model for the message that `schema` and `typesupport` both
+/// describe and the layouts for both formats.
 ///
 /// Fails when the two do not describe the same message.
 pub fn compile(
     schema: &Schema,
     typesupport: &TypeSupport<IntrospectionKind>,
+    overlays: &Overlays,
 ) -> Result<Compiled, CompileError> {
     const ROOT_MESSAGE_PATH: &str = "";
 
@@ -67,6 +82,7 @@ pub fn compile(
     // Walk the message and the root table together.
     let mut compiler = Compiler {
         schema,
+        overlays,
         compiled: Compiled::default(),
     };
 

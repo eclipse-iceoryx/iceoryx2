@@ -32,6 +32,7 @@
 * [#2179](https://github.com/eclipse-iceoryx/iceoryx2/issues/2179) Add `chmod` and `chown` to POSIX abstraction
 * [#2184](https://github.com/eclipse-iceoryx/iceoryx2/issues/2184) Add option to override the service types for the language bindings with a custom implementation
 * [#2209](https://github.com/eclipse-iceoryx/iceoryx2/issues/2209) Record flatbuffer root type in the type name of flatbuffer payloads
+* [#2226](https://github.com/eclipse-iceoryx/iceoryx2/issues/2226) Add overlays to the flatbuffer translator of the ROS 2 gateway to translate between messages and tables of different structure
 * [#2271](https://github.com/eclipse-iceoryx/iceoryx2/issues/2271) Implement `AtomicCopy` for `RelocatableOption`
 
 ### Bugfixes

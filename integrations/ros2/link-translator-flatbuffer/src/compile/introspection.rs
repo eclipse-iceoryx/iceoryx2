@@ -70,6 +70,47 @@ pub(super) unsafe fn member_name(member: &MessageMember) -> &str {
         .expect("rosidl names members in ASCII")
 }
 
+/// Whether `message` holds a member at `path` e.g. `header.stamp.sec`.
+///
+/// A path leads through nested messages only. It cannot lead through a
+/// sequence or an array of messages.
+///
+/// # Safety
+///
+/// The introspection typesupport that `message` points into must be loaded.
+pub(super) unsafe fn has_member(mut message: *const MessageMembers, path: &str) -> bool {
+    let mut names = path.split('.').peekable();
+    while let Some(name) = names.next() {
+        let Some(member) = unsafe { members(message) }
+            .iter()
+            .find(|member| unsafe { member_name(member) } == name)
+        else {
+            return false;
+        };
+        if names.peek().is_none() {
+            return true;
+        }
+        if member.type_id_ != MESSAGE || member.is_array_ {
+            return false;
+        }
+        message = unsafe { self::message(member) };
+    }
+
+    false
+}
+
+/// The type name of `message` e.g. `std_msgs/msg/Header`.
+///
+/// # Safety
+///
+/// The introspection typesupport that `message` points into must be loaded.
+pub(super) unsafe fn message_type(message: *const MessageMembers) -> String {
+    let message = unsafe { &*message };
+    let namespace = unsafe { CStr::from_ptr(message.message_namespace_) }.to_string_lossy();
+    let name = unsafe { CStr::from_ptr(message.message_name_) }.to_string_lossy();
+    format!("{}/{}", namespace.replace("__", "/"), name)
+}
+
 /// The type of `member` as written in a `.msg` e.g. `float64[3]`.
 pub(super) fn member_type(member: &MessageMember) -> String {
     let base = match member.type_id_ {
@@ -90,13 +131,8 @@ pub(super) fn member_type(member: &MessageMember) -> String {
         INT64 => "int64".to_string(),
         STRING => "string".to_string(),
         WSTRING => "wstring".to_string(),
-        MESSAGE => {
-            // SAFETY: a message member refers to its members' typesupport.
-            let nested = unsafe { &*message(member) };
-            let namespace = unsafe { CStr::from_ptr(nested.message_namespace_) }.to_string_lossy();
-            let name = unsafe { CStr::from_ptr(nested.message_name_) }.to_string_lossy();
-            format!("{}/{}", namespace.replace("__", "/"), name)
-        }
+        // SAFETY: a message member refers to its members' typesupport.
+        MESSAGE => unsafe { message_type(message(member)) },
         other => format!("type {other}"),
     };
     if !member.is_array_ {

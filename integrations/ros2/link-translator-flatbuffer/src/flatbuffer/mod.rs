@@ -15,8 +15,8 @@ mod read;
 mod write;
 
 pub use layout::{
-    FieldEntry, FieldKind, FieldPlacement, Layout, RootObject, Scope, Slot, StructEntry,
-    StructIndex, StructOffset, TableEntry, TableIndex, TablePlacement,
+    ConstantField, FieldEntry, FieldKind, FieldPlacement, Layout, RootObject, Scope, Slot,
+    StructEntry, StructIndex, StructOffset, TableEntry, TableIndex, TablePlacement,
 };
 pub use read::{MessageElements, ReadError, Reader, StringElementIter};
-pub use write::Writer;
+pub use write::{WriteError, Writer};

@@ -13,15 +13,21 @@
 use iceoryx2_bb_testing::assert_that;
 use iceoryx2_bb_testing_macros::test;
 use iceoryx2_integrations_ros2_link_translator_flatbuffer::model::{
-    Kind, ModelIndex, ScalarType, ScalarValue, ValueIndex,
+    Constant, ConstantIndex, Kind, ModelIndex, ScalarType, ScalarValue, ValueIndex,
 };
 use iceoryx2_integrations_ros2_link_translator_flatbuffer::{Refusal, cdr, flatbuffer};
 
+use crate::schemas::joint_state_flat::sensor_msgs::msg as joint_state_flat;
 use crate::schemas::multi_array_dimension::std_msgs::msg as multi_array_dimension;
 use crate::schemas::pose_with_covariance_stamped::geometry_msgs::msg as pose_with_covariance_stamped;
+use crate::schemas::time::builtin_interfaces::msg as time;
+use crate::schemas::time_nested::builtin_interfaces::msg as time_nested;
+use crate::schemas::time_renamed::builtin_interfaces::msg as time_renamed;
 use crate::schemas::{self, header, header_struct, pose_stamped};
 use crate::testing::compile;
+use crate::testing::compile_with;
 use crate::testing::messages;
+use crate::testing::overlays;
 
 #[test]
 fn adds_one_value_per_member() {
@@ -57,7 +63,11 @@ fn keeps_the_member_order_for_cdr() {
 
     assert_that!(
         compiled.cdr.order,
-        eq vec![ValueIndex(0), ValueIndex(1), ValueIndex(2)]
+        eq vec![
+            cdr::OrderEntry::Value(ValueIndex(0)),
+            cdr::OrderEntry::Value(ValueIndex(1)),
+            cdr::OrderEntry::Value(ValueIndex(2)),
+        ]
     );
     assert_that!(
         compiled.cdr.members,
@@ -435,4 +445,336 @@ fn pairs_bounded_sequences_like_sequences() {
         compiled.model.values[BASIC_TYPES_VALUES_INDEX],
         eq Kind::MessageSequence(BASIC_TYPES_MODEL_INDEX)
     );
+}
+
+#[test]
+fn pairs_a_member_with_the_field_an_overlay_names() {
+    const NANOSEC_VALUE_INDEX: ValueIndex = ValueIndex(1);
+
+    let overlays = overlays::parse(overlays::TIME_RENAMED);
+
+    let compiled =
+        compile_with(&overlays, schemas::TIME_RENAMED, messages::TIME).expect("compiles");
+
+    assert_that!(
+        compiled.flatbuffer.field(NANOSEC_VALUE_INDEX).placement.slot().expect("sits in a table").vtable_offset,
+        eq time_renamed::Time::VT_NSEC
+    );
+}
+
+#[test]
+fn applies_the_overlay_of_a_nested_message() {
+    const NANOSEC_VALUE_INDEX: ValueIndex = ValueIndex(1);
+    const NSEC_OFFSET: flatbuffer::StructOffset = flatbuffer::StructOffset(4);
+
+    let overlays = overlays::parse(overlays::TIME_RENAMED);
+
+    let compiled =
+        compile_with(&overlays, schemas::HEADER_RENAMED, messages::HEADER).expect("compiles");
+
+    let flatbuffer::FieldPlacement::Struct { offset, .. } =
+        compiled.flatbuffer.field(NANOSEC_VALUE_INDEX).placement
+    else {
+        panic!("the nanosec of the stamp sits in a struct");
+    };
+    assert_that!(offset, eq NSEC_OFFSET);
+}
+
+#[test]
+fn pairs_the_members_below_a_path_with_fields_of_the_same_table() {
+    const ROOT_TABLE_INDEX: flatbuffer::TableIndex = flatbuffer::TableIndex(0);
+    const NANOSEC_VALUE_INDEX: ValueIndex = ValueIndex(1);
+    const NUMBER_OF_TABLES: usize = 1;
+
+    let overlays = overlays::parse(overlays::JOINT_STATE_FLAT);
+
+    let compiled = compile_with(&overlays, schemas::JOINT_STATE_FLAT, messages::JOINT_STATE)
+        .expect("compiles");
+
+    assert_that!(compiled.flatbuffer.tables.len(), eq NUMBER_OF_TABLES);
+    assert_that!(
+        compiled.flatbuffer.field(NANOSEC_VALUE_INDEX).placement,
+        eq flatbuffer::FieldPlacement::Table(flatbuffer::Slot {
+            table: ROOT_TABLE_INDEX,
+            vtable_offset: joint_state_flat::JointState::VT_NANOSEC,
+        })
+    );
+}
+
+#[test]
+fn pairs_the_members_below_a_path_with_fields_of_the_same_struct() {
+    const ORIENTATION_W_VALUE_INDEX: ValueIndex = ValueIndex(9);
+    const QW_OFFSET: flatbuffer::StructOffset = flatbuffer::StructOffset(48);
+    const POSE_STRUCT_INDEX: usize = 1;
+    const NUMBER_OF_POSE_VALUES: usize = 7;
+
+    let overlays = overlays::parse(overlays::POSE_FLAT);
+
+    let compiled = compile_with(
+        &overlays,
+        schemas::POSE_STAMPED_FLAT,
+        messages::POSE_STAMPED,
+    )
+    .expect("compiles");
+
+    assert_that!(
+        compiled.flatbuffer.structs[POSE_STRUCT_INDEX].values.len(),
+        eq NUMBER_OF_POSE_VALUES
+    );
+    let flatbuffer::FieldPlacement::Struct { offset, .. } = compiled
+        .flatbuffer
+        .field(ORIENTATION_W_VALUE_INDEX)
+        .placement
+    else {
+        panic!("the w of the orientation sits in a struct");
+    };
+    assert_that!(offset, eq QW_OFFSET);
+}
+
+#[test]
+fn refuses_an_overlay_that_names_no_member() {
+    const OVERLAYS: &str = r#"
+        [[overlay]]
+        ros2 = "sensor_msgs/msg/JointState"
+        flatbuffer = "sensor_msgs.msg.JointState"
+        pairs = [{ ros2 = "header.nothing", flatbuffer = "sec" }]
+    "#;
+
+    let overlays = overlays::parse(OVERLAYS);
+
+    let error = compile_with(&overlays, schemas::JOINT_STATE_FLAT, messages::JOINT_STATE)
+        .expect_err("refuses");
+
+    assert_that!(error.path, eq "header.nothing");
+    assert_that!(error.refusal, eq Refusal::UnknownMember);
+}
+
+#[test]
+fn refuses_a_member_below_a_path_without_a_pair() {
+    const OVERLAYS: &str = r#"
+        [[overlay]]
+        ros2 = "sensor_msgs/msg/JointState"
+        flatbuffer = "sensor_msgs.msg.JointState"
+        pairs = [{ ros2 = "header.frame_id", flatbuffer = "frame_id" }]
+    "#;
+
+    let overlays = overlays::parse(OVERLAYS);
+
+    let error = compile_with(&overlays, schemas::JOINT_STATE_FLAT, messages::JOINT_STATE)
+        .expect_err("refuses");
+
+    assert_that!(error.path, eq "header.stamp");
+    assert_that!(error.refusal, eq Refusal::MissingField);
+}
+
+#[test]
+fn pairs_scalars_of_another_type_for_a_lossy_pair() {
+    const SEC_VALUE_INDEX: ValueIndex = ValueIndex(0);
+
+    let overlays = overlays::parse(overlays::TIME_LOSSY);
+
+    let compiled = compile_with(&overlays, schemas::TIME_LOSSY, messages::TIME).expect("compiles");
+
+    assert_that!(
+        compiled.cdr.member(SEC_VALUE_INDEX).kind,
+        eq cdr::MemberKind::Scalar(ScalarType::I32)
+    );
+    assert_that!(
+        compiled.flatbuffer.field(SEC_VALUE_INDEX).kind,
+        eq flatbuffer::FieldKind::Scalar {
+            scalar_type: ScalarType::U32,
+            default: ScalarValue::U32(0),
+        }
+    );
+}
+
+#[test]
+fn refuses_scalars_of_another_type_without_a_lossy_pair() {
+    let error = compile(schemas::TIME_LOSSY, messages::TIME).expect_err("refuses");
+
+    assert_that!(error.path, eq "sec");
+    assert_that!(
+        error.refusal,
+        eq Refusal::Mismatch { member: "int32".into(), field: "UInt".into() }
+    );
+}
+
+#[test]
+fn scales_the_member_of_a_pair_with_a_factor() {
+    const NANOSEC_VALUE_INDEX: ValueIndex = ValueIndex(1);
+    const FACTOR: u32 = 1000;
+
+    let overlays = overlays::parse(overlays::TIME_SCALED);
+
+    let compiled = compile_with(&overlays, schemas::TIME, messages::TIME).expect("compiles");
+
+    assert_that!(
+        compiled.cdr.member(NANOSEC_VALUE_INDEX).kind,
+        eq cdr::MemberKind::ScaledScalar { scalar_type: ScalarType::U32, factor: FACTOR }
+    );
+    assert_that!(
+        compiled.flatbuffer.field(NANOSEC_VALUE_INDEX).kind,
+        eq flatbuffer::FieldKind::Scalar {
+            scalar_type: ScalarType::U32,
+            default: ScalarValue::U32(0),
+        }
+    );
+}
+
+#[test]
+fn refuses_a_factor_on_a_member_that_is_not_an_integer() {
+    let overlays = overlays::parse(overlays::CHANNEL_FLOAT32_SCALED);
+
+    let error = compile_with(
+        &overlays,
+        schemas::CHANNEL_FLOAT32,
+        messages::CHANNEL_FLOAT32,
+    )
+    .expect_err("refuses");
+
+    assert_that!(error.path, eq "values");
+    assert_that!(error.refusal, eq Refusal::UnscalableMember);
+}
+
+#[test]
+fn adds_a_constant_member_to_the_cdr_only() {
+    const SEC_VALUE_INDEX: ValueIndex = ValueIndex(0);
+    const NANOSEC_CONSTANT_INDEX: ConstantIndex = ConstantIndex(0);
+    const NANOSEC: u32 = 5;
+
+    let overlays = overlays::parse(overlays::TIME_CONSTANT_MEMBER);
+
+    let compiled = compile_with(&overlays, schemas::TIME, messages::TIME).expect("compiles");
+
+    assert_that!(compiled.model.values, eq vec![Kind::Scalar(ScalarType::I32)]);
+    assert_that!(compiled.cdr.constants, eq vec![Constant::Scalar(ScalarValue::U32(NANOSEC))]);
+    assert_that!(
+        compiled.cdr.order,
+        eq vec![
+            cdr::OrderEntry::Value(SEC_VALUE_INDEX),
+            cdr::OrderEntry::Constant(NANOSEC_CONSTANT_INDEX),
+        ]
+    );
+}
+
+#[test]
+fn adds_a_constant_field_to_its_table() {
+    const ROOT_TABLE_INDEX: flatbuffer::TableIndex = flatbuffer::TableIndex(0);
+    const NANOSEC: u32 = 7;
+
+    let overlays = overlays::parse(overlays::TIME_CONSTANTS);
+
+    let compiled = compile_with(&overlays, schemas::TIME, messages::TIME).expect("compiles");
+
+    assert_that!(
+        compiled.flatbuffer.constants,
+        eq vec![flatbuffer::ConstantField {
+            slot: flatbuffer::Slot {
+                table: ROOT_TABLE_INDEX,
+                vtable_offset: time::Time::VT_NANOSEC,
+            },
+            constant: Constant::Scalar(ScalarValue::U32(NANOSEC)),
+        }]
+    );
+}
+
+#[test]
+fn adds_a_constant_member_of_a_message_that_a_struct_holds() {
+    const SEC_VALUE_INDEX: ValueIndex = ValueIndex(0);
+    const FRAME_ID_VALUE_INDEX: ValueIndex = ValueIndex(1);
+    const NANOSEC_CONSTANT_INDEX: ConstantIndex = ConstantIndex(0);
+    const NANOSEC: u32 = 5;
+
+    let overlays = overlays::parse(overlays::TIME_CONSTANT_MEMBER);
+
+    let compiled =
+        compile_with(&overlays, schemas::HEADER_STRUCT, messages::HEADER).expect("compiles");
+
+    assert_that!(
+        compiled.cdr.order,
+        eq vec![
+            cdr::OrderEntry::Value(SEC_VALUE_INDEX),
+            cdr::OrderEntry::Constant(NANOSEC_CONSTANT_INDEX),
+            cdr::OrderEntry::Value(FRAME_ID_VALUE_INDEX),
+        ]
+    );
+    assert_that!(compiled.cdr.constants, eq vec![Constant::Scalar(ScalarValue::U32(NANOSEC))]);
+}
+
+#[test]
+fn refuses_a_constant_field_of_a_struct() {
+    let overlays = overlays::parse(overlays::TIME_CONSTANTS);
+
+    let error =
+        compile_with(&overlays, schemas::HEADER_STRUCT, messages::HEADER).expect_err("refuses");
+
+    assert_that!(error.path, eq "stamp.nanosec");
+    assert_that!(error.refusal, eq Refusal::ConstantInStruct);
+}
+
+#[test]
+fn refuses_a_constant_of_another_kind_than_its_member() {
+    let overlays = overlays::parse(overlays::TIME_CONSTANT_OF_ANOTHER_KIND);
+
+    let error = compile_with(&overlays, schemas::TIME, messages::TIME).expect_err("refuses");
+
+    assert_that!(error.path, eq "nanosec");
+    assert_that!(error.refusal, eq Refusal::ConstantMismatch);
+}
+
+#[test]
+fn refuses_a_constant_outside_the_range_of_its_member() {
+    let overlays = overlays::parse(overlays::TIME_CONSTANT_OUT_OF_RANGE);
+
+    let error = compile_with(&overlays, schemas::TIME, messages::TIME).expect_err("refuses");
+
+    assert_that!(error.path, eq "nanosec");
+    assert_that!(error.refusal, eq Refusal::ConstantMismatch);
+}
+
+#[test]
+fn adds_one_table_for_the_fields_a_path_leads_to() {
+    const ROOT_TABLE: flatbuffer::TableIndex = flatbuffer::TableIndex(0);
+    const PARTS_TABLE: usize = 1;
+
+    let overlays = overlays::parse(overlays::TIME_NESTED);
+
+    let compiled = compile_with(&overlays, schemas::TIME_NESTED, messages::TIME).expect("compiles");
+
+    assert_that!(compiled.flatbuffer.tables, len 2);
+    assert_that!(
+        compiled.flatbuffer.tables[PARTS_TABLE].placement,
+        eq flatbuffer::TablePlacement::Nested(flatbuffer::Slot {
+            table: ROOT_TABLE,
+            vtable_offset: time_nested::Time::VT_PARTS,
+        })
+    );
+    assert_that!(
+        compiled.flatbuffer.tables[PARTS_TABLE].values,
+        eq vec![ValueIndex(0), ValueIndex(1)]
+    );
+}
+
+#[test]
+fn adds_one_struct_for_the_fields_a_path_leads_to() {
+    let overlays = overlays::parse(overlays::TIME_NESTED);
+
+    let compiled =
+        compile_with(&overlays, schemas::TIME_NESTED_STRUCT, messages::TIME).expect("compiles");
+
+    assert_that!(compiled.flatbuffer.structs, len 1);
+    assert_that!(
+        compiled.flatbuffer.structs[0].values,
+        eq vec![ValueIndex(0), ValueIndex(1)]
+    );
+}
+
+#[test]
+fn refuses_a_path_through_a_field_that_holds_no_table_or_struct() {
+    let overlays = overlays::parse(overlays::TIME_PATH_THROUGH_A_SCALAR);
+
+    let error = compile_with(&overlays, schemas::TIME, messages::TIME).expect_err("refuses");
+
+    assert_that!(error.path, eq "sec");
+    assert_that!(error.refusal, eq Refusal::MissingField);
 }

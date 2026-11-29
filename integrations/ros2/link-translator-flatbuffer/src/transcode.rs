@@ -10,8 +10,6 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use core::convert::Infallible;
-
 use flatbuffers::{Allocator, FlatBufferBuilder};
 use iceoryx2_integrations_ros2_link_adapter::cdr::writer;
 use iceoryx2_link_backend::wire::region::ForwardRegion;
@@ -83,7 +81,7 @@ pub fn cdr_to_flatbuffer<A: Allocator>(
     compiled: &Compiled,
     cdr: &[u8],
     builder: &mut FlatBufferBuilder<'_, A>,
-) -> Result<(), FormatError<cdr::ReadError, Infallible>> {
+) -> Result<(), FormatError<cdr::ReadError, flatbuffer::WriteError>> {
     let origin = origin!("cdr_to_flatbuffer");
 
     let location = match cdr::locate(&compiled.cdr, cdr) {
@@ -128,6 +126,15 @@ fn transcode<V: MessageView, W: MessageWriter>(
                     when transcode_value(model, index, view, writer),
                     "Unable to transcode the value {}", index.0
                 );
+            }
+            Step::Constant(index) => {
+                if let Err(error) = writer.write_constant(index) {
+                    fail!(
+                        from origin,
+                        with FormatError::Write(error),
+                        "Unable to write the constant {}", index.0
+                    );
+                }
             }
             Step::Open(scope) => {
                 if let Err(error) = writer.open_scope(scope) {

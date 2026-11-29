@@ -10,6 +10,32 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+use iceoryx2_log::{fail, origin};
+
+/// A value that the type it is converted to cannot represent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OutOfRange;
+
+impl core::fmt::Display for OutOfRange {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "OutOfRange")
+    }
+}
+
+impl core::error::Error for OutOfRange {}
+
+/// A value that is not a multiple of the factor it is divided by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotAMultiple;
+
+impl core::fmt::Display for NotAMultiple {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "NotAMultiple")
+    }
+}
+
+impl core::error::Error for NotAMultiple {}
+
 /// Describes the values that appear within a message.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Model {
@@ -37,6 +63,10 @@ pub struct ValueIndex(pub u16);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModelIndex(pub u16);
 
+/// The position of a constant in the layout of a format.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConstantIndex(pub u16);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Scalar(ScalarType),
@@ -55,6 +85,12 @@ pub enum Kind {
         model: ModelIndex,
         number_of_elements: u32,
     },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Constant {
+    Scalar(ScalarValue),
+    String(String),
 }
 
 /// The interface to retrieve the values described by the model.
@@ -143,6 +179,9 @@ pub trait MessageWriter {
     /// Writes the bytes of the string value at `index`.
     fn write_string(&mut self, index: ValueIndex, bytes: &[u8]) -> Result<(), Self::Error>;
 
+    /// Writes the constant at `index` of the layout of the writer.
+    fn write_constant(&mut self, index: ConstantIndex) -> Result<(), Self::Error>;
+
     /// Writes the elements of the scalar sequence or scalar array value at
     /// `index`.
     ///
@@ -199,6 +238,8 @@ pub trait MessageWriter {
 pub enum Step<S> {
     /// Write the value at the index.
     Value(ValueIndex),
+    /// Write the constant at the index. Nothing is read for it.
+    Constant(ConstantIndex),
     Open(S),
     Close(S),
 }
@@ -227,6 +268,14 @@ pub enum ScalarType {
 }
 
 impl ScalarType {
+    pub fn is_integer(self) -> bool {
+        !matches!(self, ScalarType::Bool | ScalarType::F32 | ScalarType::F64)
+    }
+
+    pub fn is_float(self) -> bool {
+        matches!(self, ScalarType::F32 | ScalarType::F64)
+    }
+
     pub fn number_of_bytes(self) -> usize {
         match self {
             ScalarType::Bool | ScalarType::U8 | ScalarType::I8 => 1,
@@ -253,6 +302,119 @@ pub enum ScalarValue {
 }
 
 impl ScalarValue {
+    pub fn scalar_type(self) -> ScalarType {
+        match self {
+            ScalarValue::Bool(_) => ScalarType::Bool,
+            ScalarValue::U8(_) => ScalarType::U8,
+            ScalarValue::I8(_) => ScalarType::I8,
+            ScalarValue::U16(_) => ScalarType::U16,
+            ScalarValue::I16(_) => ScalarType::I16,
+            ScalarValue::U32(_) => ScalarType::U32,
+            ScalarValue::I32(_) => ScalarType::I32,
+            ScalarValue::U64(_) => ScalarType::U64,
+            ScalarValue::I64(_) => ScalarType::I64,
+            ScalarValue::F32(_) => ScalarType::F32,
+            ScalarValue::F64(_) => ScalarType::F64,
+        }
+    }
+
+    /// Converts the value into the type `target`.
+    ///
+    /// An integer converts into another integer type and a float into the
+    /// other float type. Fails when an integer is outside the range of `target`.
+    pub fn convert(self, target: ScalarType) -> Result<Self, OutOfRange> {
+        let origin = origin!("ScalarValue::convert");
+
+        if self.scalar_type() == target {
+            return Ok(self);
+        }
+        let converted = match (self, target) {
+            (ScalarValue::F32(value), ScalarType::F64) => Some(ScalarValue::F64(value.into())),
+            (ScalarValue::F64(value), ScalarType::F32) => Some(ScalarValue::F32(value as f32)),
+            (value, target) => ScalarValue::from_i128(value.to_i128(), target),
+        };
+        match converted {
+            Some(value) => Ok(value),
+            None => {
+                fail!(
+                    from origin,
+                    with OutOfRange,
+                    "The value {:?} is outside the range of {:?}", self, target
+                );
+            }
+        }
+    }
+
+    /// Multiplies the integer by `factor` into the type `target`.
+    ///
+    /// Fails when the product is outside the range of `target`.
+    pub fn multiply(self, target: ScalarType, factor: u32) -> Result<Self, OutOfRange> {
+        let origin = origin!("ScalarValue::multiply");
+
+        match ScalarValue::from_i128(self.to_i128() * i128::from(factor), target) {
+            Some(value) => Ok(value),
+            None => {
+                fail!(
+                    from origin,
+                    with OutOfRange,
+                    "The value {:?} times {} is outside the range of {:?}", self, factor, target
+                );
+            }
+        }
+    }
+
+    /// Divides the integer by `factor`, keeping its type.
+    ///
+    /// Fails when the integer is not a multiple of `factor`.
+    pub fn divide(self, factor: u32) -> Result<Self, NotAMultiple> {
+        let origin = origin!("ScalarValue::divide");
+
+        let integer = self.to_i128();
+        let factor = i128::from(factor);
+        if integer % factor != 0 {
+            fail!(
+                from origin,
+                with NotAMultiple,
+                "The value {:?} is not a multiple of {}", self, factor
+            );
+        }
+
+        Ok(ScalarValue::from_i128(integer / factor, self.scalar_type())
+            .expect("a quotient is in the range of its dividend"))
+    }
+
+    fn to_i128(self) -> i128 {
+        match self {
+            ScalarValue::U8(value) => value.into(),
+            ScalarValue::I8(value) => value.into(),
+            ScalarValue::U16(value) => value.into(),
+            ScalarValue::I16(value) => value.into(),
+            ScalarValue::U32(value) => value.into(),
+            ScalarValue::I32(value) => value.into(),
+            ScalarValue::U64(value) => value.into(),
+            ScalarValue::I64(value) => value.into(),
+            ScalarValue::Bool(_) | ScalarValue::F32(_) | ScalarValue::F64(_) => {
+                unreachable!("only an integer converts into an integer")
+            }
+        }
+    }
+
+    fn from_i128(integer: i128, target: ScalarType) -> Option<Self> {
+        Some(match target {
+            ScalarType::U8 => ScalarValue::U8(integer.try_into().ok()?),
+            ScalarType::I8 => ScalarValue::I8(integer.try_into().ok()?),
+            ScalarType::U16 => ScalarValue::U16(integer.try_into().ok()?),
+            ScalarType::I16 => ScalarValue::I16(integer.try_into().ok()?),
+            ScalarType::U32 => ScalarValue::U32(integer.try_into().ok()?),
+            ScalarType::I32 => ScalarValue::I32(integer.try_into().ok()?),
+            ScalarType::U64 => ScalarValue::U64(integer.try_into().ok()?),
+            ScalarType::I64 => ScalarValue::I64(integer.try_into().ok()?),
+            ScalarType::Bool | ScalarType::F32 | ScalarType::F64 => {
+                unreachable!("an integer only converts into an integer")
+            }
+        })
+    }
+
     /// The little-endian bytes of the value, followed by zeros.
     pub fn to_le_bytes(self) -> [u8; 8] {
         let mut bytes = [0; 8];
@@ -339,6 +501,7 @@ impl ScalarValue {
 /// source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScalarElements<'a> {
+    pub scalar_type: ScalarType,
     pub bytes: &'a [u8],
     pub byte_order: ByteOrder,
 }

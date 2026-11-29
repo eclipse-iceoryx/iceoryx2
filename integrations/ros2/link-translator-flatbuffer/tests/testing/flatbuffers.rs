@@ -20,6 +20,7 @@ use ros_env::std_msgs::msg::rmw::{Header, MultiArrayDimension};
 
 use crate::schemas::channel_float32::sensor_msgs::msg as channel_float32;
 use crate::schemas::joint_state::sensor_msgs::msg as joint_state;
+use crate::schemas::joint_state_flat::sensor_msgs::msg as joint_state_flat;
 use crate::schemas::multi_array_dimension::std_msgs::msg as multi_array_dimension;
 use crate::schemas::pose_array::geometry_msgs::msg as pose_array;
 use crate::schemas::pose_array_struct::geometry_msgs::msg as pose_array_struct;
@@ -400,6 +401,69 @@ pub fn pose_array_flatbuffer_with_struct_poses(message: &PoseArray) -> Vec<u8> {
         &pose_array_struct::PoseArrayArgs {
             header: Some(header),
             poses: Some(poses),
+        },
+    );
+    builder.finish_minimal(root);
+    builder.finished_data().to_vec()
+}
+
+pub fn joint_state_flatbuffer_with_a_flat_header(message: &JointState) -> Vec<u8> {
+    let mut builder = FlatBufferBuilder::new();
+    let frame_id = builder.create_string(&message.header.frame_id.to_string());
+    let names: Vec<_> = message
+        .name
+        .as_slice()
+        .iter()
+        .map(|name| builder.create_string(&name.to_string()))
+        .collect();
+    let name = builder.create_vector(&names);
+    let position = builder.create_vector(message.position.as_slice());
+    let velocity = builder.create_vector(message.velocity.as_slice());
+    let effort = builder.create_vector(message.effort.as_slice());
+    let root = joint_state_flat::JointState::create(
+        &mut builder,
+        &joint_state_flat::JointStateArgs {
+            sec: message.header.stamp.sec,
+            nanosec: message.header.stamp.nanosec,
+            frame_id: Some(frame_id),
+            name: Some(name),
+            position: Some(position),
+            velocity: Some(velocity),
+            effort: Some(effort),
+        },
+    );
+    builder.finish_minimal(root);
+    builder.finished_data().to_vec()
+}
+
+pub fn pose_stamped_flatbuffer_with_a_flat_pose(message: &PoseStamped) -> Vec<u8> {
+    let mut builder = FlatBufferBuilder::new();
+    let frame_id = builder.create_string(&message.header.frame_id.to_string());
+    let stamp = schemas::pose_stamped_flat::builtin_interfaces::msg::Time::new(
+        message.header.stamp.sec,
+        message.header.stamp.nanosec,
+    );
+    let header = schemas::pose_stamped_flat::std_msgs::msg::Header::create(
+        &mut builder,
+        &schemas::pose_stamped_flat::std_msgs::msg::HeaderArgs {
+            stamp: Some(&stamp),
+            frame_id: Some(frame_id),
+        },
+    );
+    let pose = schemas::pose_stamped_flat::geometry_msgs::msg::Pose::new(
+        message.pose.position.x,
+        message.pose.position.y,
+        message.pose.position.z,
+        message.pose.orientation.x,
+        message.pose.orientation.y,
+        message.pose.orientation.z,
+        message.pose.orientation.w,
+    );
+    let root = schemas::pose_stamped_flat::geometry_msgs::msg::PoseStamped::create(
+        &mut builder,
+        &schemas::pose_stamped_flat::geometry_msgs::msg::PoseStampedArgs {
+            header: Some(header),
+            pose: Some(&pose),
         },
     );
     builder.finish_minimal(root);

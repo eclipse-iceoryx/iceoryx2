@@ -27,12 +27,15 @@ use iceoryx2_link_backend::service_description::{
 use iceoryx2_log::{fail, origin};
 
 use crate::CompileError;
+use crate::overlay::Overlays;
 use crate::transcoder::FlatbufferTranscoder;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TranslationError {
     NotAFlatbuffer,
     InvalidRootType,
+    /// The overlay of the schema's root type names no ROS 2 type.
+    InvalidOverlayType,
     TypeNameTooLong,
     NoSchemaPath,
     SchemaNotFound,
@@ -64,6 +67,35 @@ impl From<HeaderError> for TranslationError {
 pub struct FlatbufferTranslator {
     pub header: MirroredHeader,
     pub schema_path: Option<Path>,
+    pub overlays: Overlays,
+}
+
+impl FlatbufferTranslator {
+    /// The ROS 2 message type that the root type `root_type` translates to.
+    fn message_type(&self, root_type: &str) -> Result<TypeName, TranslationError> {
+        let origin = origin!("FlatbufferTranslator::message_type");
+
+        match self.overlays.ros2(root_type) {
+            Some(ros2) => {
+                let type_name = fail!(
+                    from origin,
+                    when TypeName::new(ros2),
+                    with TranslationError::InvalidOverlayType,
+                    "The overlay of the root type '{}' names '{}' which is no ROS 2 type", root_type, ros2
+                );
+                Ok(type_name)
+            }
+            None => ros_type_name(root_type),
+        }
+    }
+
+    /// The root type that the ROS 2 message type `message_type` translates to.
+    fn root_type(&self, message_type: &str) -> String {
+        match self.overlays.flatbuffer(message_type) {
+            Some(flatbuffer) => flatbuffer.to_string(),
+            None => message_type.replace('/', "."),
+        }
+    }
 }
 
 impl Translator<SampleShape> for FlatbufferTranslator {
@@ -82,7 +114,7 @@ impl Translator<SampleShape> for FlatbufferTranslator {
                 "No flatbuffer schema search path is configured to look up a schema for '{}' in", type_name
             );
         };
-        let schema_type_name = schema_type_name(type_name)?;
+        let schema_type_name = schema_type_name(&self.root_type(type_name))?;
         let file = match find_best_fitting_binary_schema_file(&schema_type_name, schema_path) {
             Ok(Some(file)) => file,
             Ok(None) => {
@@ -116,7 +148,7 @@ impl Translator<SampleShape> for FlatbufferTranslator {
                 );
             }
         };
-        if ros_type_name(schema.root_type())? != remote.type_name {
+        if self.message_type(schema.root_type())? != remote.type_name {
             fail!(
                 from origin,
                 with TranslationError::Mismatch,
@@ -132,7 +164,7 @@ impl Translator<SampleShape> for FlatbufferTranslator {
 
     fn remote(&self, local: &LocalTypes<SampleShape>) -> Result<MessageType, Self::Error> {
         let schema = flatbuffer_schema(local)?;
-        let type_name = ros_type_name(schema.root_type())?;
+        let type_name = self.message_type(schema.root_type())?;
 
         Ok(MessageType { type_name })
     }
@@ -145,7 +177,7 @@ impl Translator<SampleShape> for FlatbufferTranslator {
         let origin = origin!("FlatbufferTranslator::transcoders");
 
         let schema = flatbuffer_schema(local)?;
-        let type_name = ros_type_name(schema.root_type())?;
+        let type_name = self.message_type(schema.root_type())?;
         if type_name != remote.type_name {
             fail!(
                 from origin,
@@ -163,7 +195,7 @@ impl Translator<SampleShape> for FlatbufferTranslator {
                 );
             }
         };
-        let compiled = match crate::compile(schema, &typesupport) {
+        let compiled = match crate::compile(schema, &typesupport, &self.overlays) {
             Ok(compiled) => compiled,
             Err(error) => {
                 fail!(
@@ -231,27 +263,23 @@ fn ros_type_name(root_type: &str) -> Result<TypeName, TranslationError> {
     Ok(type_name)
 }
 
-/// The schema type name of the root type that names the ROS 2 type
-/// `type_name`, the namespace `sensor_msgs.msg` and the name `JointState`
-/// for `sensor_msgs/msg/JointState`.
-fn schema_type_name(type_name: &str) -> Result<SchemaTypeName, TranslationError> {
+/// The namespace and the name of `root_type` as a schema.
+fn schema_type_name(root_type: &str) -> Result<SchemaTypeName, TranslationError> {
     let origin = origin!("schema_type_name");
 
-    let (namespace, name) = type_name
-        .rsplit_once('/')
-        .expect("a ROS 2 type name has a package and a kind");
-    let Ok(namespace) = namespace.replace('/', ".").parse() else {
+    let (namespace, name) = root_type.rsplit_once('.').unwrap_or(("", root_type));
+    let Ok(namespace) = namespace.parse() else {
         fail!(
             from origin,
             with TranslationError::TypeNameTooLong,
-            "The namespace of '{}' does not fit into a schema type name", type_name
+            "The namespace of '{}' does not fit into a schema type name", root_type
         );
     };
     let Ok(name) = name.parse() else {
         fail!(
             from origin,
             with TranslationError::TypeNameTooLong,
-            "The name of '{}' does not fit into a schema type name", type_name
+            "The name of '{}' does not fit into a schema type name", root_type
         );
     };
 

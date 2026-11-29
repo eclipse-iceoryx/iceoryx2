@@ -880,6 +880,8 @@ dependencies = [
  "r2r_rcl",
  "ros-env",
  "rosidl_runtime_rs",
+ "serde",
+ "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]

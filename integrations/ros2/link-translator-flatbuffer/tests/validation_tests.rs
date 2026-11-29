@@ -19,16 +19,21 @@ use iceoryx2_integrations_ros2_link_adapter::mapping::static_mapping::{
     RosServiceSettings, RosTopicSettings, ServiceEntry, TopicEntry,
 };
 use iceoryx2_integrations_ros2_link_adapter::{QosProfile, TopicName, TypeName};
-use iceoryx2_integrations_ros2_link_translator_flatbuffer::{TypeMismatch, type_mismatches};
+use iceoryx2_integrations_ros2_link_translator_flatbuffer::{
+    Overlays, TypeMismatch, type_mismatches,
+};
 use iceoryx2_link_backend::service_description::{
     PublishSubscribeSettings, RequestResponseSettings,
 };
+
+use crate::testing::overlays;
 
 const SERVICE_NAME: &str = "JointReadings";
 const JOINT_STATE: &str = "iox2::Flatbuffer<sensor_msgs.msg.JointState>";
 const JOINT_STATE_TYPE: &str = "sensor_msgs/msg/JointState";
 const POSE_STAMPED_TYPE: &str = "geometry_msgs/msg/PoseStamped";
 const BARE_MARKER: &str = "iox2::Flatbuffer";
+const POSE_IN_FRAME: &str = "iox2::Flatbuffer<foxglove.PoseInFrame>";
 const ADD_TWO_INTS_REQUEST: &str = "iox2::Flatbuffer<example_interfaces.srv.AddTwoInts_Request>";
 const ADD_TWO_INTS_RESPONSE: &str = "iox2::Flatbuffer<example_interfaces.srv.AddTwoInts_Response>";
 const ADD_TWO_INTS_TYPE: &str = "example_interfaces/srv/AddTwoInts";
@@ -76,7 +81,7 @@ fn config(entries: Vec<Entry>) -> Config {
 fn an_entry_whose_root_type_names_its_ros2_type_passes() {
     let config = config(vec![topic_entry(JOINT_STATE, JOINT_STATE_TYPE)]);
 
-    let mismatches = type_mismatches(&config);
+    let mismatches = type_mismatches(&config, &Overlays::default());
 
     assert_that!(mismatches, len 0);
 }
@@ -85,7 +90,7 @@ fn an_entry_whose_root_type_names_its_ros2_type_passes() {
 fn an_entry_whose_root_type_names_another_ros2_type_is_reported() {
     let config = config(vec![topic_entry(JOINT_STATE, POSE_STAMPED_TYPE)]);
 
-    let mismatches = type_mismatches(&config);
+    let mismatches = type_mismatches(&config, &Overlays::default());
 
     assert_that!(
         mismatches,
@@ -101,7 +106,7 @@ fn an_entry_whose_root_type_names_another_ros2_type_is_reported() {
 fn an_entry_whose_payload_type_names_no_root_type_is_reported() {
     let config = config(vec![topic_entry(BARE_MARKER, JOINT_STATE_TYPE)]);
 
-    let mismatches = type_mismatches(&config);
+    let mismatches = type_mismatches(&config, &Overlays::default());
 
     assert_that!(
         mismatches,
@@ -115,7 +120,7 @@ fn an_entry_whose_payload_type_names_no_root_type_is_reported() {
 fn an_entry_whose_payload_is_no_flatbuffer_is_not_checked() {
     let config = config(vec![topic_entry(POSE_STAMPED_TYPE, JOINT_STATE_TYPE)]);
 
-    let mismatches = type_mismatches(&config);
+    let mismatches = type_mismatches(&config, &Overlays::default());
 
     assert_that!(mismatches, len 0);
 }
@@ -128,7 +133,7 @@ fn a_service_entry_whose_root_types_name_its_ros2_type_passes() {
         ADD_TWO_INTS_TYPE,
     )]);
 
-    let mismatches = type_mismatches(&config);
+    let mismatches = type_mismatches(&config, &Overlays::default());
 
     assert_that!(mismatches, len 0);
 }
@@ -141,7 +146,7 @@ fn a_service_entry_is_reported_per_disagreeing_side() {
         ADD_TWO_INTS_TYPE,
     )]);
 
-    let mismatches = type_mismatches(&config);
+    let mismatches = type_mismatches(&config, &Overlays::default());
 
     assert_that!(
         mismatches,
@@ -168,7 +173,46 @@ fn every_entry_is_checked() {
         topic_entry(JOINT_STATE, POSE_STAMPED_TYPE),
     ]);
 
-    let mismatches = type_mismatches(&config);
+    let mismatches = type_mismatches(&config, &Overlays::default());
 
     assert_that!(mismatches, len 2);
+}
+
+#[test]
+fn an_entry_whose_root_type_an_overlay_names_for_its_ros2_type_passes() {
+    let config = config(vec![topic_entry(POSE_IN_FRAME, POSE_STAMPED_TYPE)]);
+    let overlays = overlays::parse(overlays::POSE_STAMPED_AS_POSE_IN_FRAME);
+
+    let mismatches = type_mismatches(&config, &overlays);
+
+    assert_that!(mismatches, len 0);
+}
+
+#[test]
+fn an_entry_whose_root_type_an_overlay_names_for_another_ros2_type_is_reported() {
+    let config = config(vec![topic_entry(POSE_IN_FRAME, JOINT_STATE_TYPE)]);
+    let overlays = overlays::parse(overlays::POSE_STAMPED_AS_POSE_IN_FRAME);
+
+    let mismatches = type_mismatches(&config, &overlays);
+
+    assert_that!(
+        mismatches,
+        eq vec![TypeMismatch::Disagrees {
+            service_name: service_name(),
+            payload_type: POSE_IN_FRAME.to_string(),
+            ros2_type: JOINT_STATE_TYPE.to_string(),
+        }]
+    );
+}
+
+#[test]
+fn an_entry_of_an_overlaid_ros2_type_still_passes_by_name() {
+    const POSE_STAMPED: &str = "iox2::Flatbuffer<geometry_msgs.msg.PoseStamped>";
+
+    let config = config(vec![topic_entry(POSE_STAMPED, POSE_STAMPED_TYPE)]);
+    let overlays = overlays::parse(overlays::POSE_STAMPED_AS_POSE_IN_FRAME);
+
+    let mismatches = type_mismatches(&config, &overlays);
+
+    assert_that!(mismatches, len 0);
 }

@@ -10,14 +10,16 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use crate::model::{ModelIndex, ScalarType, ValueIndex};
+use crate::model::{Constant, ConstantIndex, ModelIndex, ScalarType, ValueIndex};
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Layout {
     /// By value index.
     pub members: Vec<MemberEntry>,
+    /// By constant index.
+    pub constants: Vec<Constant>,
     /// By order in CDR bytes.
-    pub order: Vec<ValueIndex>,
+    pub order: Vec<OrderEntry>,
     /// By model index.
     pub repeated: Vec<Layout>,
 }
@@ -27,14 +29,32 @@ impl Layout {
         &self.members[usize::from(index.0)]
     }
 
+    pub fn constant(&self, index: ConstantIndex) -> &Constant {
+        &self.constants[usize::from(index.0)]
+    }
+
     pub fn repeated(&self, index: ModelIndex) -> &Layout {
         &self.repeated[usize::from(index.0)]
+    }
+
+    /// Adds `constant` as the next member in the CDR bytes.
+    pub(crate) fn add_constant(&mut self, constant: Constant) {
+        self.constants.push(constant);
+        self.order.push(OrderEntry::Constant(ConstantIndex(
+            (self.constants.len() - 1) as u16,
+        )));
     }
 }
 
 /// CDR is flat with no value scopes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scope {}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrderEntry {
+    Value(ValueIndex),
+    Constant(ConstantIndex),
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MemberEntry {
@@ -44,6 +64,10 @@ pub struct MemberEntry {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MemberKind {
     Scalar(ScalarType),
+    ScaledScalar {
+        scalar_type: ScalarType,
+        factor: u32,
+    },
     String,
     ScalarSequence(ScalarType),
     ScalarArray {

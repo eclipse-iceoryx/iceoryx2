@@ -17,7 +17,8 @@ use r2r_rcl::rosidl_typesupport_introspection_c__MessageMember as MessageMember;
 use super::pairing::Pair;
 use super::{Refusal, introspection, schema};
 use crate::flatbuffer::FieldPlacement;
-use crate::model::Kind;
+use crate::model::{Constant, Kind, ScalarType, ScalarValue};
+use crate::overlay::Value;
 use crate::{cdr, flatbuffer};
 
 /// What a member and the field it is paired with hold together.
@@ -61,7 +62,8 @@ fn table_field<'a>(
 ) -> Result<Resolved<'a>, Refusal> {
     let origin = origin!("compile::resolve::table_field");
 
-    let Pair { member, field, .. } = *pair;
+    let member = pair.member_path.member;
+    let field = pair.field_path.field;
 
     if member.type_id_ == introspection::MESSAGE && member.is_array_ {
         let Some(element) = schema::element_object(schema, field) else {
@@ -104,7 +106,8 @@ fn struct_field<'a>(
 ) -> Result<Resolved<'a>, Refusal> {
     let origin = origin!("compile::resolve::struct_field");
 
-    let Pair { member, field, .. } = *pair;
+    let member = pair.member_path.member;
+    let field = pair.field_path.field;
 
     // A struct holds a nested message only as a nested struct.
     if member.type_id_ == introspection::MESSAGE && !member.is_array_ {
@@ -124,7 +127,12 @@ fn struct_field<'a>(
 }
 
 fn value<'a>(pair: &Pair<'_>) -> Result<Resolved<'a>, Refusal> {
-    let (kind, member_kind, field_kind) = kinds(pair.member, pair.field)?;
+    let (kind, member_kind, field_kind) = kinds(
+        pair.member_path.member,
+        pair.field_path.field,
+        pair.lossy,
+        pair.factor,
+    )?;
 
     Ok(Resolved::Value {
         kind,
@@ -140,6 +148,8 @@ fn value<'a>(pair: &Pair<'_>) -> Result<Resolved<'a>, Refusal> {
 fn kinds(
     member: &MessageMember,
     field: reflection::Field<'_>,
+    lossy: bool,
+    factor: Option<u32>,
 ) -> Result<(Kind, cdr::MemberKind, flatbuffer::FieldKind), Refusal> {
     let origin = origin!("compile::resolve::kinds");
 
@@ -160,7 +170,7 @@ fn kinds(
         && let Some(member_type) = introspection::scalar_type(member)
     {
         return match schema::element_scalar_type(field) {
-            Some(field_type) if member_type == field_type => Ok((
+            Some(field_type) if scalars_fit(member_type, field_type, lossy) => Ok((
                 Kind::ScalarSequence(field_type),
                 cdr::MemberKind::ScalarSequence(member_type),
                 flatbuffer::FieldKind::ScalarVector(field_type),
@@ -181,27 +191,37 @@ fn kinds(
         && let Some(member_type) = introspection::scalar_type(member)
     {
         let number_of_elements = member.array_size_ as u32;
-        let kind = Kind::ScalarArray {
-            scalar_type: member_type,
-            number_of_elements,
-        };
         let member_kind = cdr::MemberKind::ScalarArray {
             scalar_type: member_type,
             number_of_elements,
         };
-        if schema::element_scalar_type(field) == Some(member_type) {
-            let field_kind = flatbuffer::FieldKind::ScalarVector(member_type);
+        if let Some(field_type) = schema::element_scalar_type(field)
+            && scalars_fit(member_type, field_type, lossy)
+        {
+            let kind = Kind::ScalarArray {
+                scalar_type: field_type,
+                number_of_elements,
+            };
+            let field_kind = flatbuffer::FieldKind::ScalarVector(field_type);
             return Ok((kind, member_kind, field_kind));
         }
         return match schema::scalar_array(field) {
-            Some(array) if array == (member_type, number_of_elements) => Ok((
-                kind,
-                member_kind,
-                flatbuffer::FieldKind::ScalarArray {
-                    scalar_type: member_type,
-                    number_of_elements,
-                },
-            )),
+            Some((field_type, number_of_field_elements))
+                if number_of_field_elements == number_of_elements
+                    && scalars_fit(member_type, field_type, lossy) =>
+            {
+                Ok((
+                    Kind::ScalarArray {
+                        scalar_type: field_type,
+                        number_of_elements,
+                    },
+                    member_kind,
+                    flatbuffer::FieldKind::ScalarArray {
+                        scalar_type: field_type,
+                        number_of_elements,
+                    },
+                ))
+            }
             _ => {
                 fail!(
                     from origin,
@@ -257,14 +277,22 @@ fn kinds(
         introspection::scalar_type(member),
         schema::scalar_type(field),
     ) {
-        (Some(member_type), Some(field_type)) if member_type == field_type => Ok((
-            Kind::Scalar(field_type),
-            cdr::MemberKind::Scalar(member_type),
-            flatbuffer::FieldKind::Scalar {
-                scalar_type: field_type,
-                default: schema::default_value(field, field_type),
-            },
-        )),
+        (Some(member_type), Some(field_type)) if scalars_fit(member_type, field_type, lossy) => {
+            Ok((
+                Kind::Scalar(field_type),
+                match factor {
+                    Some(factor) => cdr::MemberKind::ScaledScalar {
+                        scalar_type: member_type,
+                        factor,
+                    },
+                    None => cdr::MemberKind::Scalar(member_type),
+                },
+                flatbuffer::FieldKind::Scalar {
+                    scalar_type: field_type,
+                    default: schema::default_value(field, field_type),
+                },
+            ))
+        }
         _ => {
             fail!(
                 from origin,
@@ -275,9 +303,81 @@ fn kinds(
     }
 }
 
+/// Whether a member of `member_type` fits a field of `field_type`.
+///
+/// The types have to be the same. A lossy pair also accepts two integer types
+/// or the two float types.
+fn scalars_fit(member_type: ScalarType, field_type: ScalarType, lossy: bool) -> bool {
+    member_type == field_type
+        || (lossy
+            && ((member_type.is_integer() && field_type.is_integer())
+                || (member_type.is_float() && field_type.is_float())))
+}
+
 fn mismatch(member: &MessageMember, field: reflection::Field<'_>) -> Refusal {
     Refusal::Mismatch {
         member: introspection::member_type(member),
         field: schema::field_type(field),
+    }
+}
+
+pub(super) fn member_constant(member: &MessageMember, value: &Value) -> Result<Constant, Refusal> {
+    let origin = origin!("compile::resolve::member_constant");
+
+    let constant = match (member.type_id_, value) {
+        _ if member.is_array_ => None,
+        (introspection::STRING, Value::String(string)) => Some(Constant::String(string.clone())),
+        _ => introspection::scalar_type(member)
+            .and_then(|scalar_type| scalar_constant(scalar_type, value))
+            .map(Constant::Scalar),
+    };
+    let Some(constant) = constant else {
+        fail!(
+            from origin,
+            with Refusal::ConstantMismatch,
+            "The constant {:?} is not a value of a {} member", value, introspection::member_type(member)
+        );
+    };
+
+    Ok(constant)
+}
+
+pub(super) fn field_constant(
+    field: reflection::Field<'_>,
+    value: &Value,
+) -> Result<Constant, Refusal> {
+    let origin = origin!("compile::resolve::field_constant");
+
+    let constant = match (field.type_().base_type(), value) {
+        (BaseType::String, Value::String(string)) => Some(Constant::String(string.clone())),
+        _ => schema::scalar_type(field)
+            .and_then(|scalar_type| scalar_constant(scalar_type, value))
+            .map(Constant::Scalar),
+    };
+    let Some(constant) = constant else {
+        fail!(
+            from origin,
+            with Refusal::ConstantMismatch,
+            "The constant {:?} is not a value of a {} field", value, schema::field_type(field)
+        );
+    };
+
+    Ok(constant)
+}
+
+/// The constant `value` as a value of `scalar_type`.
+///
+/// Returns None when the type cannot represent the value.
+fn scalar_constant(scalar_type: ScalarType, value: &Value) -> Option<ScalarValue> {
+    match (scalar_type, value) {
+        (ScalarType::Bool, Value::Bool(value)) => Some(ScalarValue::Bool(*value)),
+        (ScalarType::F32, Value::Float(value)) => Some(ScalarValue::F32(*value as f32)),
+        (ScalarType::F64, Value::Float(value)) => Some(ScalarValue::F64(*value)),
+        (ScalarType::F32, Value::Integer(value)) => Some(ScalarValue::F32(*value as f32)),
+        (ScalarType::F64, Value::Integer(value)) => Some(ScalarValue::F64(*value as f64)),
+        (scalar_type, Value::Integer(value)) if scalar_type.is_integer() => {
+            ScalarValue::I64(*value).convert(scalar_type).ok()
+        }
+        _ => None,
     }
 }

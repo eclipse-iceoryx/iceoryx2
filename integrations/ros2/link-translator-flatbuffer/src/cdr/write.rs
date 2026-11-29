@@ -14,10 +14,10 @@ use iceoryx2_integrations_ros2_link_adapter::cdr::writer;
 use iceoryx2_link_backend::wire::region::{ForwardRegion, ResizeError};
 use iceoryx2_log::{fail, origin};
 
-use super::layout::{Layout, MemberKind, Scope};
+use super::layout::{Layout, MemberKind, OrderEntry, Scope};
 use crate::model::{
-    ByteOrder, ElementOrder, MessageWriter, ScalarElements, ScalarType, ScalarValue, Step,
-    ValueIndex,
+    ByteOrder, Constant, ConstantIndex, ElementOrder, MessageWriter, OutOfRange, ScalarElements,
+    ScalarType, ScalarValue, Step, ValueIndex,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,6 +29,8 @@ pub enum WriteError {
     /// The source of an array holds another number of elements than the
     /// array does.
     ArrayLength { expected: usize, actual: usize },
+    /// The type of a member cannot represent the value of its field.
+    OutOfRange,
 }
 
 impl core::fmt::Display for WriteError {
@@ -74,6 +76,12 @@ impl From<writer::SequenceError> for WriteError {
     }
 }
 
+impl From<OutOfRange> for WriteError {
+    fn from(_: OutOfRange) -> Self {
+        WriteError::OutOfRange
+    }
+}
+
 /// Writes the values of a layout as CDR.
 pub struct Writer<'a, R: ForwardRegion> {
     layout: &'a Layout,
@@ -114,6 +122,32 @@ impl<'a, R: ForwardRegion> MessageWriter for Writer<'a, R> {
     fn write_scalar(&mut self, index: ValueIndex, value: ScalarValue) -> Result<(), WriteError> {
         let origin = origin!("cdr::Writer::write_scalar");
 
+        let value = match self.layout.member(index).kind {
+            MemberKind::Scalar(scalar_type) => fail!(
+                from origin,
+                when value.convert(scalar_type),
+                to WriteError,
+                "The scalar value {} does not fit its member", index.0
+            ),
+            MemberKind::ScaledScalar {
+                scalar_type,
+                factor,
+            } => fail!(
+                from origin,
+                when value.multiply(scalar_type, factor),
+                to WriteError,
+                "The scalar value {} times {} does not fit its member", index.0, factor
+            ),
+            MemberKind::String
+            | MemberKind::ScalarSequence(_)
+            | MemberKind::ScalarArray { .. }
+            | MemberKind::StringSequence
+            | MemberKind::StringArray { .. }
+            | MemberKind::MessageSequence(_)
+            | MemberKind::MessageArray { .. } => {
+                unreachable!("the value is a scalar in the model")
+            }
+        };
         fail!(
             from origin,
             when write_scalar(self.writer, value),
@@ -137,6 +171,18 @@ impl<'a, R: ForwardRegion> MessageWriter for Writer<'a, R> {
         Ok(())
     }
 
+    fn write_constant(&mut self, index: ConstantIndex) -> Result<(), WriteError> {
+        let origin = origin!("cdr::Writer::write_constant");
+
+        fail!(
+            from origin,
+            when write_constant(self.writer, self.layout.constant(index)),
+            "Unable to write the constant {}", index.0
+        );
+
+        Ok(())
+    }
+
     fn write_scalar_elements(
         &mut self,
         index: ValueIndex,
@@ -149,7 +195,6 @@ impl<'a, R: ForwardRegion> MessageWriter for Writer<'a, R> {
                 fail!(
                     from origin,
                     when write_scalar_sequence(self.writer, scalar_type, elements),
-                    to WriteError,
                     "Unable to write the scalar sequence value {}", index.0
                 );
             }
@@ -157,7 +202,7 @@ impl<'a, R: ForwardRegion> MessageWriter for Writer<'a, R> {
                 scalar_type,
                 number_of_elements,
             } => {
-                let actual = elements.bytes.len() / scalar_type.number_of_bytes();
+                let actual = elements.bytes.len() / elements.scalar_type.number_of_bytes();
                 fail!(
                     from origin,
                     when require_array_length(number_of_elements, actual),
@@ -166,11 +211,11 @@ impl<'a, R: ForwardRegion> MessageWriter for Writer<'a, R> {
                 fail!(
                     from origin,
                     when write_scalar_array(self.writer, scalar_type, number_of_elements, elements),
-                    to WriteError,
                     "Unable to write the scalar array value {}", index.0
                 );
             }
             MemberKind::Scalar(_)
+            | MemberKind::ScaledScalar { .. }
             | MemberKind::String
             | MemberKind::StringSequence
             | MemberKind::StringArray { .. }
@@ -210,6 +255,7 @@ impl<'a, R: ForwardRegion> MessageWriter for Writer<'a, R> {
                 );
             }
             MemberKind::Scalar(_)
+            | MemberKind::ScaledScalar { .. }
             | MemberKind::String
             | MemberKind::ScalarSequence(_)
             | MemberKind::ScalarArray { .. }
@@ -290,6 +336,7 @@ impl<'a, R: ForwardRegion> MessageWriter for Writer<'a, R> {
                 );
             }
             MemberKind::Scalar(_)
+            | MemberKind::ScaledScalar { .. }
             | MemberKind::String
             | MemberKind::ScalarSequence(_)
             | MemberKind::ScalarArray { .. }
@@ -342,14 +389,17 @@ impl<'a, R: ForwardRegion> MessageWriter for Writer<'a, R> {
 /// The members of a layout in the order of the CDR bytes.
 #[derive(Debug)]
 pub struct Plan<'a> {
-    order: core::slice::Iter<'a, ValueIndex>,
+    order: core::slice::Iter<'a, OrderEntry>,
 }
 
 impl Iterator for Plan<'_> {
     type Item = Step<Scope>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        self.order.next().map(|index| Step::Value(*index))
+        self.order.next().map(|entry| match entry {
+            OrderEntry::Value(index) => Step::Value(*index),
+            OrderEntry::Constant(index) => Step::Constant(*index),
+        })
     }
 }
 
@@ -399,23 +449,34 @@ fn write_length<R: ForwardRegion>(
     writer.write_length(number_of_elements)
 }
 
+fn write_constant<R: ForwardRegion>(
+    writer: &mut writer::Writer<R>,
+    constant: &Constant,
+) -> Result<(), WriteError> {
+    match constant {
+        Constant::Scalar(value) => write_scalar(writer, *value)?,
+        Constant::String(string) => write_string(writer, string.as_bytes())?,
+    }
+
+    Ok(())
+}
+
 fn write_scalar_sequence<R: ForwardRegion>(
     writer: &mut writer::Writer<R>,
     scalar_type: ScalarType,
     elements: ScalarElements<'_>,
-) -> Result<(), writer::SequenceError> {
-    let number_of_bytes = scalar_type.number_of_bytes();
-
+) -> Result<(), WriteError> {
     if is_copyable(scalar_type, elements) {
-        // The elements lie in the byte order of the CDR. Copy them in bulk.
-        writer.write_sequence(elements.bytes, number_of_bytes)?;
+        // The elements lie in the type and byte order of the CDR. Copy them in
+        // bulk.
+        writer.write_sequence(elements.bytes, scalar_type.number_of_bytes())?;
     } else {
-        // The elements lie in the other byte order. Write them one by one.
-        write_length(writer, elements.bytes.len() / number_of_bytes)?;
-        for bytes in elements.bytes.chunks_exact(number_of_bytes) {
-            let value = ScalarValue::from_bytes(scalar_type, bytes, elements.byte_order);
-            write_scalar(writer, value)?;
-        }
+        // The elements have another type or byte order. Write them one by one.
+        write_length(
+            writer,
+            elements.bytes.len() / elements.scalar_type.number_of_bytes(),
+        )?;
+        write_converted_scalars(writer, scalar_type, elements)?;
     }
 
     Ok(())
@@ -426,9 +487,7 @@ fn write_scalar_array<R: ForwardRegion>(
     scalar_type: ScalarType,
     number_of_elements: u32,
     elements: ScalarElements<'_>,
-) -> Result<(), writer::ScalarError> {
-    let number_of_bytes = scalar_type.number_of_bytes();
-
+) -> Result<(), WriteError> {
     if elements.bytes.is_empty() {
         // A source without elements is written as zeros.
         let zero = ScalarValue::from_le_bytes(scalar_type, &[0; 8]);
@@ -436,22 +495,37 @@ fn write_scalar_array<R: ForwardRegion>(
             write_scalar(writer, zero)?;
         }
     } else if is_copyable(scalar_type, elements) {
-        // The elements lie in the byte order of the CDR. Copy them in bulk.
-        writer.write_array(elements.bytes, number_of_bytes)?;
+        // The elements lie in the type and byte order of the CDR. Copy them in
+        // bulk.
+        writer.write_array(elements.bytes, scalar_type.number_of_bytes())?;
     } else {
-        // The elements lie in the other byte order. Write them one by one.
-        for bytes in elements.bytes.chunks_exact(number_of_bytes) {
-            let value = ScalarValue::from_bytes(scalar_type, bytes, elements.byte_order);
-            write_scalar(writer, value)?;
-        }
+        // The elements have another type or byte order. Write them one by one.
+        write_converted_scalars(writer, scalar_type, elements)?;
     }
 
     Ok(())
 }
 
-/// Whether `elements` lie in the byte order of the CDR.
+/// True if the `elements` are in CDR byte order for `scalar_type`.
 fn is_copyable(scalar_type: ScalarType, elements: ScalarElements<'_>) -> bool {
-    elements.byte_order == ByteOrder::HOST || scalar_type.number_of_bytes() == 1
+    elements.scalar_type == scalar_type
+        && (elements.byte_order == ByteOrder::HOST || scalar_type.number_of_bytes() == 1)
+}
+
+fn write_converted_scalars<R: ForwardRegion>(
+    writer: &mut writer::Writer<R>,
+    scalar_type: ScalarType,
+    elements: ScalarElements<'_>,
+) -> Result<(), WriteError> {
+    for bytes in elements
+        .bytes
+        .chunks_exact(elements.scalar_type.number_of_bytes())
+    {
+        let value = ScalarValue::from_bytes(elements.scalar_type, bytes, elements.byte_order);
+        write_scalar(writer, value.convert(scalar_type)?)?;
+    }
+
+    Ok(())
 }
 
 /// Writes a message of `layout` whose scalars are zero and whose strings and
@@ -460,9 +534,16 @@ fn write_zero_message<R: ForwardRegion>(
     writer: &mut writer::Writer<R>,
     layout: &Layout,
 ) -> Result<(), WriteError> {
-    for index in &layout.order {
+    for entry in &layout.order {
+        let index = match entry {
+            OrderEntry::Value(index) => index,
+            OrderEntry::Constant(index) => {
+                write_constant(writer, layout.constant(*index))?;
+                continue;
+            }
+        };
         match layout.member(*index).kind {
-            MemberKind::Scalar(scalar_type) => {
+            MemberKind::Scalar(scalar_type) | MemberKind::ScaledScalar { scalar_type, .. } => {
                 write_scalar(writer, ScalarValue::from_le_bytes(scalar_type, &[0; 8]))?;
             }
             MemberKind::String => write_string(writer, &[])?,

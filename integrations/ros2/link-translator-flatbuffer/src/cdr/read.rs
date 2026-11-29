@@ -13,10 +13,11 @@
 use iceoryx2_integrations_ros2_link_adapter::cdr::reader::{self, Endianness, Location};
 use iceoryx2_log::{fail, origin};
 
-use super::layout::{Layout, MemberKind};
+use super::layout::{Layout, MemberKind, OrderEntry};
 use crate::model::MessageElements as _;
 use crate::model::{
-    self, ByteOrder, MessageView, ModelIndex, ScalarElements, ScalarType, ScalarValue, ValueIndex,
+    self, ByteOrder, Constant, MessageView, ModelIndex, NotAMultiple, ScalarElements, ScalarType,
+    ScalarValue, ValueIndex,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +28,8 @@ pub enum ReadError {
     UnsupportedEncapsulation,
     InvalidBool,
     InvalidString,
+    /// A scaled scalar is not a multiple of its factor.
+    NotAMultiple,
 }
 
 impl core::fmt::Display for ReadError {
@@ -43,6 +46,12 @@ impl From<reader::CreateError> for ReadError {
             reader::CreateError::Truncated => ReadError::Truncated,
             reader::CreateError::UnsupportedEncapsulation => ReadError::UnsupportedEncapsulation,
         }
+    }
+}
+
+impl From<NotAMultiple> for ReadError {
+    fn from(_: NotAMultiple) -> Self {
+        ReadError::NotAMultiple
     }
 }
 
@@ -85,6 +94,7 @@ impl<'a> StringElementIter<'a> {
             MemberKind::StringSequence => reader.read_length()?,
             MemberKind::StringArray { number_of_elements } => number_of_elements as usize,
             MemberKind::Scalar(_)
+            | MemberKind::ScaledScalar { .. }
             | MemberKind::String
             | MemberKind::ScalarSequence(_)
             | MemberKind::ScalarArray { .. }
@@ -226,10 +236,15 @@ impl MessageView for Reader<'_> {
         Self: 'a;
 
     fn read_scalar(&self, index: ValueIndex) -> Result<ScalarValue, ReadError> {
-        read_scalar(
-            &mut self.reader.at(self.location(index)),
-            self.layout.member(index).kind,
-        )
+        let kind = self.layout.member(index).kind;
+        let value = read_scalar(&mut self.reader.at(self.location(index)), kind)?;
+
+        // A scaled member holds the value times its factor.
+        if let MemberKind::ScaledScalar { factor, .. } = kind {
+            return Ok(value.divide(factor)?);
+        }
+
+        Ok(value)
     }
 
     fn read_string(&self, index: ValueIndex) -> Result<&[u8], ReadError> {
@@ -296,13 +311,26 @@ fn walk_message(
     let origin = origin!("cdr::walk_message");
 
     // Go through the members in CDR order and report where each one starts.
-    for index in &layout.order {
+    for entry in &layout.order {
+        let index = match entry {
+            OrderEntry::Value(index) => index,
+            OrderEntry::Constant(index) => {
+                fail!(
+                    from origin,
+                    when skip_constant(reader, layout.constant(*index)),
+                    "Unable to read past a constant member"
+                );
+                continue;
+            }
+        };
         visit(*index, reader.location());
 
         // Read the member to move the reader to the start of the next one.
         // The value is not stored by the walk.
         let read = match layout.member(*index).kind {
-            kind @ MemberKind::Scalar(_) => read_scalar(reader, kind).map(|_| ()),
+            kind @ (MemberKind::Scalar(_) | MemberKind::ScaledScalar { .. }) => {
+                read_scalar(reader, kind).map(|_| ())
+            }
             kind @ MemberKind::String => read_string(reader, kind).map(|_| ()),
             kind @ (MemberKind::ScalarSequence(_) | MemberKind::ScalarArray { .. }) => {
                 read_scalar_elements(reader, kind).map(|_| ())
@@ -328,7 +356,8 @@ fn read_scalar(
     reader: &mut reader::Reader<'_>,
     kind: MemberKind,
 ) -> Result<ScalarValue, ReadError> {
-    let MemberKind::Scalar(scalar_type) = kind else {
+    let (MemberKind::Scalar(scalar_type) | MemberKind::ScaledScalar { scalar_type, .. }) = kind
+    else {
         unreachable!("the value is a scalar in the model")
     };
 
@@ -347,6 +376,15 @@ fn read_scalar(
     })
 }
 
+fn skip_constant(reader: &mut reader::Reader<'_>, constant: &Constant) -> Result<(), ReadError> {
+    match constant {
+        Constant::Scalar(value) => {
+            read_scalar(reader, MemberKind::Scalar(value.scalar_type())).map(|_| ())
+        }
+        Constant::String(_) => read_string(reader, MemberKind::String).map(|_| ()),
+    }
+}
+
 fn read_string<'a>(
     reader: &mut reader::Reader<'a>,
     kind: MemberKind,
@@ -362,15 +400,20 @@ fn read_scalar_elements<'a>(
     reader: &mut reader::Reader<'a>,
     kind: MemberKind,
 ) -> Result<ScalarElements<'a>, ReadError> {
-    let bytes = match kind {
-        MemberKind::ScalarSequence(scalar_type) => {
-            reader.read_sequence(scalar_type.number_of_bytes())?
-        }
+    let (scalar_type, bytes) = match kind {
+        MemberKind::ScalarSequence(scalar_type) => (
+            scalar_type,
+            reader.read_sequence(scalar_type.number_of_bytes())?,
+        ),
         MemberKind::ScalarArray {
             scalar_type,
             number_of_elements,
-        } => reader.read_array(number_of_elements as usize, scalar_type.number_of_bytes())?,
+        } => (
+            scalar_type,
+            reader.read_array(number_of_elements as usize, scalar_type.number_of_bytes())?,
+        ),
         MemberKind::Scalar(_)
+        | MemberKind::ScaledScalar { .. }
         | MemberKind::String
         | MemberKind::StringSequence
         | MemberKind::StringArray { .. }
@@ -380,6 +423,7 @@ fn read_scalar_elements<'a>(
         }
     };
     Ok(ScalarElements {
+        scalar_type,
         bytes,
         byte_order: match reader.endianness() {
             Endianness::Little => ByteOrder::Little,
@@ -407,6 +451,7 @@ fn read_message_element_count(
             number_of_elements,
         } => (model, number_of_elements as usize),
         MemberKind::Scalar(_)
+        | MemberKind::ScaledScalar { .. }
         | MemberKind::String
         | MemberKind::ScalarSequence(_)
         | MemberKind::ScalarArray { .. }
