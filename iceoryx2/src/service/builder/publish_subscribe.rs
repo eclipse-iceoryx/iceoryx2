@@ -452,7 +452,7 @@ pub struct Builder<
     override_payload_type: Option<TypeDetail>,
     override_user_header_type: Option<TypeDetail>,
     flatbuffer_schema_source: FlatbufferSchemaSource,
-    flatbuffers_schema_compatibility_check: FlatbufferSchemaCompatibilityCheck,
+    flatbuffer_schema_compatibility_check: FlatbufferSchemaCompatibilityCheck,
     type_definition: Option<TypeDefinition>,
     verify: Verify,
     _data: PhantomData<Payload>,
@@ -472,7 +472,7 @@ impl<
             override_payload_type: self.override_payload_type,
             override_user_header_type: self.override_user_header_type,
             flatbuffer_schema_source: self.flatbuffer_schema_source.clone(),
-            flatbuffers_schema_compatibility_check: self.flatbuffers_schema_compatibility_check,
+            flatbuffer_schema_compatibility_check: self.flatbuffer_schema_compatibility_check,
             type_definition: self.type_definition.clone(),
             verify: self.verify,
             _data: PhantomData,
@@ -495,7 +495,7 @@ impl<
             override_payload_type: None,
             override_user_header_type: None,
             flatbuffer_schema_source: FlatbufferSchemaSource::Lookup(TypeName::new::<Payload>()),
-            flatbuffers_schema_compatibility_check: FlatbufferSchemaCompatibilityCheck::Exact,
+            flatbuffer_schema_compatibility_check: FlatbufferSchemaCompatibilityCheck::Exact,
             type_definition: None,
             _data: PhantomData,
             _user_header: PhantomData,
@@ -797,7 +797,7 @@ impl<
                         type_definition: self.type_definition.clone(),
                         shared_node: self.base.shared_node.clone(),
                         flatbuffer_schema_compatibility_check: self
-                            .flatbuffers_schema_compatibility_check,
+                            .flatbuffer_schema_compatibility_check,
                     },
                 )
             },
@@ -835,7 +835,7 @@ impl<
                         type_definition: self.type_definition.clone(),
                         shared_node: self.base.shared_node.clone(),
                         flatbuffer_schema_compatibility_check: self
-                            .flatbuffers_schema_compatibility_check,
+                            .flatbuffer_schema_compatibility_check,
                     },
                 )
             },
@@ -893,7 +893,7 @@ impl<UserHeader: Debug + ZeroCopySend, ServiceType: service::Service>
         mut self,
         compatibility_check: FlatbufferSchemaCompatibilityCheck,
     ) -> Self {
-        self.flatbuffers_schema_compatibility_check = compatibility_check;
+        self.flatbuffer_schema_compatibility_check = compatibility_check;
         self
     }
 
@@ -1037,11 +1037,16 @@ impl<Payload: Debug, UserHeader: Debug + ZeroCopySend, ServiceType: service::Ser
     }
 
     /// Sets the type of the flatbuffer schema compatibility check
-    pub unsafe fn flatbuffers_schema_compatibility_check(
+    ///
+    /// # SAFETY
+    ///
+    /// Setting the check to a value other than `Exact` requires the user to ensure that
+    /// the Flatbuffer schema is compatible with the one used to create the service
+    pub unsafe fn flatbuffer_schema_compatibility_check(
         mut self,
         compatibility_check: FlatbufferSchemaCompatibilityCheck,
     ) -> Self {
-        self.flatbuffers_schema_compatibility_check = compatibility_check;
+        self.flatbuffer_schema_compatibility_check = compatibility_check;
         self
     }
 }

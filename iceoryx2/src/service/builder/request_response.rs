@@ -459,8 +459,8 @@ pub struct Builder<
     override_response_header_type: Option<TypeDetail>,
     request_flatbuffer_schema_source: FlatbufferSchemaSource,
     response_flatbuffer_schema_source: FlatbufferSchemaSource,
-    request_flatbuffers_schema_compatibility_check: FlatbufferSchemaCompatibilityCheck,
-    response_flatbuffers_schema_compatibility_check: FlatbufferSchemaCompatibilityCheck,
+    request_flatbuffer_schema_compatibility_check: FlatbufferSchemaCompatibilityCheck,
+    response_flatbuffer_schema_compatibility_check: FlatbufferSchemaCompatibilityCheck,
     request_type_definition: Option<TypeDefinition>,
     response_type_definition: Option<TypeDefinition>,
     verify: Verify,
@@ -490,10 +490,10 @@ impl<
             override_response_header_type: self.override_response_header_type,
             request_flatbuffer_schema_source: self.request_flatbuffer_schema_source.clone(),
             response_flatbuffer_schema_source: self.response_flatbuffer_schema_source.clone(),
-            request_flatbuffers_schema_compatibility_check: self
-                .request_flatbuffers_schema_compatibility_check,
-            response_flatbuffers_schema_compatibility_check: self
-                .response_flatbuffers_schema_compatibility_check,
+            request_flatbuffer_schema_compatibility_check: self
+                .request_flatbuffer_schema_compatibility_check,
+            response_flatbuffer_schema_compatibility_check: self
+                .response_flatbuffer_schema_compatibility_check,
             request_type_definition: self.request_type_definition.clone(),
             response_type_definition: self.response_type_definition.clone(),
             verify: self.verify,
@@ -528,9 +528,9 @@ impl<
             response_flatbuffer_schema_source: FlatbufferSchemaSource::Lookup(TypeName::new::<
                 ResponsePayload,
             >()),
-            request_flatbuffers_schema_compatibility_check:
+            request_flatbuffer_schema_compatibility_check:
                 FlatbufferSchemaCompatibilityCheck::Exact,
-            response_flatbuffers_schema_compatibility_check:
+            response_flatbuffer_schema_compatibility_check:
                 FlatbufferSchemaCompatibilityCheck::Exact,
             request_type_definition: None,
             response_type_definition: None,
@@ -935,9 +935,9 @@ impl<
                         request_type_definition: self.request_type_definition.clone(),
                         response_type_definition: self.response_type_definition.clone(),
                         request_flatbuffer_schema_compatibility_check: self
-                            .request_flatbuffers_schema_compatibility_check,
+                            .request_flatbuffer_schema_compatibility_check,
                         response_flatbuffer_schema_compatibility_check: self
-                            .response_flatbuffers_schema_compatibility_check,
+                            .response_flatbuffer_schema_compatibility_check,
                         shared_node: self.base.shared_node.clone(),
                     },
                 )
@@ -982,9 +982,9 @@ impl<
                         request_type_definition: self.request_type_definition.clone(),
                         response_type_definition: self.response_type_definition.clone(),
                         request_flatbuffer_schema_compatibility_check: self
-                            .request_flatbuffers_schema_compatibility_check,
+                            .request_flatbuffer_schema_compatibility_check,
                         response_flatbuffer_schema_compatibility_check: self
-                            .response_flatbuffers_schema_compatibility_check,
+                            .response_flatbuffer_schema_compatibility_check,
                         shared_node: self.base.shared_node.clone(),
                     },
                 )
@@ -1791,7 +1791,7 @@ impl<
         mut self,
         compatibility_check: FlatbufferSchemaCompatibilityCheck,
     ) -> Self {
-        self.request_flatbuffers_schema_compatibility_check = compatibility_check;
+        self.request_flatbuffer_schema_compatibility_check = compatibility_check;
         self
     }
 
@@ -1800,7 +1800,7 @@ impl<
         mut self,
         compatibility_check: FlatbufferSchemaCompatibilityCheck,
     ) -> Self {
-        self.response_flatbuffers_schema_compatibility_check = compatibility_check;
+        self.response_flatbuffer_schema_compatibility_check = compatibility_check;
         self
     }
 
@@ -1862,11 +1862,16 @@ impl<
     }
 
     /// Sets the type of the flatbuffer schema compatibility check
-    pub unsafe fn request_flatbuffers_schema_compatibility_check(
+    ///
+    /// # SAFETY
+    ///
+    /// Setting the check to a value other than `Exact` requires the user to ensure that
+    /// the Flatbuffer schema is compatible with the one used to create the service
+    pub unsafe fn request_flatbuffer_schema_compatibility_check(
         mut self,
         compatibility_check: FlatbufferSchemaCompatibilityCheck,
     ) -> Self {
-        self.request_flatbuffers_schema_compatibility_check = compatibility_check;
+        self.request_flatbuffer_schema_compatibility_check = compatibility_check;
         self
     }
 }
@@ -1888,11 +1893,16 @@ impl<
     }
 
     /// Sets the type of the flatbuffer schema compatibility check
-    pub unsafe fn response_flatbuffers_schema_compatibility_check(
+    ///
+    /// # SAFETY
+    ///
+    /// Setting the check to a value other than `Exact` requires the user to ensure that
+    /// the Flatbuffer schema is compatible with the one used to create the service
+    pub unsafe fn response_flatbuffer_schema_compatibility_check(
         mut self,
         compatibility_check: FlatbufferSchemaCompatibilityCheck,
     ) -> Self {
-        self.response_flatbuffers_schema_compatibility_check = compatibility_check;
+        self.response_flatbuffer_schema_compatibility_check = compatibility_check;
         self
     }
 }
