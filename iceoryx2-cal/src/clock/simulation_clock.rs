@@ -26,7 +26,7 @@ use crate::{
         DynamicStorage, DynamicStorageBuilder, DynamicStorageCreateError, DynamicStorageFamily,
         DynamicStorageOpenError, DynamicStorageOpenOrCreateError,
     },
-    event::{Event, EventId, Notifier, UnixDatagramShmCountingBitSet},
+    event::{Event, EventId, ListenerWaitError, Notifier, UnixDatagramShmCountingBitSet},
     named_concept::{NamedConceptBuilder, NamedConceptConfiguration, NamedConceptMgmt},
 };
 use alloc::boxed::Box;
@@ -565,15 +565,17 @@ where
                 // timeout has already expired
                 Ok(())
             }
-            ScheduleOnHandle::Guard(_g) => {
-                match listener.blocking_wait(&mut |_| {}) {
-                    Ok(_) => Ok(()),
-                    Err(_) => {
-                        // TODO iox2-2100: more fine-grained error handling
-                        fail!(from self, with ClockBlockingSleepError::InternalError, "");
-                    }
+            ScheduleOnHandle::Guard(_g) => match listener.blocking_wait(&mut |_| {}) {
+                Ok(_) => Ok(()),
+                Err(ListenerWaitError::InterruptSignal) => {
+                    fail!(from self, with ClockBlockingSleepError::InterruptedBySignal,
+                            " because the function was interrupted by a signal.");
                 }
-            }
+                Err(_) => {
+                    fail!(from self, with ClockBlockingSleepError::InternalError,
+                            " due to an internal failure.");
+                }
+            },
         }
     }
 }
