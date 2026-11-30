@@ -20,6 +20,7 @@
 #include "iox2/bb/optional.hpp"
 #include "iox2/bb/static_string.hpp"
 #include "iox2/bb/testing/fatal_failure.hpp"
+#include "iox2/flatbuffer_schema_compatibility_check.hpp"
 #include "iox2/node.hpp"
 #include "iox2/service_builder_publish_subscribe_error.hpp"
 #include "iox2/testing.hpp"
@@ -209,11 +210,18 @@ constexpr const char* SCHEMA = R"(
 constexpr const char* ALT_SCHEMA = R"(
     namespace Example;
 
-    table BoundedData {
+    table Entry {
         data_1: int32;
+        data_2: uint64;
+        data_3: uint64;
     }
 
-    root_type BoundedData;
+    table UnboundedData {
+        title: string;
+        entries: [Entry];
+    }
+
+    root_type UnboundedData;
 )";
 
 constexpr uint64_t INITIAL_RESERVED_MEMORY = 1024;
@@ -343,6 +351,26 @@ TYPED_TEST(ServicePublishSubscribeFlatbufferTest, open_succeeds_when_schema_cont
     auto sut_open = node.service_builder(service_name)
                         .template publish_subscribe<Flatbuffer<uint64_t>>()
                         .flatbuffer_schema_path(schema_file)
+                        .open();
+
+    ASSERT_THAT(sut_open.has_value(), Eq(true));
+}
+
+TYPED_TEST(ServicePublishSubscribeFlatbufferTest, open_succeeds_when_schema_content_differs_but_root_type_matches) {
+    constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
+    auto schema_file = this->create_schema_file(SCHEMA);
+    auto alt_schema_file = this->create_schema_file(ALT_SCHEMA);
+    auto node = NodeBuilder().create<SERVICE_TYPE>().value();
+    auto service_name = iox2::testing::generate_service_name();
+    auto sut_create = node.service_builder(service_name)
+                          .template publish_subscribe<Flatbuffer<uint64_t>>()
+                          .flatbuffer_schema_path(schema_file)
+                          .create();
+
+    auto sut_open = node.service_builder(service_name)
+                        .template publish_subscribe<Flatbuffer<uint64_t>>()
+                        .flatbuffer_schema_path(alt_schema_file)
+                        .flatbuffer_schema_compatibility_check(iox2::FlatbufferSchemaCompatibilityCheck::RootType)
                         .open();
 
     ASSERT_THAT(sut_open.has_value(), Eq(true));
