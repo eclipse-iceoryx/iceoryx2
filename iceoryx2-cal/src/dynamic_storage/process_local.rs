@@ -524,3 +524,11 @@ impl<'builder, T: Send + Sync + Debug + 'static + ZeroCopySend>
         }
     }
 }
+
+/// Implements [`DynamicStorageFamily`] for process local memory.
+#[derive(Debug)]
+pub struct ProcessLocalDynamicStorageFamily {}
+
+impl DynamicStorageFamily for ProcessLocalDynamicStorageFamily {
+    type Storage<T: Send + Sync + ZeroCopySend + Debug + 'static> = Storage<T>;
+}
