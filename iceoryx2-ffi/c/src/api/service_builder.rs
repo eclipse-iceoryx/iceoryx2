@@ -21,7 +21,8 @@ use crate::{
 
 use iceoryx2::prelude::*;
 use iceoryx2::service::builder::{
-    Builder as ServiceBuilderBase, blackboard::Creator as ServiceBuilderBlackboardCreator,
+    Builder as ServiceBuilderBase, FlatbufferSchemaCompatibilityCheck,
+    blackboard::Creator as ServiceBuilderBlackboardCreator,
     blackboard::Opener as ServiceBuilderBlackboardOpener, event::Builder as ServiceBuilderEvent,
     publish_subscribe::Builder as ServiceBuilderPubSub,
     request_response::Builder as ServiceBuilderRequestResponse,
@@ -417,6 +418,26 @@ impl HandleToType for iox2_service_builder_blackboard_opener_h_ref {
 
     fn as_type(self) -> Self::Target {
         unsafe { *self as *mut _ as _ }
+    }
+}
+
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub enum iox2_flatbuffer_schema_compatibility_check_e {
+    EXACT = 0,
+    ROOT_TYPE,
+}
+
+impl From<iox2_flatbuffer_schema_compatibility_check_e> for FlatbufferSchemaCompatibilityCheck {
+    fn from(value: iox2_flatbuffer_schema_compatibility_check_e) -> Self {
+        match value {
+            iox2_flatbuffer_schema_compatibility_check_e::EXACT => {
+                FlatbufferSchemaCompatibilityCheck::Exact
+            }
+            iox2_flatbuffer_schema_compatibility_check_e::ROOT_TYPE => {
+                FlatbufferSchemaCompatibilityCheck::RootType
+            }
+        }
     }
 }
 

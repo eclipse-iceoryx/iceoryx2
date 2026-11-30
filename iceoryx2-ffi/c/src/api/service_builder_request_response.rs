@@ -41,6 +41,7 @@ use crate::{
     IOX2_OK,
     api::{
         AssertNonNullHandle, HandleToType, PortFactoryRequestResponseUnion, ServiceBuilderUnion,
+        iox2_flatbuffer_schema_compatibility_check_e,
     },
     iox2_service_type_e, iox2_type_detail_error_e,
 };
@@ -1550,7 +1551,7 @@ pub unsafe extern "C" fn iox2_service_builder_request_response_response_type_def
 ///   obtained by [`iox2_service_builder_request_response`](crate::iox2_service_builder_request_response).
 /// * `path_str` - Null-terminated string of the flatbuffer path.
 ///
-/// Returns IOX2_OK on success, an [`iox2_type_detail_error_e`] otherwise.
+/// Returns IOX2_OK on success, an [`iox2_semantic_string_error_e`](crate::api::iox2_semantic_string_error_e) otherwise.
 ///
 /// # Safety
 ///
@@ -1603,7 +1604,7 @@ pub unsafe extern "C" fn iox2_service_builder_request_response_set_request_flatb
 ///   obtained by [`iox2_service_builder_request_response`](crate::iox2_service_builder_request_response).
 /// * `path_str` - Null-terminated string of the flatbuffer path.
 ///
-/// Returns IOX2_OK on success, an [`iox2_type_detail_error_e`] otherwise.
+/// Returns IOX2_OK on success, an [`iox2_semantic_string_error_e`](crate::api::iox2_semantic_string_error_e) otherwise.
 ///
 /// # Safety
 ///
@@ -1646,4 +1647,100 @@ pub unsafe extern "C" fn iox2_service_builder_request_response_set_response_flat
         }
     }
     IOX2_OK
+}
+
+/// Sets flatbuffer request schema compatibility check for the builder. Only allowed when the payload is a flatbuffer.
+///
+/// # Arguments
+///
+/// * `service_builder_handle` - Must be a valid [`iox2_service_builder_request_response_h_ref`]
+///   obtained by [`iox2_service_builder_request_response`](crate::iox2_service_builder_request_response).
+/// * `compatibility_check` - The [`iox2_flatbuffer_schema_compatibility_check_e`] check to perform.
+///
+/// # Safety
+///
+/// * `service_builder_handle` must be valid handles
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn iox2_service_builder_request_response_set_request_flatbuffer_schema_compatibility_check(
+    service_builder_handle: iox2_service_builder_request_response_h_ref,
+    compatibility_check: iox2_flatbuffer_schema_compatibility_check_e,
+) {
+    service_builder_handle.assert_non_null();
+
+    unsafe {
+        let service_builder_struct = &mut *service_builder_handle.as_type();
+
+        match service_builder_struct.service_type {
+            iox2_service_type_e::IPC => {
+                let service_builder =
+                    ManuallyDrop::take(&mut service_builder_struct.value.as_mut().ipc);
+
+                let service_builder = ManuallyDrop::into_inner(service_builder.request_response);
+                service_builder_struct.set(ServiceBuilderUnion::new_ipc_request_response(
+                    service_builder.__internal_request_flatbuffer_schema_compatibility_check(
+                        compatibility_check.into(),
+                    ),
+                ));
+            }
+            iox2_service_type_e::LOCAL => {
+                let service_builder =
+                    ManuallyDrop::take(&mut service_builder_struct.value.as_mut().local);
+
+                let service_builder = ManuallyDrop::into_inner(service_builder.request_response);
+                service_builder_struct.set(ServiceBuilderUnion::new_local_request_response(
+                    service_builder.__internal_request_flatbuffer_schema_compatibility_check(
+                        compatibility_check.into(),
+                    ),
+                ));
+            }
+        }
+    }
+}
+
+/// Sets flatbuffer response schema compatibility check for the builder. Only allowed when the payload is a flatbuffer.
+///
+/// # Arguments
+///
+/// * `service_builder_handle` - Must be a valid [`iox2_service_builder_request_response_h_ref`]
+///   obtained by [`iox2_service_builder_request_response`](crate::iox2_service_builder_request_response).
+/// * `compatibility_check` - The [`iox2_flatbuffer_schema_compatibility_check_e`] check to perform.
+///
+/// # Safety
+///
+/// * `service_builder_handle` must be valid handles
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn iox2_service_builder_request_response_set_response_flatbuffer_schema_compatibility_check(
+    service_builder_handle: iox2_service_builder_request_response_h_ref,
+    compatibility_check: iox2_flatbuffer_schema_compatibility_check_e,
+) {
+    service_builder_handle.assert_non_null();
+
+    unsafe {
+        let service_builder_struct = &mut *service_builder_handle.as_type();
+
+        match service_builder_struct.service_type {
+            iox2_service_type_e::IPC => {
+                let service_builder =
+                    ManuallyDrop::take(&mut service_builder_struct.value.as_mut().ipc);
+
+                let service_builder = ManuallyDrop::into_inner(service_builder.request_response);
+                service_builder_struct.set(ServiceBuilderUnion::new_ipc_request_response(
+                    service_builder.__internal_response_flatbuffer_schema_compatibility_check(
+                        compatibility_check.into(),
+                    ),
+                ));
+            }
+            iox2_service_type_e::LOCAL => {
+                let service_builder =
+                    ManuallyDrop::take(&mut service_builder_struct.value.as_mut().local);
+
+                let service_builder = ManuallyDrop::into_inner(service_builder.request_response);
+                service_builder_struct.set(ServiceBuilderUnion::new_local_request_response(
+                    service_builder.__internal_response_flatbuffer_schema_compatibility_check(
+                        compatibility_check.into(),
+                    ),
+                ));
+            }
+        }
+    }
 }
