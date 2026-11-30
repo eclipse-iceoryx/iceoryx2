@@ -108,6 +108,7 @@ pub mod unique_server_id;
 pub mod unique_service_id;
 pub mod unique_subscriber_id;
 pub mod unique_writer_id;
+pub mod user_trigger;
 pub mod waitset;
 pub mod waitset_attachment_id;
 pub mod waitset_builder;
@@ -169,6 +170,7 @@ mod _iceoryx2 {
             ReceiveError, RequestResponseCreateError, RequestResponseOpenError,
             RequestResponseOpenOrCreateError, RequestSendError, SemanticStringError, SendError,
             ServerCreateError, ServiceDetailsError, ServiceRemoveError, SubscriberCreateError,
+            UserTriggerCreateError, UserTriggerNotifyError, UserTriggerResetError,
             WaitSetAttachmentError, WaitSetCreateError, WaitSetRunError, WriterCreateError,
         },
         event_activation::EventActivation,
@@ -249,6 +251,7 @@ mod _iceoryx2 {
         unique_service_id::UniqueServiceId,
         unique_subscriber_id::UniqueSubscriberId,
         unique_writer_id::UniqueWriterId,
+        user_trigger::UserTrigger,
         waitset::WaitSet,
         waitset_attachment_id::WaitSetAttachmentId,
         waitset_builder::WaitSetBuilder,
