@@ -795,7 +795,9 @@ impl<E: Event, S: DynamicStorageFamily + Debug> NamedConceptMgmt
     ) -> Result<bool, crate::named_concept::NamedConceptRemoveError> {
         let config =
             <S::Storage<SimulationClockState> as NamedConceptMgmt>::Configuration::default()
-                .suffix(cfg.get_suffix());
+                .prefix(cfg.get_prefix())
+                .suffix(cfg.get_suffix())
+                .path_hint(cfg.get_path_hint());
         unsafe { S::Storage::<SimulationClockState>::remove_cfg(name, &config) }
     }
 
@@ -804,7 +806,9 @@ impl<E: Event, S: DynamicStorageFamily + Debug> NamedConceptMgmt
     ) -> Result<Vec<FileName>, crate::named_concept::NamedConceptListError> {
         let config =
             <S::Storage<SimulationClockState> as NamedConceptMgmt>::Configuration::default()
-                .suffix(cfg.get_suffix());
+                .prefix(cfg.get_prefix())
+                .suffix(cfg.get_suffix())
+                .path_hint(cfg.get_path_hint());
         S::Storage::<SimulationClockState>::list_cfg(&config)
     }
 
@@ -814,7 +818,9 @@ impl<E: Event, S: DynamicStorageFamily + Debug> NamedConceptMgmt
     ) -> Result<bool, crate::named_concept::NamedConceptDoesExistError> {
         let config =
             <S::Storage<SimulationClockState> as NamedConceptMgmt>::Configuration::default()
-                .suffix(cfg.get_suffix());
+                .prefix(cfg.get_prefix())
+                .suffix(cfg.get_suffix())
+                .path_hint(cfg.get_path_hint());
         S::Storage::<SimulationClockState>::does_exist_cfg(name, &config)
     }
 
