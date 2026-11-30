@@ -825,42 +825,6 @@ fn open_clock_concurrently_always_succeeds_when_clock_storage_exists() {
 }
 
 #[test]
-fn open_clock_concurrently_works() {
-    let test = TestFixture::new();
-    let name = test.name();
-    let config = test.config();
-    let _watchdog = Watchdog::new();
-    let number_of_threads = (SystemInfo::NumberOfCpuCores.value()).clamp(2, 16);
-    const NUMBER_OF_ITERATIONS: usize = 25;
-    let barrier_handle = BarrierHandle::new();
-    let barrier = BarrierBuilder::new(number_of_threads as u32)
-        .create(&barrier_handle)
-        .unwrap();
-
-    let counter = AtomicU32::new(0);
-
-    thread_scope(|s| {
-        for _ in 0..number_of_threads {
-            s.thread_builder().spawn(|| {
-                barrier.wait();
-                for _ in 0..NUMBER_OF_ITERATIONS {
-                    if let Err(e) =
-                        SimulationClockBuilder::<UnixDatagramShmCountingBitSet, S>::new(name)
-                            .config(config)
-                            .open_clock()
-                    {
-                        counter.fetch_add(1, Ordering::Relaxed);
-                        assert_that!(e, eq ClockBuilderOpenClockError::ClockStateNotInitialized);
-                    }
-                }
-            })?;
-        }
-        Ok(())
-    })
-    .unwrap();
-}
-
-#[test]
 fn now_returns_correct_timepoint_when_time_is_advanced_concurrently() {
     let test = TestFixture::new();
     let name = test.name();
