@@ -12,25 +12,41 @@
 
 use ros_env::builtin_interfaces::msg::rmw::Time;
 use ros_env::geometry_msgs::msg::rmw::{
-    Point, Point32, Pose, PoseArray, PoseStamped, PoseWithCovariance, PoseWithCovarianceStamped,
-    Quaternion,
+    Point, Point32, PointStamped, Pose, PoseArray, PoseStamped, PoseWithCovariance,
+    PoseWithCovarianceStamped, Quaternion, Transform, TransformStamped, Twist, TwistWithCovariance,
+    Vector3,
 };
-use ros_env::sensor_msgs::msg::rmw::{ChannelFloat32, JointState, PointCloud};
+use ros_env::nav_msgs::msg::rmw::Odometry;
+use ros_env::rcl_interfaces::msg::rmw::Log;
+use ros_env::sensor_msgs::msg::rmw::{
+    CameraInfo, ChannelFloat32, CompressedImage, Image, JointState, NavSatFix, NavSatStatus,
+    PointCloud, RegionOfInterest,
+};
 use ros_env::std_msgs::msg::rmw::Header;
 use ros_env::test_msgs::msg::rmw::{Arrays, Defaults};
+use ros_env::tf2_msgs::msg::rmw::TFMessage;
 
 pub const ARRAYS: &str = "test_msgs/msg/Arrays";
 pub const BOUNDED_SEQUENCES: &str = "test_msgs/msg/BoundedSequences";
+pub const CAMERA_INFO: &str = "sensor_msgs/msg/CameraInfo";
 pub const CHANNEL_FLOAT32: &str = "sensor_msgs/msg/ChannelFloat32";
+pub const COMPRESSED_IMAGE: &str = "sensor_msgs/msg/CompressedImage";
 pub const HEADER: &str = "std_msgs/msg/Header";
+pub const IMAGE: &str = "sensor_msgs/msg/Image";
 pub const JOINT_STATE: &str = "sensor_msgs/msg/JointState";
+pub const LOG: &str = "rcl_interfaces/msg/Log";
 pub const MULTI_ARRAY_DIMENSION: &str = "std_msgs/msg/MultiArrayDimension";
+pub const NAV_SAT_FIX: &str = "sensor_msgs/msg/NavSatFix";
+pub const ODOMETRY: &str = "nav_msgs/msg/Odometry";
 pub const POINT_CLOUD: &str = "sensor_msgs/msg/PointCloud";
+pub const POINT_STAMPED: &str = "geometry_msgs/msg/PointStamped";
 pub const POSE_ARRAY: &str = "geometry_msgs/msg/PoseArray";
 pub const POSE_STAMPED: &str = "geometry_msgs/msg/PoseStamped";
 pub const POSE_WITH_COVARIANCE: &str = "geometry_msgs/msg/PoseWithCovariance";
 pub const POSE_WITH_COVARIANCE_STAMPED: &str = "geometry_msgs/msg/PoseWithCovarianceStamped";
+pub const TF_MESSAGE: &str = "tf2_msgs/msg/TFMessage";
 pub const TIME: &str = "builtin_interfaces/msg/Time";
+pub const TRANSFORM_STAMPED: &str = "geometry_msgs/msg/TransformStamped";
 pub const UINT8: &str = "std_msgs/msg/UInt8";
 pub const WSTRING: &str = "example_interfaces/msg/WString";
 
@@ -176,6 +192,145 @@ pub fn pose_stamped_message() -> PoseStamped {
                 z: 0.25,
                 w: 0.75,
             },
+        },
+    }
+}
+
+pub fn camera_info_message() -> CameraInfo {
+    CameraInfo {
+        header: pose_stamped_message().header,
+        height: 480,
+        width: 640,
+        distortion_model: "plumb_bob".into(),
+        d: vec![0.1, -0.2, 0.001, 0.002, 0.05].into(),
+        k: core::array::from_fn(|index| index as f64 + 0.5),
+        r: core::array::from_fn(|index| index as f64 * 0.25),
+        p: core::array::from_fn(|index| index as f64 * 1.5),
+        binning_x: 0,
+        binning_y: 0,
+        roi: RegionOfInterest {
+            x_offset: 0,
+            y_offset: 0,
+            height: 0,
+            width: 0,
+            do_rectify: false,
+        },
+    }
+}
+
+pub fn compressed_image_message() -> CompressedImage {
+    CompressedImage {
+        header: pose_stamped_message().header,
+        format: "jpeg".into(),
+        data: vec![0xff, 0xd8, 0xff, 0xe0, 0x00].into(),
+    }
+}
+
+pub fn image_message() -> Image {
+    Image {
+        header: pose_stamped_message().header,
+        height: 2,
+        width: 3,
+        encoding: "mono8".into(),
+        is_bigendian: 0,
+        step: 3,
+        data: vec![1, 2, 3, 4, 5, 6].into(),
+    }
+}
+
+pub fn log_message() -> Log {
+    Log {
+        stamp: pose_stamped_message().header.stamp,
+        level: 20,
+        name: "planner".into(),
+        msg: "goal reached".into(),
+        file: "planner.cpp".into(),
+        function: "".into(),
+        line: 42,
+    }
+}
+
+pub fn nav_sat_fix_message() -> NavSatFix {
+    NavSatFix {
+        header: pose_stamped_message().header,
+        status: NavSatStatus {
+            status: 0,
+            service: 1,
+        },
+        latitude: 52.52,
+        longitude: 13.405,
+        altitude: 34.5,
+        position_covariance: core::array::from_fn(|index| index as f64 * 0.125),
+        position_covariance_type: 2,
+    }
+}
+
+pub fn odometry_message() -> Odometry {
+    Odometry {
+        header: pose_stamped_message().header,
+        child_frame_id: "wheel".into(),
+        pose: pose_with_covariance_message(),
+        twist: TwistWithCovariance {
+            twist: Twist {
+                linear: Vector3 {
+                    x: 0.5,
+                    y: 0.0,
+                    z: -0.25,
+                },
+                angular: Vector3 {
+                    x: 0.0,
+                    y: 0.125,
+                    z: 1.5,
+                },
+            },
+            covariance: core::array::from_fn(|index| index as f64 * 0.25),
+        },
+    }
+}
+
+pub fn point_stamped_message() -> PointStamped {
+    PointStamped {
+        header: pose_stamped_message().header,
+        point: pose_stamped_message().pose.position,
+    }
+}
+
+pub fn tf_message() -> TFMessage {
+    let first = transform_stamped_message();
+    let second = TransformStamped {
+        child_frame_id: "gripper".into(),
+        transform: Transform {
+            translation: Vector3 {
+                x: -1.0,
+                y: 2.0,
+                z: 0.5,
+            },
+            rotation: Quaternion {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+                w: 1.0,
+            },
+        },
+        ..transform_stamped_message()
+    };
+
+    TFMessage {
+        transforms: vec![first, second].into(),
+    }
+}
+
+pub fn transform_stamped_message() -> TransformStamped {
+    TransformStamped {
+        header: pose_stamped_message().header,
+        child_frame_id: "camera".into(),
+        transform: Transform {
+            translation: Vector3 {
+                x: 0.25,
+                y: -0.5,
+                z: 1.75,
+            },
+            rotation: pose_stamped_message().pose.orientation,
         },
     }
 }

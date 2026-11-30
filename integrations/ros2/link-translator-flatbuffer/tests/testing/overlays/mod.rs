@@ -10,6 +10,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+pub mod foxglove;
+
 use iceoryx2_integrations_ros2_link_translator_flatbuffer::Overlays;
 
 /// The overlays of the config `toml`.
