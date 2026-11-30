@@ -33,6 +33,7 @@
 * [#2184](https://github.com/eclipse-iceoryx/iceoryx2/issues/2184) Add option to override the service types for the language bindings with a custom implementation
 * [#2209](https://github.com/eclipse-iceoryx/iceoryx2/issues/2209) Record flatbuffer root type in the type name of flatbuffer payloads
 * [#2271](https://github.com/eclipse-iceoryx/iceoryx2/issues/2271) Implement `AtomicCopy` for `RelocatableOption`
+* [#2276](https://github.com/eclipse-iceoryx/iceoryx2/issues/2276) Match flatbuffer services opened with different versions of the same schema
 
 ### Bugfixes
 
