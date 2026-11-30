@@ -96,8 +96,6 @@ pub enum FlatbufferSchemaCompatibilityCheck {
     Exact,
     /// The root types must match. This can be used for schema evolution.
     RootType,
-    /// The check will be skipped.
-    Skip,
 }
 
 /// Where the schema of a flatbuffer payload comes from.

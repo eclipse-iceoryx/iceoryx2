@@ -37,7 +37,7 @@ use iceoryx2_cal::{
         StaticStorageReadError, StaticStorageView,
     },
 };
-use iceoryx2_log::{fail, fatal_panic};
+use iceoryx2_log::{fail, fatal_panic, trace};
 
 /// The description of a payload type. The bytes encode the layout of the
 /// type. A flatbuffer payload stores its binary schema.
@@ -169,20 +169,6 @@ impl<S: crate::service::Service> TypeDefinitionStorage<S> {
             type_definition.type_name
         );
 
-        if let FlatbufferSchemaCompatibilityCheck::Skip = flatbuffer_schema_compatibility_check {
-            return Self::open_unverified(name, config, static_config);
-        }
-
-        if let FlatbufferSchemaCompatibilityCheck::RootType = flatbuffer_schema_compatibility_check
-        {
-            if type_definition.type_name == expected_payload.type_name {
-                return Self::open_unverified(name, config, static_config);
-            } else {
-                fail!(from origin, with ServiceOpenError::IncompatiblePayload,
-                      "{msg} since the payload type name in the provided type definition is not equal to the type definition of the service.");
-            }
-        }
-
         let static_storage_config = Self::static_storage_config(config, static_config);
 
         let static_storage = match
@@ -228,8 +214,18 @@ impl<S: crate::service::Service> TypeDefinitionStorage<S> {
         }
 
         if existing_schema_content[..] != type_definition.bytes[..] {
-            fail!(from origin, with ServiceOpenError::IncompatiblePayload,
+            if let FlatbufferSchemaCompatibilityCheck::RootType =
+                flatbuffer_schema_compatibility_check
+            {
+                if type_definition.type_name != expected_payload.type_name {
+                    fail!(from origin, with ServiceOpenError::IncompatiblePayload,
+                          "{msg} since the payload type name in the provided type definition is not equal to the type definition of the service.");
+                }
+                trace!(from origin,  "Opening the type definition storage for {} although the payload definition does not match. Compatibility check set to 'RootType'.", type_definition.type_name);
+            } else {
+                fail!(from origin, with ServiceOpenError::IncompatiblePayload,
                     "{msg} since the payload defined in the provided type definition is not equal to the type definition of the service.");
+            }
         }
 
         static_storage.release_ownership();
@@ -289,45 +285,6 @@ impl<S: crate::service::Service> TypeDefinitionStorage<S> {
                     "{msg} due to an internal failure.");
             }
         }
-    }
-
-    fn open_unverified(
-        name: &FileName,
-        config: &crate::config::Config,
-        static_config: &crate::service::static_config::StaticConfig,
-    ) -> Result<Option<Self>, ServiceOpenError> {
-        let origin = "TypeDefinitionStorage::open_unverified()";
-        let msg = "Unable to open type definition storage";
-        let static_storage_config = Self::static_storage_config(config, static_config);
-        let static_storage = match
-        <<S::StaticStorage as iceoryx2_cal::static_storage::StaticStorage>::Builder as NamedConceptBuilder::<S::StaticStorage>>::new(name).config(&static_storage_config).open(Duration::ZERO) {
-            Ok(static_storage) => static_storage,
-            Err(StaticStorageOpenError::InsufficientPermissions) => {
-                fail!(from origin, with ServiceOpenError::InsufficientPermissions,
-                      "{msg} since the type definition could not be opened.");
-            }
-            Err(StaticStorageOpenError::Interrupt) => {
-                fail!(from origin, with ServiceOpenError::Interrupt,
-                      "{msg} since the operation was interrupted by a signal.");
-            }
-            Err(StaticStorageOpenError::InitializationNotYetFinalized) => {
-                fail!(from origin, with ServiceOpenError::HangsInCreation,
-                      "{msg} since the type definition file is not yet initialized.");
-            }
-            Err(StaticStorageOpenError::DoesNotExist) => {
-                fail!(from origin, with ServiceOpenError::ServiceInCorruptedState,
-                      "{msg} since the type definition file does not exist but it should be available.");
-            }
-            Err(e) => {
-                fail!(from origin, with ServiceOpenError::InternalFailure,
-                      "{msg} due to an internal failure while opening the type definition storage. [{e:?}]");
-            }
-        };
-        static_storage.release_ownership();
-        Ok(Some(Self {
-            storage: static_storage,
-            path_hint: *static_storage_config.get_path_hint(),
-        }))
     }
 
     fn static_storage_config(
