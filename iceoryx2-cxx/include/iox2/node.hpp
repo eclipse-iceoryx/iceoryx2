@@ -31,6 +31,7 @@
 #include "iox2/service_type.hpp"
 #include "iox2/signal_handling_mode.hpp"
 #include "iox2/unique_node_id.hpp"
+#include "iox2/user_trigger.hpp"
 #include "iox2/waitset.hpp"
 
 namespace iox2 {
@@ -62,6 +63,9 @@ class Node {
 
     /// Returns the [`WaitSetBuilder`] to create a new [`WaitSet`].
     auto waitset_builder() const -> WaitSetBuilder<T>;
+
+    /// Creates a [`UserTrigger`] that wakes up a [`WaitSet`] from any thread of the process.
+    auto create_user_trigger() const -> bb::Expected<UserTrigger<T>, UserTriggerCreateError>;
 
     /// Waits for a given `cycle_time`.
     auto wait(iox2::bb::Duration cycle_time) const -> bb::Expected<void, NodeWaitFailure>;
