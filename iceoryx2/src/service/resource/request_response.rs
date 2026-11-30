@@ -24,8 +24,10 @@ use crate::{
         builder::{ServiceCreateError, ServiceOpenError},
         resource::{
             ServiceResource,
+            flatbuffer_schema_source::FlatbufferSchemaCompatibilityCheck,
             type_definition::{TypeDefinition, TypeDefinitionStorage},
         },
+        static_config::message_type_details::TypeDetail,
     },
 };
 
@@ -37,6 +39,8 @@ pub(crate) const RESPONSE_TYPE_DEFINITION: FileName =
 pub struct RequestResponseResourceConfig<ServiceType: service::Service> {
     pub(crate) request_type_definition: Option<TypeDefinition>,
     pub(crate) response_type_definition: Option<TypeDefinition>,
+    pub(crate) request_flatbuffer_schema_compatibility_check: FlatbufferSchemaCompatibilityCheck,
+    pub(crate) response_flatbuffer_schema_compatibility_check: FlatbufferSchemaCompatibilityCheck,
     pub(crate) shared_node: SharedNode<ServiceType>,
 }
 
@@ -134,15 +138,25 @@ impl<ServiceType: service::Service> ServiceResource for RequestResponseResources
     ) -> Result<Self, service::builder::ServiceOpenError> {
         let request_storage = Self::open_type_storage(
             resource_config.request_type_definition.as_ref(),
+            &static_config
+                .request_response()
+                .request_message_type_details()
+                .payload,
             &REQUEST_TYPE_DEFINITION,
             resource_config.shared_node.config(),
             static_config,
+            resource_config.request_flatbuffer_schema_compatibility_check,
         )?;
         let response_storage = Self::open_type_storage(
             resource_config.response_type_definition.as_ref(),
+            &static_config
+                .request_response()
+                .response_message_type_details()
+                .payload,
             &RESPONSE_TYPE_DEFINITION,
             resource_config.shared_node.config(),
             static_config,
+            resource_config.response_flatbuffer_schema_compatibility_check,
         )?;
 
         let mut path_hint = request_storage.as_ref().map(|v| v.path_hint);
@@ -220,15 +234,19 @@ impl<ServiceType: service::Service> RequestResponseResources<ServiceType> {
 
     fn open_type_storage(
         type_definition: Option<&TypeDefinition>,
+        expected_paylod: &TypeDetail,
         name: &FileName,
         config: &crate::config::Config,
         static_config: &crate::service::static_config::StaticConfig,
+        flatbuffer_schema_compatibility_check: FlatbufferSchemaCompatibilityCheck,
     ) -> Result<Option<TypeDefinitionStorage<ServiceType>>, ServiceOpenError> {
         match TypeDefinitionStorage::<ServiceType>::open_and_verify(
             type_definition,
+            expected_paylod,
             name,
             config,
             static_config,
+            flatbuffer_schema_compatibility_check,
         ) {
             Ok(v) => Ok(v),
             Err(e) => {

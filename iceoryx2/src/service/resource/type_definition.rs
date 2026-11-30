@@ -17,8 +17,10 @@ use alloc::string::ToString;
 use crate::service::{
     ServiceDetailsError,
     builder::{ServiceCreateError, ServiceOpenError},
-    resource::RemoveStaleResourcesError,
-    static_config::message_type_details::TypeName,
+    resource::{
+        RemoveStaleResourcesError, flatbuffer_schema_source::FlatbufferSchemaCompatibilityCheck,
+    },
+    static_config::message_type_details::{TypeDetail, TypeName},
 };
 use alloc::sync::Arc;
 use alloc::vec;
@@ -35,7 +37,7 @@ use iceoryx2_cal::{
         StaticStorageReadError, StaticStorageView,
     },
 };
-use iceoryx2_log::{fail, fatal_panic};
+use iceoryx2_log::{fail, fatal_panic, trace};
 
 /// The description of a payload type. The bytes encode the layout of the
 /// type. A flatbuffer payload stores its binary schema.
@@ -152,9 +154,11 @@ impl<S: crate::service::Service> TypeDefinitionStorage<S> {
     /// payload without a type definition has no storage and yields `None`.
     pub fn open_and_verify(
         type_definition: Option<&TypeDefinition>,
+        expected_payload: &TypeDetail,
         name: &FileName,
         config: &crate::config::Config,
         static_config: &crate::service::static_config::StaticConfig,
+        flatbuffer_schema_compatibility_check: FlatbufferSchemaCompatibilityCheck,
     ) -> Result<Option<Self>, ServiceOpenError> {
         let Some(type_definition) = type_definition else {
             return Ok(None);
@@ -164,6 +168,7 @@ impl<S: crate::service::Service> TypeDefinitionStorage<S> {
             "Unable to open type definition storage for \"{}\"",
             type_definition.type_name
         );
+
         let static_storage_config = Self::static_storage_config(config, static_config);
 
         let static_storage = match
@@ -209,8 +214,18 @@ impl<S: crate::service::Service> TypeDefinitionStorage<S> {
         }
 
         if existing_schema_content[..] != type_definition.bytes[..] {
-            fail!(from origin, with ServiceOpenError::IncompatiblePayload,
+            if let FlatbufferSchemaCompatibilityCheck::RootType =
+                flatbuffer_schema_compatibility_check
+            {
+                if type_definition.type_name != expected_payload.type_name {
+                    fail!(from origin, with ServiceOpenError::IncompatiblePayload,
+                          "{msg} since the payload type name in the provided type definition is not equal to the type definition of the service.");
+                }
+                trace!(from origin,  "Opening the type definition storage for {} although the payload definition does not match. Compatibility check set to 'RootType'.", type_definition.type_name);
+            } else {
+                fail!(from origin, with ServiceOpenError::IncompatiblePayload,
                     "{msg} since the payload defined in the provided type definition is not equal to the type definition of the service.");
+            }
         }
 
         static_storage.release_ownership();

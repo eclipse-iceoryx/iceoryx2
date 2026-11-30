@@ -20,6 +20,7 @@ pub mod service_publish_subscribe_flatbuffer {
     use alloc::vec;
     use flatbuffers::{FlatBufferBuilder, WIPOffset};
     use iceoryx2::sample_mut_uninit::FlatbufferMemory;
+    use iceoryx2::service::builder::FlatbufferSchemaCompatibilityCheck;
     use iceoryx2::service::builder::publish_subscribe::{
         PublishSubscribeCreateError, PublishSubscribeOpenError,
     };
@@ -172,6 +173,40 @@ pub mod service_publish_subscribe_flatbuffer {
             .open();
 
         assert_that!(sut, is_ok);
+    }
+
+    #[conformance_test]
+    pub fn open_succeeds_when_schema_content_differs_but_root_type_matches<
+        Sut: Service + 'static,
+    >() {
+        let test = Test::<Sut>::new();
+        let node = test.create_node();
+        let service_name = generate_service_name();
+        let schema_file = create_typed_file_with_bytes(schema::UNBOUNDED_DATA, "bfbs");
+        let schema_file_alt = create_typed_file_with_bytes(schema::UNBOUNDED_DATA_ALT, "bfbs");
+
+        let _sut_create = node
+            .service_builder(&service_name)
+            .publish_subscribe::<Flatbuffer<UnboundedData>>()
+            .flatbuffer_schema_path(schema_file.path().unwrap())
+            .create()
+            .unwrap();
+
+        let sut = unsafe {
+            node.service_builder(&service_name)
+                .publish_subscribe::<Flatbuffer<UnboundedData>>()
+                .flatbuffer_schema_path(schema_file_alt.path().unwrap())
+                .flatbuffer_schema_compatibility_check(FlatbufferSchemaCompatibilityCheck::RootType)
+                .open()
+                .unwrap()
+        };
+
+        let type_definition = sut.type_definition().unwrap();
+        assert_that!(type_definition.len(), eq schema::UNBOUNDED_DATA.len() as u64);
+        let mut buffer = vec![0u8; type_definition.len() as usize];
+        type_definition.read(&mut buffer).unwrap();
+
+        assert_that!(schema::UNBOUNDED_DATA, eq buffer.as_slice());
     }
 
     #[conformance_test]

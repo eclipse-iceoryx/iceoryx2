@@ -33,7 +33,7 @@ use crate::service::dynamic_config::request_response::DynamicConfigSettings;
 use crate::service::port_factory::request_response;
 use crate::service::resource::ServiceResource;
 use crate::service::resource::flatbuffer_schema_source::{
-    FlatbufferSchemaSource, ResolveTypeDefinitionError,
+    FlatbufferSchemaCompatibilityCheck, FlatbufferSchemaSource, ResolveTypeDefinitionError,
 };
 use crate::service::resource::request_response::{
     RequestResponseResourceConfig, RequestResponseResources,
@@ -459,6 +459,8 @@ pub struct Builder<
     override_response_header_type: Option<TypeDetail>,
     request_flatbuffer_schema_source: FlatbufferSchemaSource,
     response_flatbuffer_schema_source: FlatbufferSchemaSource,
+    request_flatbuffer_schema_compatibility_check: FlatbufferSchemaCompatibilityCheck,
+    response_flatbuffer_schema_compatibility_check: FlatbufferSchemaCompatibilityCheck,
     request_type_definition: Option<TypeDefinition>,
     response_type_definition: Option<TypeDefinition>,
     verify: Verify,
@@ -488,6 +490,10 @@ impl<
             override_response_header_type: self.override_response_header_type,
             request_flatbuffer_schema_source: self.request_flatbuffer_schema_source.clone(),
             response_flatbuffer_schema_source: self.response_flatbuffer_schema_source.clone(),
+            request_flatbuffer_schema_compatibility_check: self
+                .request_flatbuffer_schema_compatibility_check,
+            response_flatbuffer_schema_compatibility_check: self
+                .response_flatbuffer_schema_compatibility_check,
             request_type_definition: self.request_type_definition.clone(),
             response_type_definition: self.response_type_definition.clone(),
             verify: self.verify,
@@ -522,6 +528,10 @@ impl<
             response_flatbuffer_schema_source: FlatbufferSchemaSource::Lookup(TypeName::new::<
                 ResponsePayload,
             >()),
+            request_flatbuffer_schema_compatibility_check:
+                FlatbufferSchemaCompatibilityCheck::Exact,
+            response_flatbuffer_schema_compatibility_check:
+                FlatbufferSchemaCompatibilityCheck::Exact,
             request_type_definition: None,
             response_type_definition: None,
             verify: Verify::default(),
@@ -924,6 +934,10 @@ impl<
                     &RequestResponseResourceConfig::<ServiceType> {
                         request_type_definition: self.request_type_definition.clone(),
                         response_type_definition: self.response_type_definition.clone(),
+                        request_flatbuffer_schema_compatibility_check: self
+                            .request_flatbuffer_schema_compatibility_check,
+                        response_flatbuffer_schema_compatibility_check: self
+                            .response_flatbuffer_schema_compatibility_check,
                         shared_node: self.base.shared_node.clone(),
                     },
                 )
@@ -967,6 +981,10 @@ impl<
                     &RequestResponseResourceConfig::<ServiceType> {
                         request_type_definition: self.request_type_definition.clone(),
                         response_type_definition: self.response_type_definition.clone(),
+                        request_flatbuffer_schema_compatibility_check: self
+                            .request_flatbuffer_schema_compatibility_check,
+                        response_flatbuffer_schema_compatibility_check: self
+                            .response_flatbuffer_schema_compatibility_check,
                         shared_node: self.base.shared_node.clone(),
                     },
                 )
@@ -1769,6 +1787,24 @@ impl<
     }
 
     #[doc(hidden)]
+    pub unsafe fn __internal_request_flatbuffer_schema_compatibility_check(
+        mut self,
+        compatibility_check: FlatbufferSchemaCompatibilityCheck,
+    ) -> Self {
+        self.request_flatbuffer_schema_compatibility_check = compatibility_check;
+        self
+    }
+
+    #[doc(hidden)]
+    pub unsafe fn __internal_response_flatbuffer_schema_compatibility_check(
+        mut self,
+        compatibility_check: FlatbufferSchemaCompatibilityCheck,
+    ) -> Self {
+        self.response_flatbuffer_schema_compatibility_check = compatibility_check;
+        self
+    }
+
+    #[doc(hidden)]
     pub unsafe fn __internal_set_request_payload_type_details(
         mut self,
         value: &TypeDetail,
@@ -1824,6 +1860,20 @@ impl<
         self.request_flatbuffer_schema_source = FlatbufferSchemaSource::File(*path);
         self
     }
+
+    /// Sets the type of the flatbuffer schema compatibility check
+    ///
+    /// # SAFETY
+    ///
+    /// Setting the check to a value other than `Exact` requires the user to ensure that
+    /// the Flatbuffer schema is compatible with the one used to create the service
+    pub unsafe fn request_flatbuffer_schema_compatibility_check(
+        mut self,
+        compatibility_check: FlatbufferSchemaCompatibilityCheck,
+    ) -> Self {
+        self.request_flatbuffer_schema_compatibility_check = compatibility_check;
+        self
+    }
 }
 
 impl<
@@ -1839,6 +1889,20 @@ impl<
     /// defined in the config.
     pub fn response_flatbuffer_schema_path(mut self, path: &FilePath) -> Self {
         self.response_flatbuffer_schema_source = FlatbufferSchemaSource::File(*path);
+        self
+    }
+
+    /// Sets the type of the flatbuffer schema compatibility check
+    ///
+    /// # SAFETY
+    ///
+    /// Setting the check to a value other than `Exact` requires the user to ensure that
+    /// the Flatbuffer schema is compatible with the one used to create the service
+    pub unsafe fn response_flatbuffer_schema_compatibility_check(
+        mut self,
+        compatibility_check: FlatbufferSchemaCompatibilityCheck,
+    ) -> Self {
+        self.response_flatbuffer_schema_compatibility_check = compatibility_check;
         self
     }
 }
