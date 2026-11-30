@@ -686,16 +686,20 @@ fn concurrent_time_controller_creation_succeeds_once() {
             s.thread_builder().spawn(move || {
                 b.wait();
                 for _ in 0..NUMBER_OF_ITERATIONS {
-                    if let Ok(time_controller) =
+                    match
                         SimulationClockBuilder::<UnixDatagramShmCountingBitSet, S>::new(name)
                             .config(config)
-                            .create_time_controller()
+                            .create_time_controller() {
+                                Ok(time_controller) =>
                     {
                         counter.fetch_add(1, Ordering::Relaxed);
                         let mut s = storage.lock().unwrap();
                         assert_that!((*s).replace(time_controller), is_none);
                     }
-                }
+                    Err(e) => {
+                        assert_that!(e, eq TimeControllerBuilderCreateError::AlreadyCreatedByAnotherInstance);
+                    }
+                }}
             })?;
         }
         for _ in 0..number_of_threads {
@@ -705,16 +709,21 @@ fn concurrent_time_controller_creation_succeeds_once() {
             s.thread_builder().spawn(move || {
                 b.wait();
                 for _ in 0..NUMBER_OF_ITERATIONS {
-                    if let Ok(time_controller) =
+                    match
                         SimulationClockBuilder::<UnixDatagramShmCountingBitSet, S>::new(name)
                             .config(config)
-                            .open_or_create_time_controller()
-                    {
+                            .open_or_create_time_controller() {
+                                Ok(time_controller)=>
+                        {
                         counter.fetch_add(1, Ordering::Relaxed);
                         let mut s = storage.lock().unwrap();
                         assert_that!((*s).replace(time_controller), is_none);
                     }
-                }
+                    Err(e) => {
+                        assert_that!((e == TimeControllerBuilderOpenOrCreateError::AlreadyOpenedByAnotherInstance) ||
+                            (e == TimeControllerBuilderOpenOrCreateError::ClockStateNotInitialized), eq true);
+                    }
+                }}
             })?;
         }
         Ok(())
@@ -780,7 +789,7 @@ fn concurrent_time_controller_opening_succeeds_once() {
 }
 
 #[test]
-fn open_clock_concurrently_works() {
+fn open_clock_concurrently_always_succeeds_when_clock_storage_exists() {
     let test = TestFixture::new();
     let name = test.name();
     let config = test.config();
@@ -807,6 +816,42 @@ fn open_clock_concurrently_works() {
                             .open_clock(),
                         is_ok
                     );
+                }
+            })?;
+        }
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn open_clock_concurrently_works() {
+    let test = TestFixture::new();
+    let name = test.name();
+    let config = test.config();
+    let _watchdog = Watchdog::new();
+    let number_of_threads = (SystemInfo::NumberOfCpuCores.value()).clamp(2, 16);
+    const NUMBER_OF_ITERATIONS: usize = 25;
+    let barrier_handle = BarrierHandle::new();
+    let barrier = BarrierBuilder::new(number_of_threads as u32)
+        .create(&barrier_handle)
+        .unwrap();
+
+    let counter = AtomicU32::new(0);
+
+    thread_scope(|s| {
+        for _ in 0..number_of_threads {
+            s.thread_builder().spawn(|| {
+                barrier.wait();
+                for _ in 0..NUMBER_OF_ITERATIONS {
+                    if let Err(e) =
+                        SimulationClockBuilder::<UnixDatagramShmCountingBitSet, S>::new(name)
+                            .config(config)
+                            .open_clock()
+                    {
+                        counter.fetch_add(1, Ordering::Relaxed);
+                        assert_that!(e, eq ClockBuilderOpenClockError::ClockStateNotInitialized);
+                    }
                 }
             })?;
         }

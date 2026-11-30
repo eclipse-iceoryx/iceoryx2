@@ -23,7 +23,8 @@ use crate::{
         internal::{create_notifier, create_reactor_attachment, create_waiter},
     },
     dynamic_storage::{
-        DynamicStorage, DynamicStorageBuilder, DynamicStorageFamily, DynamicStorageOpenError,
+        DynamicStorage, DynamicStorageBuilder, DynamicStorageCreateError, DynamicStorageFamily,
+        DynamicStorageOpenError, DynamicStorageOpenOrCreateError,
     },
     event::{Event, EventId, Notifier, UnixDatagramShmCountingBitSet},
     named_concept::{NamedConceptBuilder, NamedConceptConfiguration, NamedConceptMgmt},
@@ -223,17 +224,34 @@ where
     }
 
     fn open_clock(self) -> Result<SimulationClock<E, S>, ClockBuilderOpenClockError> {
+        let msg = "Unable to open the simulation clock";
         match self.open_or_create_clock_state_storage() {
             Ok(storage) => Ok(SimulationClock {
                 name: self.name,
                 state: storage,
                 event_config: self.event_config,
             }),
+            Err(DynamicStorageOpenOrCreateError::DynamicStorageCreateError(
+                DynamicStorageCreateError::InsufficientPermissions,
+            )) => {
+                fail!(from self, with ClockBuilderOpenClockError::InsufficientPermissions,
+                    "{msg} due to insufficient permissions for opening/creating the clock state.");
+            }
+            Err(DynamicStorageOpenOrCreateError::DynamicStorageOpenError(
+                DynamicStorageOpenError::InitializationNotYetFinalized,
+            )) => {
+                fail!(from self, with ClockBuilderOpenClockError::ClockStateNotInitialized,
+                    "{msg} because another process creates the clock state and has not finished yet. Maybe try it again.");
+            }
+            Err(DynamicStorageOpenOrCreateError::DynamicStorageOpenError(
+                DynamicStorageOpenError::VersionMismatch,
+            )) => {
+                fail!(from self, with ClockBuilderOpenClockError::VersionMismatch,
+                    "{msg} because the iceoryx2 versions mismatch.");
+            }
             Err(_) => {
-                // TODO iox2-2100: more fine-grained error handling
                 fail!(from self, with ClockBuilderOpenClockError::InternalError,
-                    "Unable to open the simulation clock due to an internal error while
-                    opening/creating the clock state.");
+                    "{msg} due to an internal error while opening/creating the clock state.");
             }
         }
     }
@@ -242,7 +260,7 @@ where
 impl<E: Event, S: DynamicStorageFamily + Debug> SimulationClockBuilder<E, S> {
     fn open_or_create_clock_state_storage(
         &self,
-    ) -> Result<S::Storage<SimulationClockState>, TimeControllerBuilderOpenOrCreateError> {
+    ) -> Result<S::Storage<SimulationClockState>, DynamicStorageOpenOrCreateError> {
         let capacity = self.config.capacity;
         Ok(fail!(from self,
                 when
@@ -301,8 +319,7 @@ impl<E: Event, S: DynamicStorageFamily + Debug> SimulationClockBuilder<E, S> {
                         true
                     },
                 )
-                .open_or_create(), // TODO iox2-2100: more fine-grained error handling
-                with TimeControllerBuilderOpenOrCreateError::InternalError,
+                .open_or_create(),
                 "Unable to open/create the simulation clock state."))
     }
 }
@@ -577,9 +594,18 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeControllerBuilder
 
         match self.open_or_create_time_controller() {
             Ok(time_controller) => Ok(time_controller),
-            Err(TimeControllerBuilderOpenOrCreateError::AlreadyOpenedByAnotherInstance) => {
+            Err(TimeControllerBuilderOpenOrCreateError::AlreadyOpenedByAnotherInstance)
+            | Err(TimeControllerBuilderOpenOrCreateError::ClockStateNotInitialized) => {
                 fail!(from origin, with TimeControllerBuilderCreateError::AlreadyCreatedByAnotherInstance,
                     "{msg} because it already exists.");
+            }
+            Err(TimeControllerBuilderOpenOrCreateError::InsufficientPermissions) => {
+                fail!(from origin, with TimeControllerBuilderCreateError::InsufficientPermissions,
+                    "{msg} due to insufficient permissions.");
+            }
+            Err(TimeControllerBuilderOpenOrCreateError::VersionMismatch) => {
+                fail!(from origin, with TimeControllerBuilderCreateError::VersionMismatch,
+                    "{msg} because the iceoryx2 versions mismatch.");
             }
             Err(TimeControllerBuilderOpenOrCreateError::InternalError) => {
                 fail!(from origin, with TimeControllerBuilderCreateError::InternalError,
@@ -633,8 +659,31 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeControllerBuilder
         let msg = "Unable to open/create the time controller for the simulation clock";
 
         // Create and initialize clock storage
-        let storage = fail!(from origin, when self.open_or_create_clock_state_storage(),
-            "{msg} because the clock state could not be opened/created.");
+        let storage = match self.open_or_create_clock_state_storage() {
+            Ok(s) => s,
+            Err(DynamicStorageOpenOrCreateError::DynamicStorageCreateError(
+                DynamicStorageCreateError::InsufficientPermissions,
+            )) => {
+                fail!(from self, with TimeControllerBuilderOpenOrCreateError::InsufficientPermissions,
+                    "{msg} due to insufficient permissions for opening/creating the clock state.");
+            }
+            Err(DynamicStorageOpenOrCreateError::DynamicStorageOpenError(
+                DynamicStorageOpenError::InitializationNotYetFinalized,
+            )) => {
+                fail!(from self, with TimeControllerBuilderOpenOrCreateError::ClockStateNotInitialized,
+                    "{msg} because another process creates the clock state and has not finished yet. Maybe try it again.");
+            }
+            Err(DynamicStorageOpenOrCreateError::DynamicStorageOpenError(
+                DynamicStorageOpenError::VersionMismatch,
+            )) => {
+                fail!(from self, with TimeControllerBuilderOpenOrCreateError::VersionMismatch,
+                    "{msg} because the iceoryx2 versions mismatch.");
+            }
+            Err(_) => {
+                fail!(from origin, with TimeControllerBuilderOpenOrCreateError::InternalError,
+                    "{msg} due to an internal error while opening/creating the clock state.");
+            }
+        };
         match storage.get().has_active_time_controller.compare_exchange(
             false,
             true,
