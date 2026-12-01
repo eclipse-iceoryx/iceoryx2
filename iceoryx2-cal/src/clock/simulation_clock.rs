@@ -33,7 +33,7 @@ use alloc::boxed::Box;
 use alloc::format;
 use alloc::vec::Vec;
 use core::{marker::PhantomData, mem::MaybeUninit, ptr::NonNull, time::Duration};
-use iceoryx2_bb_concurrency::atomic::{AtomicBool, AtomicU64, Ordering};
+use iceoryx2_bb_concurrency::atomic::{AtomicU64, Ordering};
 use iceoryx2_bb_container::{
     byte_atomic::RelocatableByteAtomic,
     queue::RelocatableContainer,
@@ -44,7 +44,8 @@ use iceoryx2_bb_elementary_traits::{
     atomic_copy::AtomicCopy, testing::abandonable::Abandonable, zero_copy_send::ZeroCopySend,
 };
 use iceoryx2_bb_lock_free::mpmc::{
-    unique_index_set::UniqueIndexSet, unique_index_set_enums::ReleaseMode,
+    robust_unique_index_set::OwnerId, unique_index_set::UniqueIndexSet,
+    unique_index_set_enums::ReleaseMode,
 };
 use iceoryx2_bb_memory::bump_allocator::BumpAllocator;
 use iceoryx2_bb_posix::{file::AccessMode, file_descriptor_set::SynchronousMultiplexing};
@@ -188,7 +189,7 @@ pub struct SimulationClockState {
     index_list: UniqueIndexSet,
     global_generation_counter: AtomicU64,
     name_generator_counter: AtomicU64,
-    has_active_time_controller: AtomicBool, // TODO iox2-2100: use UniqueNodeId::owner_id()
+    has_active_time_controller: AtomicU64, // TODO iox2-2100: use UniqueNodeId::owner_id()
 }
 
 #[derive(Debug)]
@@ -287,7 +288,7 @@ impl<E: Event, S: DynamicStorageFamily + Debug> SimulationClockBuilder<E, S> {
                             index_list: unsafe { UniqueIndexSet::new_uninit(capacity) },
                             global_generation_counter: AtomicU64::new(1),
                             name_generator_counter: AtomicU64::new(0),
-                            has_active_time_controller: AtomicBool::new(false),
+                            has_active_time_controller: AtomicU64::new(OwnerId::EMPTY.value()),
                         });
                         let state = unsafe { state.assume_init_mut() };
 
@@ -590,11 +591,12 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeControllerBuilder
 
     fn create_time_controller(
         self,
+        owner_id: OwnerId,
     ) -> Result<SimulationTimeController<E, S>, TimeControllerBuilderCreateError> {
         let origin = "SimulationTimeControllerBuilder::create_time_controller()";
         let msg = "Unable to create the time controller for the simulation clock";
 
-        match self.open_or_create_time_controller() {
+        match self.open_or_create_time_controller(owner_id) {
             Ok(time_controller) => Ok(time_controller),
             Err(TimeControllerBuilderOpenOrCreateError::AlreadyOpenedByAnotherInstance)
             | Err(TimeControllerBuilderOpenOrCreateError::ClockStateNotInitialized) => {
@@ -618,6 +620,7 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeControllerBuilder
 
     fn open_time_controller(
         self,
+        owner_id: OwnerId,
     ) -> Result<SimulationTimeController<E, S>, TimeControllerBuilderOpenError> {
         let origin = "SimulationTimeControllerBuilder::open_time_controller()";
         let msg = "Unable to open the time controller for the simulation clock";
@@ -636,8 +639,8 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeControllerBuilder
             }
             Ok(s) => {
                 match s.get().has_active_time_controller.compare_exchange(
-                    false,
-                    true,
+                    OwnerId::EMPTY.value(),
+                    owner_id.value(),
                     Ordering::SeqCst,
                     Ordering::SeqCst,
                 ) {
@@ -656,6 +659,7 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeControllerBuilder
 
     fn open_or_create_time_controller(
         self,
+        owner_id: OwnerId,
     ) -> Result<SimulationTimeController<E, S>, TimeControllerBuilderOpenOrCreateError> {
         let origin = "SimulationTimeControllerBuilder::open_or_create_time_controller()";
         let msg = "Unable to open/create the time controller for the simulation clock";
@@ -687,8 +691,8 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeControllerBuilder
             }
         };
         match storage.get().has_active_time_controller.compare_exchange(
-            false,
-            true,
+            OwnerId::EMPTY.value(),
+            owner_id.value(),
             Ordering::SeqCst,
             Ordering::SeqCst,
         ) {
@@ -715,7 +719,7 @@ impl<E: Event, S: DynamicStorageFamily + Debug> Drop for SimulationTimeControlle
         self.clock_state
             .get()
             .has_active_time_controller
-            .store(false, Ordering::SeqCst);
+            .store(OwnerId::EMPTY.value(), Ordering::SeqCst);
     }
 }
 

@@ -142,7 +142,7 @@ const GENERATION_COUNTER_LOCK_INDICATOR: u64 = u64::MAX;
 pub struct OwnerId(u64);
 
 impl OwnerId {
-    const EMPTY: OwnerId = OwnerId(u64::MAX);
+    pub const EMPTY: OwnerId = OwnerId(u64::MAX);
 
     /// Constructs a new [`OwnerId`]. The value is not allowed to be u64::MAX.
     pub fn new(value: u64) -> Result<Self, OwnerIdNewError> {
@@ -152,6 +152,10 @@ impl OwnerId {
         }
 
         Ok(Self(value))
+    }
+
+    pub fn value(&self) -> u64 {
+        self.0
     }
 }
 

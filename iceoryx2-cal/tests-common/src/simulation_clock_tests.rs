@@ -12,8 +12,10 @@
 
 use alloc::sync::Arc;
 use core::time::Duration;
+use iceoryx2_bb_posix::unique_system_id;
 
 use iceoryx2_bb_concurrency::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use iceoryx2_bb_lock_free::mpmc::robust_unique_index_set::OwnerId;
 use iceoryx2_bb_posix::barrier::{BarrierBuilder, BarrierHandle};
 use iceoryx2_bb_posix::clock::nanosleep;
 use iceoryx2_bb_posix::file::AccessMode;
@@ -42,6 +44,7 @@ type S = iceoryx2_cal::dynamic_storage::posix_shared_memory::PosixShmDynamicStor
 struct TestFixture {
     name: FileName,
     config: TimeControllerConfig<S>,
+    id: OwnerId,
 }
 
 impl TestFixture {
@@ -54,6 +57,10 @@ impl TestFixture {
             config: TimeControllerConfig::default()
                 .storage_config(storage_config.clone())
                 .capacity(100),
+            id: OwnerId::new(
+                (unique_system_id::UniqueSystemId::new().unwrap().value() >> 64) as u64,
+            )
+            .unwrap(),
         }
     }
 
@@ -63,6 +70,10 @@ impl TestFixture {
 
     fn config(&self) -> &TimeControllerConfig<S> {
         &self.config
+    }
+
+    fn owner_id(&self) -> OwnerId {
+        self.id
     }
 }
 
@@ -102,7 +113,7 @@ fn named_concept_mgmt_is_correctly_implemented_for_simulation_time_controller() 
 
     let _sut = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
-        .create_time_controller()
+        .create_time_controller(test.owner_id())
         .expect("time controller creation successful");
 
     assert_that!(SimulationTimeController::<E, S>::list_cfg(test.config()).unwrap(), len 1);
@@ -117,12 +128,12 @@ fn time_controller_can_be_created_once() {
     let test = TestFixture::new();
     let sut1 = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
-        .create_time_controller();
+        .create_time_controller(test.owner_id());
     assert_that!(sut1, is_ok);
 
     let sut2 = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
-        .create_time_controller();
+        .create_time_controller(test.owner_id());
     assert_that!(sut2, is_err);
     assert_that!(sut2.err().unwrap(), eq TimeControllerBuilderCreateError::AlreadyCreatedByAnotherInstance);
 }
@@ -131,9 +142,12 @@ fn time_controller_can_be_created_once() {
 fn open_time_controller_fails_when_not_created_before() {
     let name = generate_file_path().file_name();
     let config = create_time_controller_config();
+    let owner_id =
+        OwnerId::new((unique_system_id::UniqueSystemId::new().unwrap().value() >> 64) as u64)
+            .unwrap();
     let sut = SimulationClockBuilder::<E, S>::new(&name)
         .config(&config)
-        .open_time_controller();
+        .open_time_controller(owner_id);
     assert_that!(sut, is_err);
     assert_that!(sut.err().unwrap(), eq TimeControllerBuilderOpenError::TimeControllerDoesNotExist);
 }
@@ -143,7 +157,7 @@ fn time_controller_can_be_opened_once() {
     let test = TestFixture::new();
     let time_controller = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
-        .create_time_controller()
+        .create_time_controller(test.owner_id())
         .unwrap();
 
     // add additional clock that opens the clock internals so that OSes like windows, that remove
@@ -157,12 +171,12 @@ fn time_controller_can_be_opened_once() {
 
     let sut1 = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
-        .open_time_controller();
+        .open_time_controller(test.owner_id());
     assert_that!(sut1, is_ok);
 
     let sut2 = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
-        .open_time_controller();
+        .open_time_controller(test.owner_id());
     assert_that!(sut2, is_err);
     assert_that!(sut2.err().unwrap(), eq TimeControllerBuilderOpenError::AlreadyOpenedByAnotherInstance);
 }
@@ -172,12 +186,12 @@ fn open_or_create_time_controller_works_when_not_created_before() {
     let test = TestFixture::new();
     let sut1 = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
-        .open_or_create_time_controller();
+        .open_or_create_time_controller(test.owner_id());
     assert_that!(sut1, is_ok);
 
     let sut2 = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
-        .open_or_create_time_controller();
+        .open_or_create_time_controller(test.owner_id());
     assert_that!(sut2, is_err);
     assert_that!(sut2.err().unwrap(), eq TimeControllerBuilderOpenOrCreateError::AlreadyOpenedByAnotherInstance);
 }
@@ -187,13 +201,13 @@ fn open_or_create_time_controller_works_when_time_controller_was_dropped() {
     let test = TestFixture::new();
     let time_controller = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
-        .create_time_controller()
+        .create_time_controller(test.owner_id())
         .unwrap();
     drop(time_controller);
 
     let sut = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
-        .open_or_create_time_controller();
+        .open_or_create_time_controller(test.owner_id());
     assert_that!(sut, is_ok);
 }
 
@@ -204,7 +218,7 @@ fn advance_returns_old_timepoint() {
 
     let time_controller = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
-        .create_time_controller()
+        .create_time_controller(test.owner_id())
         .unwrap();
 
     let tp0 = time_controller.advance(duration).unwrap();
@@ -220,7 +234,7 @@ fn open_clock_succeeds_when_time_controller_was_created_before() {
     let test = TestFixture::new();
     let _time_controller = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
-        .create_time_controller()
+        .create_time_controller(test.owner_id())
         .unwrap();
 
     assert_that!(
@@ -272,19 +286,19 @@ fn time_controller_can_be_created_after_clock() {
     assert_that!(
         SimulationClockBuilder::<E, S>::new(test.name())
             .config(test.config())
-            .create_time_controller(),
+            .create_time_controller(test.owner_id()),
         is_ok
     );
     assert_that!(
         SimulationClockBuilder::<E, S>::new(test.name())
             .config(test.config())
-            .open_or_create_time_controller(),
+            .open_or_create_time_controller(test.owner_id()),
         is_ok
     );
     assert_that!(
         SimulationClockBuilder::<E, S>::new(test.name())
             .config(test.config())
-            .open_time_controller(),
+            .open_time_controller(test.owner_id()),
         is_ok
     );
 }
@@ -296,7 +310,7 @@ fn now_returns_current_time() {
 
     let time_controller = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
-        .create_time_controller()
+        .create_time_controller(test.owner_id())
         .unwrap();
     let clock = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
@@ -322,10 +336,13 @@ fn now_returns_current_time_with_configured_creation_time() {
     let tp = TimePoint::from_nanos(6253);
     let config = create_time_controller_config().creation_time(tp);
     let duration = Duration::from_nanos(452381790);
+    let owner_id =
+        OwnerId::new((unique_system_id::UniqueSystemId::new().unwrap().value() >> 64) as u64)
+            .unwrap();
 
     let time_controller = SimulationClockBuilder::<E, S>::new(&name)
         .config(&config)
-        .create_time_controller()
+        .create_time_controller(owner_id)
         .unwrap();
     let clock = SimulationClockBuilder::<E, S>::new(&name)
         .config(&config)
@@ -354,7 +371,7 @@ fn schedule_on_notifies_listener_when_timeout_has_already_expired() {
 
     let time_controller = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
-        .create_time_controller()
+        .create_time_controller(test.owner_id())
         .unwrap();
     let clock = Arc::new(
         SimulationClockBuilder::<E, S>::new(test.name())
@@ -411,7 +428,7 @@ fn advance_notifies_when_timeout_was_scheduled_with_schedule_on() {
 
     let time_controller = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
-        .create_time_controller()
+        .create_time_controller(test.owner_id())
         .unwrap();
     let clock = Arc::new(
         SimulationClockBuilder::<E, S>::new(test.name())
@@ -442,7 +459,7 @@ fn guard_deregisters_timeout() {
 
     let time_controller = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
-        .create_time_controller()
+        .create_time_controller(test.owner_id())
         .unwrap();
     let clock = Arc::new(
         SimulationClockBuilder::<E, S>::new(test.name())
@@ -479,7 +496,7 @@ fn schedule_returns_zero_timeout_when_passed_timeout_has_already_expired() {
 
     let time_controller = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
-        .create_time_controller()
+        .create_time_controller(test.owner_id())
         .unwrap();
     let clock = Arc::new(
         SimulationClockBuilder::<E, S>::new(test.name())
@@ -528,7 +545,7 @@ fn advance_notifies_when_timeout_was_scheduled_with_schedule() {
 
     let time_controller = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
-        .create_time_controller()
+        .create_time_controller(test.owner_id())
         .unwrap();
     let clock = Arc::new(
         SimulationClockBuilder::<E, S>::new(test.name())
@@ -566,7 +583,7 @@ fn guard_deregisters_timeout_that_was_registered_with_schedule() {
 
     let time_controller = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
-        .create_time_controller()
+        .create_time_controller(test.owner_id())
         .unwrap();
     let clock = Arc::new(
         SimulationClockBuilder::<E, S>::new(test.name())
@@ -602,7 +619,7 @@ fn blocking_sleep_does_not_block_when_timeout_expired() {
 
     let time_controller = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
-        .create_time_controller()
+        .create_time_controller(test.owner_id())
         .unwrap();
     let clock = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
@@ -623,7 +640,7 @@ fn blocking_sleep_blocks_until_timeout_has_expired() {
 
     let time_controller = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
-        .create_time_controller()
+        .create_time_controller(test.owner_id())
         .unwrap();
     let clock = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
@@ -651,6 +668,7 @@ fn concurrent_time_controller_creation_succeeds_once() {
     let test = TestFixture::new();
     let name = test.name();
     let config = test.config();
+    let owner_id = test.owner_id();
     let _watchdog = Watchdog::new_with_timeout(Duration::from_secs(60));
     let number_of_threads = (SystemInfo::NumberOfCpuCores.value()).clamp(2, 16);
     const NUMBER_OF_ITERATIONS: usize = 25;
@@ -667,7 +685,7 @@ fn concurrent_time_controller_creation_succeeds_once() {
                 Some(
                     SimulationClockBuilder::<E, S>::new(name)
                         .config(config)
-                        .create_time_controller()
+                        .create_time_controller(test.owner_id())
                         .unwrap(),
                 ),
                 &mutex_handle,
@@ -694,7 +712,7 @@ fn concurrent_time_controller_creation_succeeds_once() {
                 for _ in 0..NUMBER_OF_ITERATIONS {
                     match SimulationClockBuilder::<E, S>::new(name)
                         .config(config)
-                        .create_time_controller()
+                        .create_time_controller(owner_id)
                     {
                         Ok(time_controller) => {
                             counter.fetch_add(1, Ordering::Relaxed);
@@ -717,7 +735,7 @@ fn concurrent_time_controller_creation_succeeds_once() {
                 for _ in 0..NUMBER_OF_ITERATIONS {
                     match SimulationClockBuilder::<E, S>::new(name)
                         .config(config)
-                        .open_or_create_time_controller()
+                        .open_or_create_time_controller(owner_id)
                     {
                         Ok(time_controller) => {
                             counter.fetch_add(1, Ordering::Relaxed);
@@ -759,7 +777,7 @@ fn concurrent_time_controller_opening_succeeds_once() {
 
     let time_controller = SimulationClockBuilder::<E, S>::new(name)
         .config(config)
-        .create_time_controller()
+        .create_time_controller(test.owner_id())
         .unwrap();
     let _clock = SimulationClockBuilder::<E, S>::new(name)
         .config(config)
@@ -775,7 +793,7 @@ fn concurrent_time_controller_opening_succeeds_once() {
                     let storage = time_controller_storage.clone();
                     if let Ok(time_controller) = SimulationClockBuilder::<E, S>::new(name)
                         .config(config)
-                        .open_time_controller()
+                        .open_time_controller(test.owner_id())
                     {
                         success_counter.fetch_add(1, Ordering::Relaxed);
                         let mut s = storage.lock().unwrap();
@@ -841,7 +859,7 @@ fn now_returns_correct_timepoint_when_time_is_advanced_concurrently() {
 
     let time_controller = SimulationClockBuilder::<E, S>::new(name)
         .config(config)
-        .create_time_controller()
+        .create_time_controller(test.owner_id())
         .unwrap();
     let clock = SimulationClockBuilder::<E, S>::new(name)
         .config(config)
@@ -890,7 +908,7 @@ fn schedule_on_succeeds_when_time_is_advanced_concurrently() {
 
     let time_controller = SimulationClockBuilder::<E, S>::new(name)
         .config(config)
-        .create_time_controller()
+        .create_time_controller(test.owner_id())
         .unwrap();
     let clock = Arc::new(
         SimulationClockBuilder::<E, S>::new(name)
@@ -954,7 +972,7 @@ fn schedule_succeeds_when_time_is_advanced_concurrently() {
 
     let time_controller = SimulationClockBuilder::<E, S>::new(name)
         .config(config)
-        .create_time_controller()
+        .create_time_controller(test.owner_id())
         .unwrap();
     let clock = Arc::new(
         SimulationClockBuilder::<E, S>::new(name)
@@ -1017,7 +1035,7 @@ fn blocking_sleep_is_unblocked_when_time_is_advanced_concurrently() {
 
     let time_controller = SimulationClockBuilder::<E, S>::new(name)
         .config(config)
-        .create_time_controller()
+        .create_time_controller(test.owner_id())
         .unwrap();
     let clock = Arc::new(
         SimulationClockBuilder::<E, S>::new(name)
@@ -1067,7 +1085,7 @@ fn schedule_different_timeouts_concurrently_works() {
 
     let time_controller = SimulationClockBuilder::<E, S>::new(name)
         .config(config)
-        .create_time_controller()
+        .create_time_controller(test.owner_id())
         .unwrap();
     let clock = Arc::new(
         SimulationClockBuilder::<E, S>::new(name)
@@ -1121,7 +1139,7 @@ fn schedule_same_timeouts_concurrently_works() {
 
     let time_controller = SimulationClockBuilder::<E, S>::new(name)
         .config(config)
-        .create_time_controller()
+        .create_time_controller(test.owner_id())
         .unwrap();
     let clock = Arc::new(
         SimulationClockBuilder::<E, S>::new(name)

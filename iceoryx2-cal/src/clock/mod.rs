@@ -35,6 +35,7 @@ use core::fmt::Debug;
 use core::time::Duration;
 use iceoryx2_bb_elementary::enum_gen;
 use iceoryx2_bb_elementary_traits::testing::abandonable::Abandonable;
+use iceoryx2_bb_lock_free::mpmc::container::OwnerId;
 use iceoryx2_bb_posix::file_descriptor_set::SynchronousMultiplexing;
 use iceoryx2_bb_si_units::TimePoint;
 use iceoryx2_bb_system_types::{file_name::FileName, path::SemanticString};
@@ -200,12 +201,17 @@ pub trait TimeControllerBuilder {
     /// Creates a new [`TimeController`].
     fn create_time_controller(
         self,
+        owner_id: OwnerId,
     ) -> Result<Self::TimeController, TimeControllerBuilderCreateError>;
     /// Opens an existing [`TimeController`].
-    fn open_time_controller(self) -> Result<Self::TimeController, TimeControllerBuilderOpenError>;
+    fn open_time_controller(
+        self,
+        owner_id: OwnerId,
+    ) -> Result<Self::TimeController, TimeControllerBuilderOpenError>;
     /// Opens the [`TimeController`] if it exists, otherwise creates it.
     fn open_or_create_time_controller(
         self,
+        owner_id: OwnerId,
     ) -> Result<Self::TimeController, TimeControllerBuilderOpenOrCreateError>;
 }
 

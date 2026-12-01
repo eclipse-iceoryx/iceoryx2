@@ -1242,7 +1242,7 @@ where
         <Service::Clock as Clock<Service::Event>>::Builder::new(&CLOCK_NAME)
             .config(&clock_config)
             .event_config(&event_config)
-            .open_or_create_time_controller()
+            .open_or_create_time_controller(self.id().owner_id())
     }
 }
 
