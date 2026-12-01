@@ -26,6 +26,7 @@
 * [#2094](https://github.com/eclipse-iceoryx/iceoryx2/issues/2094) Add the `UserTrigger`, created by a `Node`, that wakes up a `WaitSet` from any thread of the process
 * [#2094](https://github.com/eclipse-iceoryx/iceoryx2/issues/2094) Add the user trigger to the C and C++ bindings
 * [#2094](https://github.com/eclipse-iceoryx/iceoryx2/issues/2094) Add the user trigger to the Python binding
+* [#2094](https://github.com/eclipse-iceoryx/iceoryx2/issues/2094) Add the user trigger examples in Rust, C, C++ and Python
 * [#2098](https://github.com/eclipse-iceoryx/iceoryx2/issues/2098) Close the file descriptor of a dynamic storage once its shared memory is mapped
 * [#2114](https://github.com/eclipse-iceoryx/iceoryx2/issues/2114) Truncate a loaned slice sample so that only its first elements are sent
 * [#2122](https://github.com/eclipse-iceoryx/iceoryx2/issues/2122) Truncate a loaned slice request or response so that only its first elements are sent
