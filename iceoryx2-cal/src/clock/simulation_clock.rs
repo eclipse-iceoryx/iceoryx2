@@ -10,6 +10,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+use core::fmt::Debug;
+
 use crate::{
     clock::{
         Clock, ClockBlockingSleepError, ClockBuilder, ClockBuilderOpenClockError,
@@ -21,10 +23,10 @@ use crate::{
         internal::{create_notifier, create_reactor_attachment, create_waiter},
     },
     dynamic_storage::{
-        DynamicStorage, DynamicStorageBuilder, DynamicStorageOpenError,
-        posix_shared_memory::Storage,
+        DynamicStorage, DynamicStorageBuilder, DynamicStorageCreateError, DynamicStorageFamily,
+        DynamicStorageOpenError, DynamicStorageOpenOrCreateError,
     },
-    event::{Event, EventId, Notifier, UnixDatagramShmCountingBitSet},
+    event::{Event, EventId, ListenerWaitError, Notifier, UnixDatagramShmCountingBitSet},
     named_concept::{NamedConceptBuilder, NamedConceptConfiguration, NamedConceptMgmt},
 };
 use alloc::boxed::Box;
@@ -80,20 +82,29 @@ impl<'a> Drop for Guard<'a> {
     }
 }
 
-#[derive(Debug, Clone)]
-// TODO iox2-2100: generic parameter for storage
-pub struct TimeControllerConfig {
-    storage_config: <Storage<SimulationClockState> as NamedConceptMgmt>::Configuration,
+#[derive(Debug)]
+pub struct TimeControllerConfig<S: DynamicStorageFamily + Debug> {
+    storage_config: <S::Storage<SimulationClockState> as NamedConceptMgmt>::Configuration,
     capacity: usize,
     creation_time: TimePoint,
 }
 
-impl Default for TimeControllerConfig {
+impl<S: DynamicStorageFamily + Debug> Clone for TimeControllerConfig<S> {
+    fn clone(&self) -> Self {
+        Self {
+            storage_config: self.storage_config.clone(),
+            capacity: self.capacity,
+            creation_time: self.creation_time,
+        }
+    }
+}
+
+impl<S: DynamicStorageFamily + Debug> Default for TimeControllerConfig<S> {
     fn default() -> Self {
         let storage_config =
-            <Storage<SimulationClockState> as NamedConceptMgmt>::Configuration::default();
+            <S::Storage<SimulationClockState> as NamedConceptMgmt>::Configuration::default();
         let storage_config = storage_config
-            .suffix(&SimulationClock::<UnixDatagramShmCountingBitSet>::default_suffix());
+            .suffix(&SimulationClock::<UnixDatagramShmCountingBitSet, S>::default_suffix());
         Self {
             storage_config,
             capacity: DEFAULT_SCHEDULE_CAPACITY,
@@ -102,7 +113,7 @@ impl Default for TimeControllerConfig {
     }
 }
 
-impl TimeControllerConfig {
+impl<S: DynamicStorageFamily + Debug> TimeControllerConfig<S> {
     pub fn capacity(mut self, value: usize) -> Self {
         self.capacity = value;
         self
@@ -115,7 +126,7 @@ impl TimeControllerConfig {
 
     pub fn storage_config(
         mut self,
-        value: <Storage<SimulationClockState> as NamedConceptMgmt>::Configuration,
+        value: <S::Storage<SimulationClockState> as NamedConceptMgmt>::Configuration,
     ) -> Self {
         self.storage_config = value;
         self
@@ -123,12 +134,12 @@ impl TimeControllerConfig {
 
     pub fn get_storage_config(
         &self,
-    ) -> &<Storage<SimulationClockState> as NamedConceptMgmt>::Configuration {
+    ) -> &<S::Storage<SimulationClockState> as NamedConceptMgmt>::Configuration {
         &self.storage_config
     }
 }
 
-impl NamedConceptConfiguration for TimeControllerConfig {
+impl<S: DynamicStorageFamily + Debug> NamedConceptConfiguration for TimeControllerConfig<S> {
     fn prefix(mut self, value: &FileName) -> Self {
         let config = self.storage_config.prefix(value);
         self.storage_config = config;
@@ -181,14 +192,15 @@ pub struct SimulationClockState {
 }
 
 #[derive(Debug)]
-pub struct SimulationClockBuilder<E: Event> {
+pub struct SimulationClockBuilder<E: Event, S: DynamicStorageFamily + Debug> {
     name: FileName,
-    config: TimeControllerConfig,
+    config: TimeControllerConfig<S>,
     event_config: E::Configuration,
     _event: PhantomData<E>,
 }
 
-impl<E: Event + 'static> ClockBuilder<E, SimulationClock<E>> for SimulationClockBuilder<E>
+impl<E: Event + 'static, S: DynamicStorageFamily + Debug> ClockBuilder<E, SimulationClock<E, S>>
+    for SimulationClockBuilder<E, S>
 where
     E::Listener: SynchronousMultiplexing,
 {
@@ -201,7 +213,7 @@ where
         }
     }
 
-    fn config(mut self, config: &TimeControllerConfig) -> Self {
+    fn config(mut self, config: &TimeControllerConfig<S>) -> Self {
         self.config = config.clone();
         self
     }
@@ -211,31 +223,48 @@ where
         self
     }
 
-    fn open_clock(self) -> Result<SimulationClock<E>, ClockBuilderOpenClockError> {
+    fn open_clock(self) -> Result<SimulationClock<E, S>, ClockBuilderOpenClockError> {
+        let msg = "Unable to open the simulation clock";
         match self.open_or_create_clock_state_storage() {
             Ok(storage) => Ok(SimulationClock {
                 name: self.name,
                 state: storage,
                 event_config: self.event_config,
             }),
+            Err(DynamicStorageOpenOrCreateError::DynamicStorageCreateError(
+                DynamicStorageCreateError::InsufficientPermissions,
+            )) => {
+                fail!(from self, with ClockBuilderOpenClockError::InsufficientPermissions,
+                    "{msg} due to insufficient permissions for opening/creating the clock state.");
+            }
+            Err(DynamicStorageOpenOrCreateError::DynamicStorageOpenError(
+                DynamicStorageOpenError::InitializationNotYetFinalized,
+            )) => {
+                fail!(from self, with ClockBuilderOpenClockError::ClockStateNotInitialized,
+                    "{msg} because another process creates the clock state and has not finished yet. Maybe try it again.");
+            }
+            Err(DynamicStorageOpenOrCreateError::DynamicStorageOpenError(
+                DynamicStorageOpenError::VersionMismatch,
+            )) => {
+                fail!(from self, with ClockBuilderOpenClockError::VersionMismatch,
+                    "{msg} because the iceoryx2 versions mismatch.");
+            }
             Err(_) => {
-                // TODO iox2-2100: more fine-grained error handling
                 fail!(from self, with ClockBuilderOpenClockError::InternalError,
-                    "Unable to open the simulation clock due to an internal error while
-                    opening/creating the clock state.");
+                    "{msg} due to an internal error while opening/creating the clock state.");
             }
         }
     }
 }
 
-impl<E: Event> SimulationClockBuilder<E> {
+impl<E: Event, S: DynamicStorageFamily + Debug> SimulationClockBuilder<E, S> {
     fn open_or_create_clock_state_storage(
         &self,
-    ) -> Result<Storage<SimulationClockState>, TimeControllerBuilderOpenOrCreateError> {
+    ) -> Result<S::Storage<SimulationClockState>, DynamicStorageOpenOrCreateError> {
         let capacity = self.config.capacity;
         Ok(fail!(from self,
                 when
-                <Storage<SimulationClockState> as DynamicStorage<SimulationClockState>>::Builder::new(
+                <S::Storage<SimulationClockState> as DynamicStorage<SimulationClockState>>::Builder::new(
                     &self.name,
                 )
                 .config(&self.config.storage_config)
@@ -290,25 +319,24 @@ impl<E: Event> SimulationClockBuilder<E> {
                         true
                     },
                 )
-                .open_or_create(), // TODO iox2-2100: more fine-grained error handling
-                with TimeControllerBuilderOpenOrCreateError::InternalError,
+                .open_or_create(),
                 "Unable to open/create the simulation clock state."))
     }
 }
 
 #[repr(C)]
 #[derive(Debug)]
-pub struct SimulationClock<E: Event> {
+pub struct SimulationClock<E: Event, S: DynamicStorageFamily + Debug> {
     name: FileName,
-    state: Storage<SimulationClockState>,
+    state: S::Storage<SimulationClockState>,
     event_config: E::Configuration,
 }
 
-unsafe impl<E: Event> Send for SimulationClock<E> {}
-unsafe impl<E: Event> Sync for SimulationClock<E> {}
-impl<E: Event> SteppedClock for SimulationClock<E> {}
+unsafe impl<E: Event, S: DynamicStorageFamily + Debug> Send for SimulationClock<E, S> {}
+unsafe impl<E: Event, S: DynamicStorageFamily + Debug> Sync for SimulationClock<E, S> {}
+impl<E: Event, S: DynamicStorageFamily + Debug> SteppedClock for SimulationClock<E, S> {}
 
-impl<E: Event> Abandonable for SimulationClock<E>
+impl<E: Event, S: DynamicStorageFamily + Debug> Abandonable for SimulationClock<E, S>
 where
     E::Listener: SynchronousMultiplexing,
 {
@@ -316,14 +344,14 @@ where
     unsafe fn abandon_in_place(mut this: NonNull<Self>) {
         let this = unsafe { this.as_mut() };
         unsafe {
-            <Storage<SimulationClockState> as Abandonable>::abandon_in_place(NonNull::from_mut(
+            <S::Storage<SimulationClockState> as Abandonable>::abandon_in_place(NonNull::from_mut(
                 &mut this.state,
             ))
         }
     }
 }
 
-impl<E: Event> ClockListenerSchedule for SimulationClock<E> {
+impl<E: Event, S: DynamicStorageFamily + Debug> ClockListenerSchedule for SimulationClock<E, S> {
     fn schedule_on<'a>(
         &'a self,
         timeout: Timeout,
@@ -387,7 +415,8 @@ impl<E: Event> ClockListenerSchedule for SimulationClock<E> {
     }
 }
 
-impl<E: Event + 'static> ClockReactorSchedule for SimulationClock<E>
+impl<E: Event + 'static, S: DynamicStorageFamily + Debug> ClockReactorSchedule
+    for SimulationClock<E, S>
 where
     E::Listener: SynchronousMultiplexing,
 {
@@ -456,13 +485,13 @@ where
     }
 }
 
-impl<E: Event> ClockNow for SimulationClock<E> {
+impl<E: Event, S: DynamicStorageFamily + Debug> ClockNow for SimulationClock<E, S> {
     fn now(&self) -> Result<TimePoint, ClockNowError> {
         Ok(self.now_impl())
     }
 }
 
-impl<E: Event> SimulationClock<E> {
+impl<E: Event, S: DynamicStorageFamily + Debug> SimulationClock<E, S> {
     fn translate_timeout(&self, timeout: Timeout) -> TimePoint {
         match timeout {
             Timeout::At(timepoint) => timepoint,
@@ -504,12 +533,12 @@ impl<E: Event> SimulationClock<E> {
     }
 }
 
-impl<E: Event + 'static> Clock<E> for SimulationClock<E>
+impl<E: Event + 'static, S: DynamicStorageFamily + Debug> Clock<E> for SimulationClock<E, S>
 where
     E::Listener: SynchronousMultiplexing,
 {
-    type Configuration = TimeControllerConfig;
-    type Builder = SimulationClockBuilder<E>;
+    type Configuration = TimeControllerConfig<S>;
+    type Builder = SimulationClockBuilder<E, S>;
     const HAS_TIME_CONTROLLER_SUPPORT: bool = true;
 
     fn blocking_sleep(&self, timeout: Timeout) -> Result<(), ClockBlockingSleepError> {
@@ -536,15 +565,17 @@ where
                 // timeout has already expired
                 Ok(())
             }
-            ScheduleOnHandle::Guard(_g) => {
-                match listener.blocking_wait(&mut |_| {}) {
-                    Ok(_) => Ok(()),
-                    Err(_) => {
-                        // TODO iox2-2100: more fine-grained error handling
-                        fail!(from self, with ClockBlockingSleepError::InternalError, "");
-                    }
+            ScheduleOnHandle::Guard(_g) => match listener.blocking_wait(&mut |_| {}) {
+                Ok(_) => Ok(()),
+                Err(ListenerWaitError::InterruptSignal) => {
+                    fail!(from self, with ClockBlockingSleepError::InterruptedBySignal,
+                            " because the function was interrupted by a signal.");
                 }
-            }
+                Err(_) => {
+                    fail!(from self, with ClockBlockingSleepError::InternalError,
+                            " due to an internal failure.");
+                }
+            },
         }
     }
 }
@@ -552,20 +583,31 @@ where
 pub const TIME_CONTROLLER_STATE_NAME: FileName =
     unsafe { FileName::new_unchecked_const(b"time_controller") };
 
-impl<E: Event> TimeControllerBuilder for SimulationClockBuilder<E> {
-    type TimeController = SimulationTimeController<E>;
+impl<E: Event, S: DynamicStorageFamily + Debug> TimeControllerBuilder
+    for SimulationClockBuilder<E, S>
+{
+    type TimeController = SimulationTimeController<E, S>;
 
     fn create_time_controller(
         self,
-    ) -> Result<SimulationTimeController<E>, TimeControllerBuilderCreateError> {
+    ) -> Result<SimulationTimeController<E, S>, TimeControllerBuilderCreateError> {
         let origin = "SimulationTimeControllerBuilder::create_time_controller()";
         let msg = "Unable to create the time controller for the simulation clock";
 
         match self.open_or_create_time_controller() {
             Ok(time_controller) => Ok(time_controller),
-            Err(TimeControllerBuilderOpenOrCreateError::AlreadyOpenedByAnotherInstance) => {
+            Err(TimeControllerBuilderOpenOrCreateError::AlreadyOpenedByAnotherInstance)
+            | Err(TimeControllerBuilderOpenOrCreateError::ClockStateNotInitialized) => {
                 fail!(from origin, with TimeControllerBuilderCreateError::AlreadyCreatedByAnotherInstance,
                     "{msg} because it already exists.");
+            }
+            Err(TimeControllerBuilderOpenOrCreateError::InsufficientPermissions) => {
+                fail!(from origin, with TimeControllerBuilderCreateError::InsufficientPermissions,
+                    "{msg} due to insufficient permissions.");
+            }
+            Err(TimeControllerBuilderOpenOrCreateError::VersionMismatch) => {
+                fail!(from origin, with TimeControllerBuilderCreateError::VersionMismatch,
+                    "{msg} because the iceoryx2 versions mismatch.");
             }
             Err(TimeControllerBuilderOpenOrCreateError::InternalError) => {
                 fail!(from origin, with TimeControllerBuilderCreateError::InternalError,
@@ -576,14 +618,11 @@ impl<E: Event> TimeControllerBuilder for SimulationClockBuilder<E> {
 
     fn open_time_controller(
         self,
-    ) -> Result<SimulationTimeController<E>, TimeControllerBuilderOpenError> {
+    ) -> Result<SimulationTimeController<E, S>, TimeControllerBuilderOpenError> {
         let origin = "SimulationTimeControllerBuilder::open_time_controller()";
         let msg = "Unable to open the time controller for the simulation clock";
 
-        let storage =
-            <Storage<SimulationClockState> as DynamicStorage<SimulationClockState>>::Builder::new(
-                &self.name,
-            )
+        let storage = <S::Storage<SimulationClockState> as DynamicStorage<SimulationClockState>>::Builder::new(&self.name)
             .config(&self.config.storage_config)
             .open(AccessMode::ReadWrite);
         match storage {
@@ -617,13 +656,36 @@ impl<E: Event> TimeControllerBuilder for SimulationClockBuilder<E> {
 
     fn open_or_create_time_controller(
         self,
-    ) -> Result<SimulationTimeController<E>, TimeControllerBuilderOpenOrCreateError> {
+    ) -> Result<SimulationTimeController<E, S>, TimeControllerBuilderOpenOrCreateError> {
         let origin = "SimulationTimeControllerBuilder::open_or_create_time_controller()";
         let msg = "Unable to open/create the time controller for the simulation clock";
 
         // Create and initialize clock storage
-        let storage = fail!(from origin, when self.open_or_create_clock_state_storage(),
-            "{msg} because the clock state could not be opened/created.");
+        let storage = match self.open_or_create_clock_state_storage() {
+            Ok(s) => s,
+            Err(DynamicStorageOpenOrCreateError::DynamicStorageCreateError(
+                DynamicStorageCreateError::InsufficientPermissions,
+            )) => {
+                fail!(from self, with TimeControllerBuilderOpenOrCreateError::InsufficientPermissions,
+                    "{msg} due to insufficient permissions for opening/creating the clock state.");
+            }
+            Err(DynamicStorageOpenOrCreateError::DynamicStorageOpenError(
+                DynamicStorageOpenError::InitializationNotYetFinalized,
+            )) => {
+                fail!(from self, with TimeControllerBuilderOpenOrCreateError::ClockStateNotInitialized,
+                    "{msg} because another process creates the clock state and has not finished yet. Maybe try it again.");
+            }
+            Err(DynamicStorageOpenOrCreateError::DynamicStorageOpenError(
+                DynamicStorageOpenError::VersionMismatch,
+            )) => {
+                fail!(from self, with TimeControllerBuilderOpenOrCreateError::VersionMismatch,
+                    "{msg} because the iceoryx2 versions mismatch.");
+            }
+            Err(_) => {
+                fail!(from origin, with TimeControllerBuilderOpenOrCreateError::InternalError,
+                    "{msg} due to an internal error while opening/creating the clock state.");
+            }
+        };
         match storage.get().has_active_time_controller.compare_exchange(
             false,
             true,
@@ -643,12 +705,12 @@ impl<E: Event> TimeControllerBuilder for SimulationClockBuilder<E> {
 }
 
 #[derive(Debug)]
-pub struct SimulationTimeController<E: Event> {
-    clock_state: Storage<SimulationClockState>,
+pub struct SimulationTimeController<E: Event, S: DynamicStorageFamily + Debug> {
+    clock_state: S::Storage<SimulationClockState>,
     event_config: E::Configuration,
 }
 
-impl<E: Event> Drop for SimulationTimeController<E> {
+impl<E: Event, S: DynamicStorageFamily + Debug> Drop for SimulationTimeController<E, S> {
     fn drop(&mut self) {
         self.clock_state
             .get()
@@ -657,18 +719,18 @@ impl<E: Event> Drop for SimulationTimeController<E> {
     }
 }
 
-impl<E: Event> Abandonable for SimulationTimeController<E> {
+impl<E: Event, S: DynamicStorageFamily + Debug> Abandonable for SimulationTimeController<E, S> {
     unsafe fn abandon_in_place(mut this: NonNull<Self>) {
         let this = unsafe { this.as_mut() };
         unsafe {
-            <Storage<SimulationClockState> as Abandonable>::abandon_in_place(NonNull::from_mut(
+            <S::Storage<SimulationClockState> as Abandonable>::abandon_in_place(NonNull::from_mut(
                 &mut this.clock_state,
             ))
         }
     }
 }
 
-impl<E: Event> TimeController for SimulationTimeController<E> {
+impl<E: Event, S: DynamicStorageFamily + Debug> TimeController for SimulationTimeController<E, S> {
     type E = E;
 
     fn advance(&self, duration: Duration) -> Result<TimePoint, TimeControllerAdvanceError> {
@@ -722,39 +784,44 @@ impl<E: Event> TimeController for SimulationTimeController<E> {
     }
 }
 
-impl<E: Event> NamedConceptMgmt for SimulationTimeController<E> {
-    type Configuration = TimeControllerConfig;
+impl<E: Event, S: DynamicStorageFamily + Debug> NamedConceptMgmt
+    for SimulationTimeController<E, S>
+{
+    type Configuration = TimeControllerConfig<S>;
 
     unsafe fn remove_cfg(
         name: &FileName,
         cfg: &Self::Configuration,
     ) -> Result<bool, crate::named_concept::NamedConceptRemoveError> {
-        let config = crate::dynamic_storage::posix_shared_memory::Configuration::<
-            SimulationClockState,
-        >::default();
-        let config = config.suffix(cfg.get_suffix());
-        unsafe { Storage::remove_cfg(name, &config) }
+        let config =
+            <S::Storage<SimulationClockState> as NamedConceptMgmt>::Configuration::default()
+                .prefix(cfg.get_prefix())
+                .suffix(cfg.get_suffix())
+                .path_hint(cfg.get_path_hint());
+        unsafe { S::Storage::<SimulationClockState>::remove_cfg(name, &config) }
     }
 
     fn list_cfg(
         cfg: &Self::Configuration,
     ) -> Result<Vec<FileName>, crate::named_concept::NamedConceptListError> {
-        let config = crate::dynamic_storage::posix_shared_memory::Configuration::<
-            SimulationClockState,
-        >::default();
-        let config = config.suffix(cfg.get_suffix());
-        Storage::list_cfg(&config)
+        let config =
+            <S::Storage<SimulationClockState> as NamedConceptMgmt>::Configuration::default()
+                .prefix(cfg.get_prefix())
+                .suffix(cfg.get_suffix())
+                .path_hint(cfg.get_path_hint());
+        S::Storage::<SimulationClockState>::list_cfg(&config)
     }
 
     fn does_exist_cfg(
         name: &FileName,
         cfg: &Self::Configuration,
     ) -> Result<bool, crate::named_concept::NamedConceptDoesExistError> {
-        let config = crate::dynamic_storage::posix_shared_memory::Configuration::<
-            SimulationClockState,
-        >::default();
-        let config = config.suffix(cfg.get_suffix());
-        Storage::does_exist_cfg(name, &config)
+        let config =
+            <S::Storage<SimulationClockState> as NamedConceptMgmt>::Configuration::default()
+                .prefix(cfg.get_prefix())
+                .suffix(cfg.get_suffix())
+                .path_hint(cfg.get_path_hint());
+        S::Storage::<SimulationClockState>::does_exist_cfg(name, &config)
     }
 
     fn remove_path_hint(

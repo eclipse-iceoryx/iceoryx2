@@ -587,3 +587,11 @@ impl<T: Send + Sync + Debug + ZeroCopySend> DynamicStorage<T> for Storage<T> {
         config.type_name = type_name.to_string()
     }
 }
+
+/// Implements [`DynamicStorageFamily`] for POSIX shared memory.
+#[derive(Debug)]
+pub struct PosixShmDynamicStorageFamily {}
+
+impl DynamicStorageFamily for PosixShmDynamicStorageFamily {
+    type Storage<T: Send + Sync + ZeroCopySend + Debug + 'static> = Storage<T>;
+}

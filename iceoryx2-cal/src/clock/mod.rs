@@ -61,6 +61,9 @@ enum_gen! {
 /// Error returned by [`ClockBuilder::open_clock()`]
     ClockBuilderOpenClockError
   entry:
+    ClockStateNotInitialized,
+    InsufficientPermissions,
+    VersionMismatch,
     InternalError
 }
 
@@ -87,6 +90,8 @@ enum_gen! {
     TimeControllerBuilderCreateError
   entry:
     AlreadyCreatedByAnotherInstance,
+    InsufficientPermissions,
+    VersionMismatch,
     InternalError
 }
 
@@ -104,6 +109,9 @@ enum_gen! {
     TimeControllerBuilderOpenOrCreateError
   entry:
     AlreadyOpenedByAnotherInstance,
+    ClockStateNotInitialized,
+    InsufficientPermissions,
+    VersionMismatch,
     InternalError
 }
 
