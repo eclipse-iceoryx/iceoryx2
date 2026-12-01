@@ -260,6 +260,21 @@ def flatbuffer_schema_path(
     return self.__flatbuffer_schema_path(value)
 
 
+def flatbuffer_schema_compatibility_check(
+    self: ServiceBuilderPublishSubscribe,
+    compatibility_check: FlatbufferSchemaCompatibilityCheck,
+) -> PortFactoryPublisher:
+    """
+    Sets the compatibility check for the flatbuffer schema.
+
+    If this is not explicitly defined, iceoryx2 will require that the schema files for the
+    service must have an exact match.
+    """
+    assert get_origin(self.__get_payload_type_details) is Flatbuffer
+
+    return self.__flatbuffer_schema_compatibility_check(compatibility_check)
+
+
 def initial_reserved_memory(
     self: PortFactoryPublisher, value: int
 ) -> PortFactoryPublisher:
@@ -372,3 +387,6 @@ SampleMutUninit.__del__ = _sample_mut_uninit_del
 ServiceBuilder.publish_subscribe = publish_subscribe
 ServiceBuilderPublishSubscribe.user_header = set_user_header
 ServiceBuilderPublishSubscribe.flatbuffer_schema_path = flatbuffer_schema_path
+ServiceBuilderPublishSubscribe.flatbuffer_schema_compatibility_check = (
+    flatbuffer_schema_compatibility_check
+)

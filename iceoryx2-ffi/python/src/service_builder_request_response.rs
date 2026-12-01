@@ -26,6 +26,7 @@ use crate::parc::Parc;
 use crate::port_factory_request_response::{
     PortFactoryRequestResponse, PortFactoryRequestResponseType,
 };
+use crate::service_builder::FlatbufferSchemaCompatibilityCheck;
 use crate::type_detail::TypeDetail;
 use crate::type_storage::TypeStorage;
 
@@ -485,6 +486,58 @@ impl ServiceBuilderRequestResponse {
             ServiceBuilderRequestResponseType::Local(v) => {
                 let this = v.clone();
                 let this = unsafe { this.__internal_response_flatbuffer_schema_path(&path.0) };
+                self.clone_local(this)
+            }
+        }
+    }
+
+    pub fn __internal_request_flatbuffer_schema_compatibility_check(
+        &self,
+        compatibility_check: &FlatbufferSchemaCompatibilityCheck,
+    ) -> Self {
+        match &self.value {
+            ServiceBuilderRequestResponseType::Ipc(v) => {
+                let this = v.clone();
+                let this = unsafe {
+                    this.__internal_request_flatbuffer_schema_compatibility_check(
+                        compatibility_check.clone().into(),
+                    )
+                };
+                self.clone_ipc(this)
+            }
+            ServiceBuilderRequestResponseType::Local(v) => {
+                let this = v.clone();
+                let this = unsafe {
+                    this.__internal_request_flatbuffer_schema_compatibility_check(
+                        compatibility_check.clone().into(),
+                    )
+                };
+                self.clone_local(this)
+            }
+        }
+    }
+
+    pub fn __internal_response_flatbuffer_schema_compatibility_check(
+        &self,
+        compatibility_check: &FlatbufferSchemaCompatibilityCheck,
+    ) -> Self {
+        match &self.value {
+            ServiceBuilderRequestResponseType::Ipc(v) => {
+                let this = v.clone();
+                let this = unsafe {
+                    this.__internal_response_flatbuffer_schema_compatibility_check(
+                        compatibility_check.clone().into(),
+                    )
+                };
+                self.clone_ipc(this)
+            }
+            ServiceBuilderRequestResponseType::Local(v) => {
+                let this = v.clone();
+                let this = unsafe {
+                    this.__internal_response_flatbuffer_schema_compatibility_check(
+                        compatibility_check.clone().into(),
+                    )
+                };
                 self.clone_local(this)
             }
         }

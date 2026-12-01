@@ -25,6 +25,7 @@ use crate::file_path::FilePath;
 use crate::port_factory_publish_subscribe::{
     PortFactoryPublishSubscribe, PortFactoryPublishSubscribeType,
 };
+use crate::service_builder::FlatbufferSchemaCompatibilityCheck;
 use crate::type_detail::TypeDetail;
 use crate::type_storage::TypeStorage;
 
@@ -300,6 +301,32 @@ impl ServiceBuilderPublishSubscribe {
             ServiceBuilderPublishSubscribeType::Local(v) => {
                 let this = v.clone();
                 let this = unsafe { this.__internal_flatbuffer_schema_path(&path.0) };
+                self.clone_local(this)
+            }
+        }
+    }
+
+    pub fn __flatbuffer_schema_compatibility_check(
+        &self,
+        compatibility_check: &FlatbufferSchemaCompatibilityCheck,
+    ) -> Self {
+        match &self.value {
+            ServiceBuilderPublishSubscribeType::Ipc(v) => {
+                let this = v.clone();
+                let this = unsafe {
+                    this.__internal_flatbuffer_schema_compatibility_check(
+                        compatibility_check.clone().into(),
+                    )
+                };
+                self.clone_ipc(this)
+            }
+            ServiceBuilderPublishSubscribeType::Local(v) => {
+                let this = v.clone();
+                let this = unsafe {
+                    this.__internal_flatbuffer_schema_compatibility_check(
+                        compatibility_check.clone().into(),
+                    )
+                };
                 self.clone_local(this)
             }
         }
