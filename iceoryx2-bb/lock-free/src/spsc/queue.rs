@@ -106,7 +106,10 @@ impl<T: Copy, const CAPACITY: usize> Queue<T, CAPACITY> {
     /// Creates a new empty queue
     pub fn new() -> Self {
         Self {
+            #[cfg(not(loom))]
             data: [const { UnsafeCell::new(MaybeUninit::uninit()) }; CAPACITY],
+            #[cfg(loom)]
+            data: core::array::from_fn(|_| UnsafeCell::new(MaybeUninit::uninit())),
             write_position: AtomicU64::new(0),
             read_position: AtomicU64::new(0),
             has_producer: AtomicBool::new(true),

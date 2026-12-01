@@ -281,11 +281,11 @@ impl Drop for SignalGuard {
     }
 }
 
-#[cfg(not(all(test, loom, feature = "std")))]
+#[cfg(not(loom))]
 static LAST_SIGNAL: AtomicUsize = AtomicUsize::new(posix::MAX_SIGNAL_VALUE);
 
-#[cfg(all(test, loom, feature = "std"))]
-static LAST_SIGNAL: std::sync::LazyLock<IoxAtomicUsize> = std::sync::LazyLock::new(|| {
+#[cfg(loom)]
+static LAST_SIGNAL: std::sync::LazyLock<AtomicUsize> = std::sync::LazyLock::new(|| {
     unimplemented!("loom does not provide const-initialization for atomic variables.")
 });
 

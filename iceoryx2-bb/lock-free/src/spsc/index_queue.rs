@@ -177,8 +177,8 @@ pub mod details {
             unsafe {
                 self.data_ptr.init(fail!(from self, when allocator
             .allocate(Layout::from_size_align_unchecked(
-                    core::mem::size_of::<u64>() * self.capacity,
-                    core::mem::align_of::<u64>())),
+                    core::mem::size_of::<UnsafeCell<u64>>() * self.capacity,
+                    core::mem::align_of::<UnsafeCell<u64>>())),
             "Failed to initialize since the allocation of the data memory failed."));
 
                 for i in 0..self.capacity {
@@ -219,14 +219,7 @@ pub mod details {
                     .add((position % self.capacity as u64) as usize)
             };
 
-            #[cfg(all(test, loom, feature = "std"))]
-            {
-                cell.get_mut().deref() as *mut u64
-            }
-            #[cfg(not(all(test, loom, feature = "std")))]
-            {
-                cell.get()
-            }
+            cell.get()
         }
 
         /// Acquires the [`Producer`] of the [`IndexQueue`]. This is threadsafe and lock-free without
@@ -422,7 +415,10 @@ impl<const CAPACITY: usize> FixedSizeIndexQueue<CAPACITY> {
     pub fn new() -> Self {
         let mut new_self = Self {
             state: unsafe { RelocatableIndexQueue::new_uninit(CAPACITY) },
+            #[cfg(not(loom))]
             data: [const { UnsafeCell::new(0) }; CAPACITY],
+            #[cfg(loom)]
+            data: core::array::from_fn(|_| UnsafeCell::new(0)),
         };
 
         // SAFETY: Creating a pointer to an existing member is always not null
