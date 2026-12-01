@@ -629,6 +629,7 @@ dependencies = [
  "iceoryx2-bb-loggers",
  "iceoryx2-bb-testing",
  "iceoryx2-pal-concurrency-sync",
+ "loom",
 ]
 
 [[package]]

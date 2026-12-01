@@ -13,7 +13,10 @@
 use core::ops::{Deref, DerefMut};
 
 pub use iceoryx2_pal_concurrency_sync::atomic::Ordering;
+#[cfg(not(loom))]
 pub use iceoryx2_pal_concurrency_sync::atomic::fence;
+#[cfg(loom)]
+pub use loom::sync::atomic::fence;
 
 use iceoryx2_bb_elementary_traits::{
     placement_default::PlacementDefault, zero_copy_send::ZeroCopySend, zeroable::Zeroable,
@@ -66,8 +69,16 @@ pub struct AtomicIsize(internal::AtomicIsize);
 macro_rules! Impl {
     ($type_name:ident, $base_type:ident) => {
         impl $type_name {
+            #[cfg(not(loom))]
             #[inline]
             pub const fn new(v: $base_type) -> Self {
+                Self(internal::$type_name::new(v))
+            }
+
+            // loom does not provide const-initialization for atomic variables
+            #[cfg(loom)]
+            #[inline]
+            pub fn new(v: $base_type) -> Self {
                 Self(internal::$type_name::new(v))
             }
         }
@@ -152,17 +163,18 @@ unsafe impl<T: internal::AtomicInteger> ZeroCopySend for Atomic<T> {}
 
 pub mod internal {
     pub use iceoryx2_pal_concurrency_sync::atomic::Atomic;
-    pub use iceoryx2_pal_concurrency_sync::atomic::AtomicBool;
-    pub use iceoryx2_pal_concurrency_sync::atomic::AtomicI8;
-    pub use iceoryx2_pal_concurrency_sync::atomic::AtomicI16;
-    pub use iceoryx2_pal_concurrency_sync::atomic::AtomicI32;
-    pub use iceoryx2_pal_concurrency_sync::atomic::AtomicI64;
-    pub use iceoryx2_pal_concurrency_sync::atomic::AtomicIsize;
-    pub use iceoryx2_pal_concurrency_sync::atomic::AtomicU8;
-    pub use iceoryx2_pal_concurrency_sync::atomic::AtomicU16;
-    pub use iceoryx2_pal_concurrency_sync::atomic::AtomicU32;
-    pub use iceoryx2_pal_concurrency_sync::atomic::AtomicU64;
-    pub use iceoryx2_pal_concurrency_sync::atomic::AtomicUsize;
+
+    #[cfg(not(loom))]
+    pub use iceoryx2_pal_concurrency_sync::atomic::{
+        AtomicBool, AtomicI8, AtomicI16, AtomicI32, AtomicI64, AtomicIsize, AtomicU8, AtomicU16,
+        AtomicU32, AtomicU64, AtomicUsize,
+    };
+
+    #[cfg(loom)]
+    pub use loom::sync::atomic::{
+        AtomicBool, AtomicI8, AtomicI16, AtomicI32, AtomicI64, AtomicIsize, AtomicU8, AtomicU16,
+        AtomicU32, AtomicU64, AtomicUsize,
+    };
 
     #[doc(hidden)]
     pub use iceoryx2_pal_concurrency_sync::atomic::internal::AtomicInteger;
