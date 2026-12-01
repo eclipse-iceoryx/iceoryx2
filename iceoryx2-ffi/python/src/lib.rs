@@ -221,6 +221,7 @@ mod _iceoryx2 {
         sample_mut_uninit::SampleMutUninit,
         server::Server,
         service::Service,
+        service_builder::FlatbufferSchemaCompatibilityCheck,
         service_builder::ServiceBuilder,
         service_builder_blackboard::ServiceBuilderBlackboardCreator,
         service_builder_blackboard::ServiceBuilderBlackboardOpener,

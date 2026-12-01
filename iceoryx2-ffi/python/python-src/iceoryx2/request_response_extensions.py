@@ -658,6 +658,40 @@ def response_flatbuffer_schema_path(
     return self.__internal_response_flatbuffer_schema_path(value)
 
 
+def request_flatbuffer_schema_compatibility_check(
+    self: ServiceBuilderRequestResponse,
+    compatibility_check: FlatbufferSchemaCompatibilityCheck,
+) -> ServiceBuilderRequestResponse:
+    """
+    Sets the compatibility check for the request flatbuffer schema.
+
+    If this is not explicitly defined, iceoryx2 will require that the schema files for the
+    service must have an exact match.
+    """
+    assert get_origin(self.__get_request_payload_type_details) is Flatbuffer
+
+    return self.__internal_request_flatbuffer_schema_compatibility_check(
+        compatibility_check
+    )
+
+
+def response_flatbuffer_schema_compatibility_check(
+    self: ServiceBuilderRequestResponse,
+    compatibility_check: FlatbufferSchemaCompatibilityCheck,
+) -> ServiceBuilderRequestResponse:
+    """
+    Sets the compatibility check for the response flatbuffer schema.
+
+    If this is not explicitly defined, iceoryx2 will require that the schema files for the
+    service must have an exact match.
+    """
+    assert get_origin(self.__get_response_payload_type_details) is Flatbuffer
+
+    return self.__internal_response_flatbuffer_schema_compatibility_check(
+        compatibility_check
+    )
+
+
 def initial_reserved_memory_request(
     self: PortFactoryClient, value: int
 ) -> PortFactoryClient:
@@ -684,6 +718,12 @@ ServiceBuilderRequestResponse.request_flatbuffer_schema_path = (
 )
 ServiceBuilderRequestResponse.response_flatbuffer_schema_path = (
     response_flatbuffer_schema_path
+)
+ServiceBuilderRequestResponse.request_flatbuffer_schema_compatibility_check = (
+    request_flatbuffer_schema_compatibility_check
+)
+ServiceBuilderRequestResponse.response_flatbuffer_schema_compatibility_check = (
+    response_flatbuffer_schema_compatibility_check
 )
 
 ActiveRequest.send_copy = send_response_copy
