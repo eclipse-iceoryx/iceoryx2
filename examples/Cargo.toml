@@ -314,3 +314,9 @@ path = "rust/simulation_clock/sender.rs"
 [[example]]
 name = "simulation_clock_time_controller"
 path = "rust/simulation_clock/time_controller.rs"
+
+# user trigger
+
+[[example]]
+name = "user_trigger"
+path = "rust/user_trigger/user_trigger.rs"
