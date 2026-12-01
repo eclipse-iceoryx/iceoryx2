@@ -617,6 +617,19 @@ jobs:
     if: ${{ needs.changes.outputs.source-code == 'true' }}
     uses: ./.github/workflows/reuse_no_std.yml
 
+  loom:
+    needs: [preflight-check]
+    if: ${{ needs.changes.outputs.source-code == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # version v7.0.1
+
+      - name: Run loom tests
+        env:
+          RUSTFLAGS: "--cfg loom"
+        run: cargo test --package iceoryx2-bb-lock-free --release --test spsc_index_queue_loom_tests
+
   cargo-publish-dry-run:
     needs: [preflight-check]
     if: ${{ needs.changes.outputs.source-code == 'true' }}
