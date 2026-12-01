@@ -38,7 +38,7 @@ iceoryx2-link-carrier = { version = "0.10.999", path = "../../iceoryx2-link/carr
 iceoryx2-link-tunnel = { version = "0.10.999", path = "../../iceoryx2-link/tunnel" }
 iceoryx2-link-conformance-tests = { version = "0.10.999", path = "../../iceoryx2-link/conformance-tests" }
 
-anyhow = { version = "1.0.86" }
+anyhow = { version = "1.0.105" }
 better-panic = { version = "0.3.0" }
 clap = { version = "4.5.4", features = ["derive"] }
 flume = { version = "0.12.0" }
