@@ -25,6 +25,7 @@ from unbounded_data_generated import UnboundedData
 service_types = [iox2.ServiceType.Ipc, iox2.ServiceType.Local]
 
 schema_unbounded = "unbounded_data.bfbs"
+schema_unbounded_alt = "unbounded_data_alt.bfbs"
 schema_incompatible = "incompatible_data.bfbs"
 
 
@@ -139,6 +140,38 @@ def test_open_succeeds_when_schema_content_is_identical(
         node.service_builder(service_name).publish_subscribe(
             iox2.Flatbuffer[UnboundedData]
         ).flatbuffer_schema_path(schema_file_path).open()
+    except iox2.PublishSubscribeOpenError:
+        assert False
+
+
+@pytest.mark.parametrize("service_type", service_types)
+def test_open_succeeds_when_schema_content_differs_but_root_type_matches(
+    service_type: iox2.ServiceType,
+) -> None:
+    schema_file_path = get_schema_file(schema_unbounded)
+    alt_schema_file_path = get_schema_file(schema_unbounded_alt)
+    config = iox2.testing.generate_isolated_config()
+    node = iox2.NodeBuilder.new().config(config).create(service_type)
+    service_name = iox2.testing.generate_service_name()
+
+    try:
+        _sut = (
+            node.service_builder(service_name)
+            .publish_subscribe(iox2.Flatbuffer[UnboundedData])
+            .flatbuffer_schema_path(schema_file_path)
+            .create()
+        )
+    except iox2.PublishSubscribeCreateError:
+        assert False
+
+    try:
+        node.service_builder(service_name).publish_subscribe(
+            iox2.Flatbuffer[UnboundedData]
+        ).flatbuffer_schema_path(
+            alt_schema_file_path
+        ).flatbuffer_schema_compatibility_check(
+            iox2.FlatbufferSchemaCompatibilityCheck.RootType
+        ).open()
     except iox2.PublishSubscribeOpenError:
         assert False
 
