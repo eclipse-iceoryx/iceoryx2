@@ -20,6 +20,8 @@
 #include "iox2/bb/file_path.hpp"
 #include "iox2/bb/layout.hpp"
 #include "iox2/bb/slice.hpp"
+#include "iox2/flatbuffer_schema_compatibility_check.hpp"
+#include "iox2/iceoryx2.h"
 #include "iox2/internal/iceoryx2.hpp"
 #include "iox2/internal/service_builder_internal.hpp"
 #include "iox2/marker.hpp"
@@ -152,6 +154,12 @@ class ServiceBuilderPublishSubscribe {
     /// defined in the config.
     template <typename U = Payload, typename = std::enable_if_t<has_flatbuffer_marker<U>(), void>>
     auto flatbuffer_schema_path(const bb::FilePath& value) && -> ServiceBuilderPublishSubscribe<U, UserHeader, S>&&;
+
+    /// Sets the compatibility check for the flatbuffer schema. If this is not explicitly defined, iceoryx2
+    /// will require that the schema files for the service must have an exact match.
+    template <typename U = Payload, typename = std::enable_if_t<has_flatbuffer_marker<U>(), void>>
+    auto flatbuffer_schema_compatibility_check(
+        FlatbufferSchemaCompatibilityCheck value) && -> ServiceBuilderPublishSubscribe<U, UserHeader, S>&&;
 
     /// Sets the user header type of the [`Service`].
     template <typename NewHeader>
@@ -407,12 +415,20 @@ inline auto ServiceBuilderPublishSubscribe<Payload, UserHeader, S>::
     return std::move(*reinterpret_cast<ServiceBuilderPublishSubscribe<Payload, NewHeader, S>*>(this));
 }
 
-
 template <typename Payload, typename UserHeader, ServiceType S>
 template <typename U, typename>
 inline auto ServiceBuilderPublishSubscribe<Payload, UserHeader, S>::flatbuffer_schema_path(
     const bb::FilePath& value) && -> ServiceBuilderPublishSubscribe<U, UserHeader, S>&& {
     iox2_service_builder_pub_sub_set_flatbuffer_schema_path(&m_handle, value.as_string().unchecked_access().c_str());
+    return std::move(*this);
+}
+
+template <typename Payload, typename UserHeader, ServiceType S>
+template <typename U, typename>
+inline auto ServiceBuilderPublishSubscribe<Payload, UserHeader, S>::flatbuffer_schema_compatibility_check(
+    FlatbufferSchemaCompatibilityCheck value) && -> ServiceBuilderPublishSubscribe<U, UserHeader, S>&& {
+    iox2_service_builder_pub_sub_set_flatbuffer_schema_compatibility_check(
+        &m_handle, bb::into<iox2_flatbuffer_schema_compatibility_check_e>(value));
     return std::move(*this);
 }
 

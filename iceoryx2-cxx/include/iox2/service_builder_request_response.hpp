@@ -19,6 +19,8 @@
 #include "iox2/bb/expected.hpp"
 #include "iox2/bb/layout.hpp"
 #include "iox2/bb/slice.hpp"
+#include "iox2/flatbuffer_schema_compatibility_check.hpp"
+#include "iox2/iceoryx2.h"
 #include "iox2/internal/iceoryx2.hpp"
 #include "iox2/internal/service_builder_internal.hpp"
 #include "iox2/marker.hpp"
@@ -265,6 +267,22 @@ class ServiceBuilderRequestResponse {
     template <typename U = ResponsePayload, typename = std::enable_if_t<has_flatbuffer_marker<U>(), void>>
     auto response_flatbuffer_schema_path(
         const bb::FilePath&
+            value) && -> ServiceBuilderRequestResponse<RequestPayload, RequestUserHeader, U, ResponseUserHeader, S>&&;
+
+
+    /// Sets the compatibility check for the request flatbuffer schema. If this is not explicitly defined, iceoryx2
+    /// will require that the schema files for the service must have an exact match.
+    template <typename U = RequestPayload, typename = std::enable_if_t<has_flatbuffer_marker<U>(), void>>
+    auto request_flatbuffer_schema_compatibility_check(
+        FlatbufferSchemaCompatibilityCheck
+            value) && -> ServiceBuilderRequestResponse<U, RequestUserHeader, ResponsePayload, ResponseUserHeader, S>&&;
+
+
+    /// Sets the compatibility check for the response flatbuffer schema. If this is not explicitly defined, iceoryx2
+    /// will require that the schema files for the service must have an exact match.
+    template <typename U = ResponsePayload, typename = std::enable_if_t<has_flatbuffer_marker<U>(), void>>
+    auto response_flatbuffer_schema_compatibility_check(
+        FlatbufferSchemaCompatibilityCheck
             value) && -> ServiceBuilderRequestResponse<RequestPayload, RequestUserHeader, U, ResponseUserHeader, S>&&;
 
     /// Returns the builder as an r-value so the fluent chain can be resumed after a free function,
@@ -666,6 +684,36 @@ inline auto ServiceBuilderRequestResponse<RequestPayload, RequestUserHeader, Res
             value) && -> ServiceBuilderRequestResponse<RequestPayload, RequestUserHeader, U, ResponseUserHeader, S>&& {
     iox2_service_builder_request_response_set_response_flatbuffer_schema_path(
         &m_handle, value.as_string().unchecked_access().c_str());
+    return std::move(*this);
+}
+
+template <typename RequestPayload,
+          typename RequestUserHeader,
+          typename ResponsePayload,
+          typename ResponseUserHeader,
+          ServiceType S>
+template <typename U, typename>
+inline auto ServiceBuilderRequestResponse<RequestPayload, RequestUserHeader, ResponsePayload, ResponseUserHeader, S>::
+    request_flatbuffer_schema_compatibility_check(
+        FlatbufferSchemaCompatibilityCheck
+            value) && -> ServiceBuilderRequestResponse<U, RequestUserHeader, ResponsePayload, ResponseUserHeader, S>&& {
+    iox2_service_builder_request_response_set_request_flatbuffer_schema_compatibility_check(
+        &m_handle, bb::into<iox2_flatbuffer_schema_compatibility_check_e>(value));
+    return std::move(*this);
+}
+
+template <typename RequestPayload,
+          typename RequestUserHeader,
+          typename ResponsePayload,
+          typename ResponseUserHeader,
+          ServiceType S>
+template <typename U, typename>
+inline auto ServiceBuilderRequestResponse<RequestPayload, RequestUserHeader, ResponsePayload, ResponseUserHeader, S>::
+    response_flatbuffer_schema_compatibility_check(
+        FlatbufferSchemaCompatibilityCheck
+            value) && -> ServiceBuilderRequestResponse<RequestPayload, RequestUserHeader, U, ResponseUserHeader, S>&& {
+    iox2_service_builder_request_response_set_response_flatbuffer_schema_compatibility_check(
+        &m_handle, bb::into<iox2_flatbuffer_schema_compatibility_check_e>(value));
     return std::move(*this);
 }
 

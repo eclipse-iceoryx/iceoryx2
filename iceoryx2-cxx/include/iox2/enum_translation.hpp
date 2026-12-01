@@ -28,6 +28,7 @@
 #include "iox2/degradation_cause.hpp"
 #include "iox2/entry_handle_error.hpp"
 #include "iox2/entry_handle_mut_error.hpp"
+#include "iox2/flatbuffer_schema_compatibility_check.hpp"
 #include "iox2/iceoryx2.h"
 #include "iox2/listener_error.hpp"
 #include "iox2/log_level.hpp"
@@ -3186,6 +3187,20 @@ constexpr auto from<int, iox2::UniqueIdGeneratorDetailsError>(const int value) n
     switch (error) {
     case iox2_unique_id_generator_details_error_e_NOT_IMPLEMENTED:
         return iox2::UniqueIdGeneratorDetailsError::NotImplemented;
+    }
+
+    IOX2_UNREACHABLE();
+}
+
+
+template <>
+constexpr auto from<iox2::FlatbufferSchemaCompatibilityCheck, iox2_flatbuffer_schema_compatibility_check_e>(
+    const iox2::FlatbufferSchemaCompatibilityCheck value) noexcept -> iox2_flatbuffer_schema_compatibility_check_e {
+    switch (value) {
+    case iox2::FlatbufferSchemaCompatibilityCheck::Exact:
+        return iox2_flatbuffer_schema_compatibility_check_e_EXACT;
+    case iox2::FlatbufferSchemaCompatibilityCheck::RootType:
+        return iox2_flatbuffer_schema_compatibility_check_e_ROOT_TYPE;
     }
 
     IOX2_UNREACHABLE();

@@ -17,9 +17,10 @@ pub type c_size_t = usize;
 
 use crate::{
     iox2_config_creation_error_e, iox2_degradation_action_e, iox2_degradation_cause_e,
-    iox2_event_open_or_create_error_e, iox2_listener_create_error_e, iox2_listener_wait_error_e,
-    iox2_loan_error_e, iox2_node_creation_failure_e, iox2_node_list_failure_e,
-    iox2_node_wait_failure_e, iox2_notifier_create_error_e, iox2_notifier_notify_error_e,
+    iox2_event_open_or_create_error_e, iox2_flatbuffer_schema_compatibility_check_e,
+    iox2_listener_create_error_e, iox2_listener_wait_error_e, iox2_loan_error_e,
+    iox2_node_creation_failure_e, iox2_node_list_failure_e, iox2_node_wait_failure_e,
+    iox2_notifier_create_error_e, iox2_notifier_notify_error_e,
     iox2_pub_sub_open_or_create_error_e, iox2_publisher_create_error_e, iox2_receive_error_e,
     iox2_semantic_string_error_e, iox2_send_error_e, iox2_server_create_error_e,
     iox2_service_details_error_e, iox2_service_list_error_e, iox2_service_remove_error_e,
@@ -281,4 +282,12 @@ pub unsafe extern "C" fn __iox2_internal_iox2_service_remove_error_stub()
 pub unsafe extern "C" fn __iox2_internal_iox2_unique_id_generator_details_error_stub()
 -> iox2_unique_id_generator_details_error_e {
     iox2_unique_id_generator_details_error_e::NOT_IMPLEMENTED
+}
+
+#[doc(hidden)]
+#[unsafe(no_mangle)]
+// TODO: enums are only exported when they are actually used by some function
+pub unsafe extern "C" fn __iox2_internal_iox2_flatbuffer_schema_compatibility_check_stub()
+-> iox2_flatbuffer_schema_compatibility_check_e {
+    iox2_flatbuffer_schema_compatibility_check_e::EXACT
 }
