@@ -25,6 +25,11 @@ mod service_discovery_service {
     };
 
     #[test]
+    fn service_name_is_discovery_services() {
+        assert_that!(service_name().as_str(), eq "discovery/services/");
+    }
+
+    #[test]
     fn publishes_details_of_added_and_removed_services_when_configured() {
         const NUMBER_OF_SERVICES_ADDED: usize = 5;
         const NUMBER_OF_SERVICES_REMOVED: usize = 3;
@@ -34,7 +39,6 @@ mod service_discovery_service {
         // create a service monitoring service
         let discovery_config = Config {
             sync_on_initialization: true,
-            include_internal: false,
             publish_events: true,
             max_subscribers: 1,
             max_buffer_size: 10,
@@ -80,6 +84,8 @@ mod service_discovery_service {
         let mut num_removed = 0;
         while let Ok(Some(sample)) = subscriber.receive() {
             match sample.payload() {
+                // the discovery service's request-response service is created after the initial sync
+                DiscoveryEvent::Added(service) if service.name() == service_name() => {}
                 DiscoveryEvent::Added(_) => {
                     num_added += 1;
                 }
@@ -100,7 +106,6 @@ mod service_discovery_service {
         // create a service monitoring service
         let discovery_config = Config {
             sync_on_initialization: true,
-            include_internal: false,
             publish_events: false,
             max_subscribers: 1,
             send_notifications: true,
@@ -143,13 +148,12 @@ mod service_discovery_service {
     }
 
     #[test]
-    fn monitors_internal_services_when_configured() {
+    fn announces_its_own_services() {
         let iceoryx_config = generate_isolated_config();
 
         // create a service monitoring service
         let discovery_config = Config {
             sync_on_initialization: false,
-            include_internal: true,
             publish_events: true,
             max_subscribers: 1,
             send_notifications: false,
@@ -174,7 +178,7 @@ mod service_discovery_service {
         // check for service changes
         sut.spin(|_| {}, |_| {}).unwrap();
 
-        // verify the addition of this service is announced (as it is an internal service)
+        // verify the addition of the discovery service itself is announced
         let result = subscriber.receive();
         assert_that!(result, is_ok);
         let result = result.unwrap();
@@ -184,7 +188,7 @@ mod service_discovery_service {
         if let DiscoveryEvent::Added(service_info) = sample.payload() {
             assert_that!(service_info.name().to_string(), eq service_name().as_str());
         } else {
-            test_fail!("expected DiscoveryEvent::Added for the internal service")
+            test_fail!("expected DiscoveryEvent::Added for the discovery service")
         }
     }
 
@@ -214,7 +218,6 @@ mod service_discovery_service {
 
         let discovery_config = Config {
             sync_on_initialization: true,
-            include_internal: false,
             publish_events: true,
             max_subscribers: 1,
             send_notifications: false,
@@ -237,17 +240,24 @@ mod service_discovery_service {
         let pending_response = client.loan_uninit()?.write_payload(()).send()?;
 
         let mut counter = 0;
+        let mut discovery_service_counter = 0;
 
         sut.spin(|_| {}, |_| {})?;
 
         while let Some(response) = pending_response.receive()? {
             for service in response.payload().iter() {
+                if service.name() == service_name() {
+                    discovery_service_counter += 1;
+                    continue;
+                }
                 assert_that!(service_names.contains(service.name()), eq true);
                 counter += 1;
             }
         }
 
         assert_that!(counter, eq service_names.len());
+        // the publish-subscribe and request-response services of the discovery service
+        assert_that!(discovery_service_counter, eq 2);
 
         Ok(())
     }
