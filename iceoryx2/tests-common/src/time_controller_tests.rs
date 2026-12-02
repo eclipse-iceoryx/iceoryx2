@@ -58,7 +58,7 @@ fn simulation_time_controller_can_be_recovered_when_owner_crashes() {
         <<ServiceType as Service>::DynamicStorage<SimulationClockState> as DynamicStorage<
             SimulationClockState,
         >>::Builder::new(&unsafe { FileName::new_unchecked_const(b"iceoryx2") })
-        .config(&clock_config.get_storage_config())
+        .config(clock_config.get_storage_config())
         .open(AccessMode::ReadWrite)
     {
         s.acquire_ownership();

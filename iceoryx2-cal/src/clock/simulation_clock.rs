@@ -711,12 +711,7 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeControllerBuilder
             .config(&self.config.storage_config)
             .open(AccessMode::ReadWrite);
         match storage {
-            Ok(s) => {
-                match OwnerId::new(s.get().has_active_time_controller.load(Ordering::SeqCst)) {
-                    Ok(owner_id) => Some(owner_id),
-                    Err(_) => None,
-                }
-            }
+            Ok(s) => OwnerId::new(s.get().has_active_time_controller.load(Ordering::SeqCst)).ok(),
             Err(_) => None,
         }
     }
@@ -726,17 +721,16 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeControllerBuilder
             .config(&self.config.storage_config)
             .open(AccessMode::ReadWrite);
         match storage {
-            Ok(s) => {
-                match s.get().has_active_time_controller.compare_exchange(
+            Ok(s) => s
+                .get()
+                .has_active_time_controller
+                .compare_exchange(
                     old_owner.value(),
                     OwnerId::EMPTY.value(),
                     Ordering::SeqCst,
                     Ordering::SeqCst,
-                ) {
-                    Ok(_) => true,
-                    Err(_) => false,
-                }
-            }
+                )
+                .is_ok(),
             Err(_) => false,
         }
     }
