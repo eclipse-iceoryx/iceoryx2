@@ -11,7 +11,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! Explores all interleavings of the [`FixedSizeIndexQueue`] with loom. Run with
-//! `RUSTFLAGS="--cfg loom" cargo test -p iceoryx2-bb-lock-free --release --test spsc_index_queue_loom_tests`
+//! `RUSTFLAGS="--cfg loom" cargo test -p iceoryx2-bb-lock-free --release --tests`
 
 #![cfg(loom)]
 

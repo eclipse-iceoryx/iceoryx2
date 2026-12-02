@@ -87,11 +87,12 @@ Updating to a newer version may resolve the issue.
 
 Loom tests are built with the `loom` cfg flag, which replaces the atomics and
 the `UnsafeCell` of `iceoryx2-bb-concurrency` with their loom counterparts in
-every crate of the build. Run only the loom test targets, since all other
-tests would use loom atomics outside of `loom::model` and panic:
+every crate of the build. Use `--tests` to skip the doc tests, since they
+would use loom atomics outside of `loom::model` and panic. The regular tests
+of the lock-free crate are compiled out under loom:
 
 ```sh
-RUSTFLAGS="--cfg loom" cargo test -p iceoryx2-bb-lock-free --release --test spsc_index_queue_loom_tests
+RUSTFLAGS="--cfg loom" cargo test -p iceoryx2-bb-lock-free --release --tests
 ```
 
 Use `cfg(loom)` and not `cfg(all(test, loom))` to select the loom code, since

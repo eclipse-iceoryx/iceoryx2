@@ -628,7 +628,7 @@ jobs:
       - name: Run loom tests
         env:
           RUSTFLAGS: "--cfg loom"
-        run: cargo test --package iceoryx2-bb-lock-free --release --test spsc_index_queue_loom_tests
+        run: cargo test --package iceoryx2-bb-lock-free --release --tests
 
   cargo-publish-dry-run:
     needs: [preflight-check]
