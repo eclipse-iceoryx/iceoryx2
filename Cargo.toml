@@ -198,7 +198,7 @@ iceoryx2-link-conformance-tests-common = { path = "iceoryx2-link/conformance-tes
 
 ################################################################################
 
-anyhow = { version = "1.0.86" }
+anyhow = { version = "1.0.105" }
 cargo_metadata = { version = "0.18.1" }
 cbindgen = { version = "0.29.0" }
 clap = { version = "4.6.1", features = ["derive"] }

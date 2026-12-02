@@ -48,7 +48,7 @@ iceoryx2-link-conformance-tests = { version = "0.10.999", path = "../../iceoryx2
 iceoryx2-link-adapter = { version = "0.10.999", path = "../../iceoryx2-link/adapter", features = ["std"] }
 iceoryx2-link-backend = { version = "0.10.999", path = "../../iceoryx2-link/backend", features = ["std"] }
 
-anyhow = { version = "1.0.86" }
+anyhow = { version = "1.0.105" }
 better-panic = { version = "0.3.0" }
 cdr = { version = "0.2.4" }
 clap = { version = "4.6.1", features = ["derive"] }
