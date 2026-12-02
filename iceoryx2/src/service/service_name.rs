@@ -22,7 +22,6 @@
 //! # }
 //! ```
 
-use alloc::borrow::ToOwned;
 use alloc::format;
 
 use iceoryx2_bb_container::string::*;
@@ -32,13 +31,6 @@ use iceoryx2_bb_elementary_traits::zero_copy_send::ZeroCopySend;
 use serde::{Deserialize, Serialize, de::Visitor};
 
 use crate::constants::MAX_SERVICE_NAME_LENGTH;
-
-/// Prefix used to identify internal iceoryx2 services.
-///
-/// This prefix is used to distinguish between user-defined services and internal
-/// iceoryx2 services. Services with this prefix are considered internal and are
-/// managed by the iceoryx2 system.
-pub const INTERNAL_SERVICE_PREFIX: &str = "iox2://";
 
 /// Errors that can occur when creating a [`ServiceName`].
 #[derive(Debug, PartialEq, Eq, Copy, Clone)]
@@ -80,18 +72,9 @@ pub struct ServiceName {
 impl ServiceName {
     /// Creates a new [`ServiceName`].
     ///
-    /// The name is not allowed to be empty nor be prefixed with "iox2://".
+    /// The name is not allowed to be empty.
     pub fn new(name: &str) -> Result<Self, ServiceNameError> {
-        if Self::has_iox2_prefix(name) {
-            return Err(ServiceNameError::InvalidContent);
-        }
-
         Self::__internal_new(name)
-    }
-
-    #[doc(hidden)]
-    pub fn __internal_new_prefixed(name: &str) -> Result<Self, ServiceNameError> {
-        Self::__internal_new(&(INTERNAL_SERVICE_PREFIX.to_owned() + name))
     }
 
     #[doc(hidden)]
@@ -108,11 +91,6 @@ impl ServiceName {
     /// Returns a str reference to the [`ServiceName`]
     pub fn as_str(&self) -> &str {
         self.value.as_str()
-    }
-
-    /// Checks if a service is an internal iceoryx2 service.
-    pub fn has_iox2_prefix(name: &str) -> bool {
-        name.starts_with(INTERNAL_SERVICE_PREFIX)
     }
 
     /// Returns the maximum length of a [`ServiceName`].

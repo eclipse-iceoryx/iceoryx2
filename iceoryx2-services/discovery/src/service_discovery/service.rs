@@ -271,9 +271,6 @@ pub struct Config {
     /// If enabled, updates for all pre-existing services will not be sent.
     pub sync_on_initialization: bool,
 
-    /// Whether to include iceoryx-internal services in discovery results.
-    pub include_internal: bool,
-
     /// Whether to publish discovery events.
     pub publish_events: bool,
 
@@ -307,7 +304,6 @@ impl Default for Config {
         let defaults = iceoryx2::config::Config::default().defaults;
         Self {
             sync_on_initialization: true,
-            include_internal: true,
             publish_events: true,
             history_size: defaults.publish_subscribe.publisher_history_size,
             max_subscribers: defaults.publish_subscribe.max_subscribers,
@@ -460,7 +456,6 @@ impl<S: ServiceType> Service<S> {
         mut on_added: FAddedService,
         mut on_removed: FRemovedService,
     ) -> Result<(), SpinError> {
-        let include_internal = self.discovery_config.include_internal;
         let publisher = self.publisher.as_ref();
         let mut changes_detected = false;
         // Capture error from within callback.
@@ -483,9 +478,6 @@ impl<S: ServiceType> Service<S> {
 
             match event {
                 TrackerEvent::Added(d) => {
-                    if !include_internal && ServiceName::has_iox2_prefix(d.static_details.name()) {
-                        return;
-                    }
                     if let Err(e) = publish(DiscoveryEvent::Added(d.static_details.clone())) {
                         error = Some(e);
                         return;
@@ -493,9 +485,6 @@ impl<S: ServiceType> Service<S> {
                     on_added(d);
                 }
                 TrackerEvent::Removed(d) => {
-                    if !include_internal && ServiceName::has_iox2_prefix(d.static_details.name()) {
-                        return;
-                    }
                     if let Err(e) =
                         publish(DiscoveryEvent::Removed(*d.static_details.service_hash()))
                     {
@@ -537,18 +526,11 @@ impl<S: ServiceType> Service<S> {
     /// Returns a `ServerSpinError` if there was an error in Responsding,
     /// Loaning or receiving Requests.
     pub fn handle_discovery_requests(&mut self) -> Result<(), ServerSpinError> {
-        let include_internal = self.discovery_config.include_internal;
         if let Some(server) = &mut self.server {
             while let Some(active_request) = server.receive()? {
-                let filtered: Vec<&ServiceDetails<S>> = self
-                    .tracker
-                    .iter()
-                    .filter(|sd| {
-                        include_internal || !ServiceName::has_iox2_prefix(sd.static_details.name())
-                    })
-                    .collect();
-                let response = active_request.loan_slice_uninit(filtered.len())?;
-                let response = response.write_from_fn(|idx| filtered[idx].static_details.clone());
+                let services: Vec<&ServiceDetails<S>> = self.tracker.iter().collect();
+                let response = active_request.loan_slice_uninit(services.len())?;
+                let response = response.write_from_fn(|idx| services[idx].static_details.clone());
                 response.send()?;
             }
         }
@@ -559,8 +541,7 @@ impl<S: ServiceType> Service<S> {
 /// Returns the service name used by the service discovery service.
 ///
 /// This function returns a reference to a lazily initialized static `ServiceName`
-/// instance. The service name is constructed by concatenating the internal service
-/// prefix with the discovery service name.
+/// instance.
 ///
 /// # Returns
 ///
@@ -572,7 +553,7 @@ impl<S: ServiceType> Service<S> {
 /// which should never happen with the predefined constants.
 pub fn service_name() -> &'static ServiceName {
     static SERVICE_NAME_INSTANCE: LazyLock<ServiceName> = LazyLock::new(|| {
-        ServiceName::__internal_new_prefixed(SERVICE_NAME)
+        ServiceName::new(SERVICE_NAME)
             .expect("shouldn't occur: invalid service name for service discovery service")
     });
 

@@ -34,7 +34,6 @@ pub(crate) fn discovery(
         max_subscribers,
         send_notifications,
         max_listeners,
-        include_internal: false,
         ..Default::default()
     };
 

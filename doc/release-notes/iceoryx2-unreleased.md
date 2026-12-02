@@ -92,6 +92,7 @@
 * [#1977](https://github.com/eclipse-iceoryx/iceoryx2/issues/1977) Remove the former gateway core in `iceoryx2-gateway/`, superseded by the link crates
 * [#1977](https://github.com/eclipse-iceoryx/iceoryx2/issues/1977) Tidy up implementation of the link's discovery state
 * [#2010](https://github.com/eclipse-iceoryx/iceoryx2/issues/2010) Receive bytes from a tunnel directly into loaned samples
+* [#2229](https://github.com/eclipse-iceoryx/iceoryx2/issues/2229) Remove the `iox2://` prefix for internal service names and rename the discovery service to `discovery/services/`
 
 ### Workflow
 
@@ -236,6 +237,29 @@
         // ...
         type LocalTrigger = iceoryx2_cal::trigger::recommended::Recommended;
     }
+    ```
+
+6. The `iox2://` prefix for internal service names has been removed, together
+   with `INTERNAL_SERVICE_PREFIX` and `ServiceName::has_iox2_prefix()`.
+   `ServiceName::new()` and the C, C++ and Python bindings no longer reject
+   names starting with `iox2://`.
+
+   The discovery service is renamed from `iox2://discovery/services/` to
+   `discovery/services/`, so the discovery service and its clients must be
+   upgraded together to find each other. The discovery service no longer
+   filters out its own services, therefore `Config::include_internal` has
+   been removed and `iox2-service discovery` lists the discovery services as
+   well.
+
+    ```rust
+    // old
+    let config = iceoryx2_services_discovery::service_discovery::Config {
+        include_internal: false,
+        ..Default::default()
+    };
+
+    // new
+    let config = iceoryx2_services_discovery::service_discovery::Config::default();
     ```
 
 <!-- markdownlint-enable MD013 -->

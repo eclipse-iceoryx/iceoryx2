@@ -11,6 +11,6 @@ integrated into applications with minimal effort.
 
 | Crate                         | Offered Services             | Description                                                        |
 | ----------------------------- | ---------------------------- | ------------------------------------------------------------------ |
-| `iceoryx2-services-discovery` | `iox2://discovery/services/` | Receive notifications when services are created, changed or removed |
+| `iceoryx2-services-discovery` | `discovery/services/`        | Receive notifications when services are created, changed or removed |
 
 <!-- markdownlint-enable MD060 -->

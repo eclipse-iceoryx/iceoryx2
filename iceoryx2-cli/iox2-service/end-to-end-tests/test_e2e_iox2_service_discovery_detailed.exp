@@ -34,7 +34,7 @@ expect_output_from $id_subscriber {Subscriber ready to receive data!}
 
 expect_output_from $id_discovery "Added"
 expect_output_from $id_discovery "service_hash"
-expect_output_from $id_discovery "service_name"
+expect_output_from $id_discovery {service_name: "My/Funk/ServiceName"}
 expect_output_from $id_discovery "pattern"
 expect_output_from $id_discovery "nodes"
 
