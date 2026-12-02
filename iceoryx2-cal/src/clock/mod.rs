@@ -213,6 +213,10 @@ pub trait TimeControllerBuilder {
         self,
         owner_id: OwnerId,
     ) -> Result<Self::TimeController, TimeControllerBuilderOpenOrCreateError>;
+
+    fn owner_id(&self) -> Option<OwnerId>;
+
+    unsafe fn reset_owner(&self, owner_id: OwnerId) -> bool;
 }
 
 /// The handle is returned by [`ClockListenerSchedule::schedule_on()`], describing how a scheduled

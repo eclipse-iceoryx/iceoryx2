@@ -24,4 +24,5 @@ pub mod service_marker_tests;
 pub mod service_publish_subscribe_thread_safety_tests;
 pub mod service_request_response_thread_safety_tests;
 pub mod service_static_config_tests;
+pub mod time_controller_tests;
 pub mod unique_id_generator_tests;
