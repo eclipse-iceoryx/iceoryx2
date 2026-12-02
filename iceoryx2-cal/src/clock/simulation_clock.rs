@@ -189,7 +189,7 @@ pub struct SimulationClockState {
     index_list: UniqueIndexSet,
     global_generation_counter: AtomicU64,
     name_generator_counter: AtomicU64,
-    has_active_time_controller: AtomicU64, // TODO iox2-2100: use UniqueNodeId::owner_id()
+    has_active_time_controller: AtomicU64,
 }
 
 #[derive(Debug)]
@@ -341,7 +341,6 @@ impl<E: Event, S: DynamicStorageFamily + Debug> Abandonable for SimulationClock<
 where
     E::Listener: SynchronousMultiplexing,
 {
-    // TODO iox2-2100: Add a `NodeDeathTest` that simulates the crash of a time controller.
     unsafe fn abandon_in_place(mut this: NonNull<Self>) {
         let this = unsafe { this.as_mut() };
         unsafe {
@@ -707,7 +706,6 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeControllerBuilder
         }
     }
 
-    // can be outdated
     fn owner_id(&self) -> Option<OwnerId> {
         let storage = <S::Storage<SimulationClockState> as DynamicStorage<SimulationClockState>>::Builder::new(&self.name)
             .config(&self.config.storage_config)

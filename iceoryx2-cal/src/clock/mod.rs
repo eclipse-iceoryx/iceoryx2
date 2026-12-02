@@ -214,8 +214,16 @@ pub trait TimeControllerBuilder {
         owner_id: OwnerId,
     ) -> Result<Self::TimeController, TimeControllerBuilderOpenOrCreateError>;
 
+    /// Returns the [`OwnerId`] of the owner of the [`TimeController`], if there is one.
     fn owner_id(&self) -> Option<OwnerId>;
 
+    /// Resets the owner of the [`TimeController`] and returns true when its id matches the passed [`OwnerId`].
+    /// Otherwise returns false. This function should be used only when the node owning the [`TimeController`]
+    /// is detected dead.
+    ///
+    /// # Safety
+    ///
+    ///   * The caller must ensure that the node related to the [`OwnerId`] does not live anymore.
     unsafe fn reset_owner(&self, owner_id: OwnerId) -> bool;
 }
 

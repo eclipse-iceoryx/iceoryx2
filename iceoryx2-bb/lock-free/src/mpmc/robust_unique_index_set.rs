@@ -142,6 +142,7 @@ const GENERATION_COUNTER_LOCK_INDICATOR: u64 = u64::MAX;
 pub struct OwnerId(u64);
 
 impl OwnerId {
+    /// Represents an invalid [`OwnerId`].
     pub const EMPTY: OwnerId = OwnerId(u64::MAX);
 
     /// Constructs a new [`OwnerId`]. The value is not allowed to be u64::MAX.
@@ -154,6 +155,7 @@ impl OwnerId {
         Ok(Self(value))
     }
 
+    /// Returns the underlying value.
     pub fn value(&self) -> u64 {
         self.0
     }
