@@ -43,7 +43,8 @@
 //!                     .creation_mode(CreationMode::PurgeAndCreate)
 //!                     .create().unwrap();
 //!
-//! let mut msg = SocketAncillary::new();
+//! let mut buffer = SocketAncillaryBuffer::new();
+//! let mut msg = SocketAncillary::new(&mut buffer);
 //!
 //! // send file descriptor of file to another process
 //! if msg.add_fd(file.file_descriptor().clone()) {
@@ -56,7 +57,8 @@
 //! sender.try_send_msg(&mut msg).unwrap();
 //!
 //! // is usually implemented in the process where the authentication is performed
-//! let mut recv_msg = SocketAncillary::new();
+//! let mut buffer = SocketAncillaryBuffer::new();
+//! let mut recv_msg = SocketAncillary::new(&mut buffer);
 //!
 //! receiver.blocking_receive_msg(&mut recv_msg).unwrap();
 //! match recv_msg.get_creds() {
@@ -175,6 +177,7 @@ impl Display for SocketCred {
     }
 }
 
+/// Contains the buffer for [`SocketAncillary`]
 pub struct SocketAncillaryBuffer {
     message_buffer: [u8; BUFFER_CAPACITY],
     iovec_buffer: [u8; IOVEC_BUFFER_CAPACITY],
@@ -182,6 +185,7 @@ pub struct SocketAncillaryBuffer {
 }
 
 impl SocketAncillaryBuffer {
+    /// creates a new buffer
     pub fn new() -> Self {
         Self {
             message_buffer: [0u8; BUFFER_CAPACITY],

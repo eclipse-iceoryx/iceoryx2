@@ -104,14 +104,16 @@
 //!                     .create().unwrap();
 //!
 //! // send credentials (pid, uid and gid of the connected sender)
-//! let mut msg = SocketAncillary::new();
+//! let mut buffer = SocketAncillaryBuffer::new();
+//! let mut msg = SocketAncillary::new(&mut buffer);
 //! if msg.add_fd(file.file_descriptor().clone()) {
 //!     println!("No more space left in message for another file descriptor.");
 //! }
 //! sender.try_send_msg(&mut msg).unwrap();
 //!
 //! // receive credentials
-//! let mut recv_msg = SocketAncillary::new();
+//! let mut buffer = SocketAncillaryBuffer::new();
+//! let mut recv_msg = SocketAncillary::new(&mut buffer);
 //! receiver.blocking_receive_msg(&mut recv_msg).unwrap();
 //!
 //! let mut fd_vec = recv_msg.extract_fds();
