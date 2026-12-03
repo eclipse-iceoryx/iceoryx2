@@ -20,6 +20,7 @@ use alloc::vec::Vec;
 
 use iceoryx2_bb_concurrency::atomic::AtomicUsize;
 use iceoryx2_bb_concurrency::cell::UnsafeCell;
+use iceoryx2_bb_container::slotmap::SlotMap;
 use iceoryx2_bb_elementary::cyclic_tagger::*;
 use iceoryx2_bb_elementary_traits::allocator::{
     AllocationError, AllocationGrowError, ContentPlacement, Grow,
@@ -48,6 +49,7 @@ use crate::service::static_config::message_type_details::{MessageTypeDetails, Ty
 use crate::{service, service::naming_scheme::connection_name};
 
 use super::chunk::ChunkMut;
+use super::chunk_mut_shared_state::ChunkMutInnerSharedState;
 use super::data_segment::DataSegment;
 
 #[derive(Clone, Copy)]
@@ -144,6 +146,7 @@ pub(crate) struct Sender<Service: service::Service, Resource: ServiceResource> {
     pub(crate) service_state: SharedServiceState<Service, Resource>,
     pub(crate) tagger: CyclicTagger,
     pub(crate) loan_counter: AtomicUsize,
+    pub(crate) loaned_chunks: UnsafeCell<SlotMap<ChunkMutInnerSharedState>>,
     pub(crate) backpressure_strategy: BackpressureStrategy,
     pub(crate) message_type_details: MessageTypeDetails,
     pub(crate) number_of_channels: usize,
@@ -199,6 +202,14 @@ impl<Service: service::Service, Resource: ServiceResource> Sender<Service, Resou
         #[deny(clippy::mut_from_ref)]
         unsafe {
             &mut (*self.connections[index].get())
+        }
+    }
+
+    #[allow(clippy::mut_from_ref)]
+    pub(crate) fn loaned_chunks(&self) -> &mut SlotMap<ChunkMutInnerSharedState> {
+        #[deny(clippy::mut_from_ref)]
+        unsafe {
+            &mut (*self.loaned_chunks.get())
         }
     }
 
