@@ -242,12 +242,14 @@ pub fn sending_receiving_with_single_fd_works() {
 
     let mut file_send_content = "itsy bitsy teeny schlurp".to_string();
     let file_sender = test.create_file_with_content(&mut file_send_content);
-    let mut msg = SocketAncillary::new();
+    let mut buffer = SocketAncillaryBuffer::new();
+    let mut msg = SocketAncillary::new(&mut buffer);
     assert_that!(msg.add_fd(file_sender.file_descriptor().clone()), eq true);
 
     sut_sender.try_send_msg(&mut msg).unwrap();
 
-    let mut received_msg = SocketAncillary::new();
+    let mut buffer = SocketAncillaryBuffer::new();
+    let mut received_msg = SocketAncillary::new(&mut buffer);
     sut_receiver.try_receive_msg(&mut received_msg).unwrap();
     let mut fd_vec = received_msg.extract_fds();
     assert_that!(fd_vec, len 1);
@@ -300,12 +302,14 @@ pub fn sending_receiving_credentials_works() {
 
     let send_credentials = SocketCred::new();
 
-    let mut msg = SocketAncillary::new();
+    let mut buffer = SocketAncillaryBuffer::new();
+    let mut msg = SocketAncillary::new(&mut buffer);
     msg.set_creds(&send_credentials);
 
     sut_sender.try_send_msg(&mut msg).unwrap();
 
-    let mut received_msg = SocketAncillary::new();
+    let mut buffer = SocketAncillaryBuffer::new();
+    let mut received_msg = SocketAncillary::new(&mut buffer);
     sut_receiver.try_receive_msg(&mut received_msg).unwrap();
     let recv_credentials = received_msg.get_creds();
     assert_that!(recv_credentials, eq Some(send_credentials));
@@ -332,7 +336,8 @@ pub fn sending_receiving_with_max_supported_fd_and_credentials_works() {
     const NUMBER_OF_FILES: usize = MAX_FILE_DESCRIPTORS_PER_MESSAGE;
     let mut file_send_content: Vec<String> = vec![];
     let mut file_sender: Vec<File> = vec![];
-    let mut msg = SocketAncillary::new();
+    let mut buffer = SocketAncillaryBuffer::new();
+    let mut msg = SocketAncillary::new(&mut buffer);
 
     for i in 0..NUMBER_OF_FILES {
         file_send_content.push(i.to_string() + "bla blubb fuu");
@@ -345,7 +350,8 @@ pub fn sending_receiving_with_max_supported_fd_and_credentials_works() {
 
     sut_sender.try_send_msg(&mut msg).unwrap();
 
-    let mut received_msg = SocketAncillary::new();
+    let mut buffer = SocketAncillaryBuffer::new();
+    let mut received_msg = SocketAncillary::new(&mut buffer);
     sut_receiver.try_receive_msg(&mut received_msg).unwrap();
 
     let recv_credentials = received_msg.get_creds();

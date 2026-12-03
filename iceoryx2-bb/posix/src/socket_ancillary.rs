@@ -75,7 +75,7 @@
 //! File::remove(&file_name);
 //! ```
 
-use core::{fmt::Display, marker::PhantomPinned};
+use core::fmt::Display;
 
 use alloc::format;
 use alloc::string::ToString;
@@ -175,23 +175,46 @@ impl Display for SocketCred {
     }
 }
 
-/// Represents a message which can be sent or received via
-/// [`crate::unix_datagram_socket::UnixDatagramSender::try_send_msg()`] or
-/// [`crate::unix_datagram_socket::UnixDatagramReceiver::try_receive_msg()`].
-pub struct SocketAncillary {
+pub struct SocketAncillaryBuffer {
     message_buffer: [u8; BUFFER_CAPACITY],
     iovec_buffer: [u8; IOVEC_BUFFER_CAPACITY],
     iovec: posix::iovec,
+}
+
+impl SocketAncillaryBuffer {
+    pub fn new() -> Self {
+        Self {
+            message_buffer: [0u8; BUFFER_CAPACITY],
+            iovec_buffer: [0u8; IOVEC_BUFFER_CAPACITY],
+            iovec: unsafe { core::mem::zeroed() },
+        }
+    }
+
+    fn zero_buffer(&mut self) {
+        self.message_buffer.fill(0);
+        self.iovec_buffer.fill(0);
+    }
+}
+
+impl Default for SocketAncillaryBuffer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Represents a message which can be sent or received via
+/// [`crate::unix_datagram_socket::UnixDatagramSender::try_send_msg()`] or
+/// [`crate::unix_datagram_socket::UnixDatagramReceiver::try_receive_msg()`].
+pub struct SocketAncillary<'buffer> {
+    buffer: &'buffer mut SocketAncillaryBuffer,
     message: posix::msghdr,
     file_descriptors: Vec<FileDescriptor>,
     credentials: Option<SocketCred>,
     is_prepared_for_send: bool,
     set_memory_to_zero_first: bool,
-    _alignment: [posix::msghdr; 0],
-    _pin: PhantomPinned,
 }
 
-impl Display for SocketAncillary {
+impl Display for SocketAncillary<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let cred = if let Some(credentials) = self.credentials.as_ref() {
             format!("{}", credentials)
@@ -249,44 +272,29 @@ impl UdsMsgHeader {
     }
 }
 
-impl Default for SocketAncillary {
-    fn default() -> Self {
+impl<'buffer> SocketAncillary<'buffer> {
+    /// creates a new empty [`SocketAncillary`] struct
+    pub fn new(buffer: &'buffer mut SocketAncillaryBuffer) -> Self {
+        buffer
+            .iovec
+            .set_base(buffer.iovec_buffer.as_mut_ptr() as *mut posix::void);
+        buffer.iovec.set_len(IOVEC_BUFFER_CAPACITY);
+
         let mut message = posix::msghdr::new_zeroed();
         message.msg_name = core::ptr::null_mut::<posix::void>();
-        message.msg_iov = core::ptr::null_mut();
+        message.msg_iov = buffer.iovec.as_mut_ptr();
         message.msg_iovlen = IOVEC_BUFFER_CAPACITY as _;
-        message.msg_control = core::ptr::null_mut::<posix::void>();
+        message.msg_control = buffer.message_buffer.as_mut_ptr() as *mut posix::void;
         message.msg_controllen = buffer_capacity() as _;
 
-        let mut new_self = Self {
-            message_buffer: [0u8; BUFFER_CAPACITY],
-            iovec_buffer: [0u8; IOVEC_BUFFER_CAPACITY],
-            iovec: unsafe { core::mem::zeroed() },
+        Self {
+            buffer,
             message,
             file_descriptors: vec![],
             credentials: None,
             is_prepared_for_send: false,
             set_memory_to_zero_first: false,
-            _alignment: unsafe { core::mem::zeroed() },
-            _pin: PhantomPinned,
-        };
-
-        new_self
-            .iovec
-            .set_base(new_self.iovec_buffer.as_mut_ptr() as *mut posix::void);
-        new_self.iovec.set_len(IOVEC_BUFFER_CAPACITY);
-
-        new_self.message.msg_iov = new_self.iovec.as_mut_ptr();
-        new_self.message.msg_control = new_self.message_buffer.as_mut_ptr() as *mut posix::void;
-
-        new_self
-    }
-}
-
-impl SocketAncillary {
-    /// creates a new empty [`SocketAncillary`] struct
-    pub fn new() -> Self {
-        Self::default()
+        }
     }
 
     pub fn is_full(&self) -> bool {
@@ -339,8 +347,12 @@ impl SocketAncillary {
         self.set_memory_to_zero_first = true;
     }
 
-    pub(crate) fn len(&self) -> usize {
+    pub(crate) fn ancillary_len(&self) -> usize {
         self.message.msg_controllen as _
+    }
+
+    pub(crate) fn payload_len(&self) -> usize {
+        self.message.msg_iovlen as _
     }
 
     pub(crate) fn extract_received_data(&mut self, receiver: &UnixDatagramReceiver) {
@@ -360,11 +372,11 @@ impl SocketAncillary {
             match unsafe { (*cmsghdr).cmsg_type } {
                 posix::SCM_RIGHTS => {
                     let mut i = 0;
-                    if !self.len().is_multiple_of(SIZE_OF_FD) {
+                    if !self.ancillary_len().is_multiple_of(SIZE_OF_FD) {
                         warn!(from receiver, "Received an incomplete set of file descriptors.")
                     }
 
-                    while i < self.len() {
+                    while i < self.ancillary_len() {
                         let mut raw_fd: i32 = 0;
                         unsafe {
                             posix::memcpy(
@@ -417,8 +429,7 @@ impl SocketAncillary {
         }
 
         if self.set_memory_to_zero_first {
-            self.message_buffer = [0u8; BUFFER_CAPACITY];
-            self.iovec_buffer = [0u8; IOVEC_BUFFER_CAPACITY];
+            self.buffer.zero_buffer();
         }
 
         let mut controllen: usize = 0;
