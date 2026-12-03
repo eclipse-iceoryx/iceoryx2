@@ -618,17 +618,18 @@ jobs:
     uses: ./.github/workflows/reuse_no_std.yml
 
   loom:
-    needs: [preflight-check]
+    needs: [changes, preflight-check]
     if: ${{ needs.changes.outputs.source-code == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout sources
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # version v7.0.1
 
-      - name: Run loom tests
-        env:
-          RUSTFLAGS: "--cfg loom"
-        run: cargo test --package iceoryx2-bb-lock-free --release --tests
+      - name: Install just
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # version: v4.0.0
+
+      - name: Run Loom tests
+        run: just verify sdk loom
 
   cargo-publish-dry-run:
     needs: [preflight-check]

@@ -85,6 +85,8 @@ Updating to a newer version may resolve the issue.
 
 ## Running loom tests
 
+Run the allowlisted Loom tests with `just verify sdk loom`.
+
 Loom tests are built with the `loom` cfg flag, which replaces the atomics and
 the `UnsafeCell` of `iceoryx2-bb-concurrency` with their loom counterparts in
 every crate of the build. Use `--tests` to skip the doc tests, since they

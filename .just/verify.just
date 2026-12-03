@@ -72,9 +72,10 @@ _verify-dispatch what tool *flags:
         echo "  all                    target all workspaces"
         echo "  <package>              target a specific package (std-propagation only)"
         echo ""
-        echo "Static Analysis Tools:"
+        echo "Tools:"
         echo "  clippy                 run cargo clippy"
         echo "  miri                   run cargo miri on allowlisted crates"
+        echo "  loom                   run Loom tests on allowlisted crates"
         echo "  std-propagation        verify std feature propagation"
         echo ""
         echo "Flags (clippy):"
@@ -111,9 +112,10 @@ _verify-dispatch what tool *flags:
     case "{{tool}}" in
         clippy)          just _verify-clippy "{{what}}" "$TARGET_TRIPLET" "$PROFILE" "$HAS_NOSTD" "$EXTRA_ARGS" ;;
         miri)            just _verify-miri "{{what}}" "$EXTRA_ARGS" ;;
+        loom)            just _verify-loom "{{what}}" "$EXTRA_ARGS" ;;
         std-propagation) just _verify-std-propagation "{{what}}" ;;
         *)
-            echo "Error: unknown tool '{{tool}}' (expected: clippy|miri|std-propagation)" >&2
+            echo "Error: unknown tool '{{tool}}' (expected: clippy|miri|loom|std-propagation)" >&2
             exit 1
             ;;
     esac
@@ -211,6 +213,45 @@ _verify-miri workspace extra_args:
 
     if [ "$DID_RUN" = false ]; then
         echo "No whitelisted crates for workspace '{{workspace}}'; nothing to run."
+    fi
+
+# -----------------------------------------------------------------------------
+# Loom
+# -----------------------------------------------------------------------------
+
+LOOM_CRATES_SDK := "iceoryx2-bb-lock-free"
+
+[private]
+_verify-loom workspace extra_args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    WORKSPACES=$(just _parse-workspace "{{workspace}}")
+    DID_RUN=false
+
+    # Cargo gives encoded flags precedence over RUSTFLAGS, even when empty.
+    if [ "${CARGO_ENCODED_RUSTFLAGS+x}" = x ]; then
+        FLAG_SEPARATOR=$'\x1f'
+        export CARGO_ENCODED_RUSTFLAGS="${CARGO_ENCODED_RUSTFLAGS:+$CARGO_ENCODED_RUSTFLAGS$FLAG_SEPARATOR}--cfg${FLAG_SEPARATOR}loom"
+    else
+        export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }--cfg loom"
+    fi
+
+    for WS in $WORKSPACES; do
+        case "$WS" in
+            sdk) CRATES="{{LOOM_CRATES_SDK}}" ;;
+            *) continue ;;
+        esac
+
+        for CRATE in $CRATES; do
+            echo "Running Loom tests for $CRATE"
+            cargo test --package "$CRATE" --release --tests {{extra_args}}
+            DID_RUN=true
+        done
+    done
+
+    if [ "$DID_RUN" = false ]; then
+        echo "No Loom test crates for workspace '{{workspace}}'; nothing to run."
     fi
 
 # -----------------------------------------------------------------------------
