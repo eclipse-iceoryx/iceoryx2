@@ -222,7 +222,6 @@ fn timed_receive_blocks_at_least_for_timeout() {
     assert_that!(start.elapsed().expect("failed to get elapsed time"), time_at_least TIMEOUT);
 }
 
-#[ignore]
 #[test]
 pub fn sending_receiving_with_single_fd_works() {
     test_requires!(POSIX_SUPPORT_UNIX_DATAGRAM_SOCKETS_ANCILLARY_DATA);
@@ -254,25 +253,35 @@ pub fn sending_receiving_with_single_fd_works() {
     assert_that!(fd_vec, len 1);
 
     let mut file_receiver = File::from_file_descriptor(fd_vec.remove(0), AccessMode::ReadWrite);
+
+    // since FDs are showing to the same in kernel representation, the file offset
+    // needs to be reset to zero to read the content from the start
+    file_receiver.seek(0).unwrap();
     let mut file_recv_content = String::new();
-    file_receiver
+    let bytes_read = file_receiver
         .read_to_string(&mut file_recv_content)
         .unwrap();
 
+    assert_that!(bytes_read, eq file_send_content.len() as u64);
     assert_that!(file_recv_content, eq file_send_content);
 
     file_recv_content = "back to base".to_string();
+
     file_receiver.truncate(0).unwrap();
+    file_receiver.seek(0).unwrap();
+
     file_receiver
         .write(unsafe { file_recv_content.as_mut_vec() }.as_slice())
         .unwrap();
-    file_send_content.clear();
-    file_sender.read_to_string(&mut file_send_content).unwrap();
 
+    file_sender.seek(0).unwrap();
+    file_send_content.clear();
+    let bytes_read = file_sender.read_to_string(&mut file_send_content).unwrap();
+
+    assert_that!(bytes_read, eq file_recv_content.len() as u64);
     assert_that!(file_recv_content, eq file_send_content);
 }
-// TODO iox2-#320
-#[ignore]
+
 #[test]
 pub fn sending_receiving_credentials_works() {
     test_requires!(POSIX_SUPPORT_UNIX_DATAGRAM_SOCKETS_ANCILLARY_DATA);
@@ -301,8 +310,7 @@ pub fn sending_receiving_credentials_works() {
     let recv_credentials = received_msg.get_creds();
     assert_that!(recv_credentials, eq Some(send_credentials));
 }
-// TODO iox2-#320
-#[ignore]
+
 #[test]
 pub fn sending_receiving_with_max_supported_fd_and_credentials_works() {
     test_requires!(POSIX_SUPPORT_UNIX_DATAGRAM_SOCKETS_ANCILLARY_DATA);
@@ -348,6 +356,9 @@ pub fn sending_receiving_with_max_supported_fd_and_credentials_works() {
 
     for send_content in file_send_content.iter().take(NUMBER_OF_FILES) {
         let file_receiver = File::from_file_descriptor(fd_vec.remove(0), AccessMode::ReadWrite);
+        // since FDs are showing to the same in kernel representation, the file offset
+        // needs to be reset to zero to read the content from the start
+        file_receiver.seek(0).unwrap();
         let mut file_recv_content = String::new();
         file_receiver
             .read_to_string(&mut file_recv_content)
