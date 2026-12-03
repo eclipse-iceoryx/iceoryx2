@@ -371,31 +371,55 @@ impl<'buffer> SocketAncillary<'buffer> {
 
             match unsafe { (*cmsghdr).cmsg_type } {
                 posix::SCM_RIGHTS => {
-                    let mut i = 0;
-                    if !self.ancillary_len().is_multiple_of(SIZE_OF_FD) {
+                    let header_len = unsafe { posix::CMSG_LEN(0) as usize };
+                    let cmsg_len = unsafe { (*cmsghdr).cmsg_len as usize };
+
+                    if cmsg_len < header_len {
+                        warn!(
+                            from receiver,
+                            "Received an invalid SCM_RIGHTS control message."
+                        );
+                        continue;
+                    }
+
+                    let data_len = cmsg_len - header_len;
+
+                    if !data_len.is_multiple_of(SIZE_OF_FD) {
                         warn!(from receiver, "Received an incomplete set of file descriptors.")
                     }
 
-                    while i < self.ancillary_len() {
-                        let mut raw_fd: i32 = 0;
+                    let fd_count = data_len / SIZE_OF_FD;
+                    for i in 0..fd_count {
+                        let mut raw_fd: i32 = -1;
+
                         unsafe {
                             posix::memcpy(
                                 (&mut raw_fd as *mut i32) as *mut posix::void,
-                                posix::CMSG_DATA(cmsghdr).add(i) as *const posix::void,
+                                posix::CMSG_DATA(cmsghdr).add(i * SIZE_OF_FD) as *const posix::void,
                                 SIZE_OF_FD,
-                            )
-                        };
-                        if raw_fd == 0 {
-                            break;
+                            );
+                        }
+
+                        if raw_fd < 0 {
+                            warn!(
+                                from receiver,
+                                "Received an invalid file descriptor."
+                            );
+                            continue;
                         }
 
                         if let Some(fd) = FileDescriptor::new(raw_fd) {
                             self.file_descriptors.push(fd);
                         } else {
-                            warn!(from receiver, "An invalid file descriptor was received and will be ignored.");
-                        }
+                            unsafe {
+                                posix::close(raw_fd);
+                            }
 
-                        i += SIZE_OF_FD;
+                            warn!(
+                                from receiver,
+                                "An invalid file descriptor was received and will be ignored."
+                            );
+                        }
                     }
                 }
                 posix::SCM_CREDENTIALS => {
