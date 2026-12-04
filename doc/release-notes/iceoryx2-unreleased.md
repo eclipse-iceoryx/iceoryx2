@@ -93,6 +93,7 @@
 * [#1977](https://github.com/eclipse-iceoryx/iceoryx2/issues/1977) Remove the former gateway core in `iceoryx2-gateway/`, superseded by the link crates
 * [#1977](https://github.com/eclipse-iceoryx/iceoryx2/issues/1977) Tidy up implementation of the link's discovery state
 * [#2010](https://github.com/eclipse-iceoryx/iceoryx2/issues/2010) Receive bytes from a tunnel directly into loaned samples
+* [#2315](https://github.com/eclipse-iceoryx/iceoryx2/issues/2315) Drain history when publisher is dropped
 
 ### Workflow
 

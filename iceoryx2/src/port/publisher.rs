@@ -368,6 +368,21 @@ impl<Service: service::Service> PublisherSharedState<Service> {
         }
     }
 
+    fn drain_history(&self) {
+        match &self.history {
+            None => (),
+            Some(history) => {
+                let history = unsafe { &mut *history.get() };
+
+                while let Some(sample) = history.pop() {
+                    self.sender
+                        .data_segment
+                        .release(PointerOffset::from_value(sample.offset));
+                }
+            }
+        }
+    }
+
     pub(crate) fn send_sample(&self, chunk: &ChunkMut) -> Result<usize, SendError> {
         let msg = "Unable to send sample";
         if !self.is_active.load(Ordering::Relaxed) {
@@ -443,6 +458,7 @@ impl<
     fn drop(&mut self) {
         let shared_state = self.publisher_shared_state.lock();
         shared_state.is_active.store(false, Ordering::Relaxed);
+        shared_state.drain_history();
         shared_state
             .sender
             .service_state
