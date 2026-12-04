@@ -44,6 +44,7 @@ type S = iceoryx2_cal::dynamic_storage::posix_shared_memory::PosixShmDynamicStor
 struct TestFixture {
     name: FileName,
     config: TimeControllerConfig<S>,
+    event_config: <E as NamedConceptMgmt>::Configuration,
     id: OwnerId,
 }
 
@@ -57,6 +58,7 @@ impl TestFixture {
             config: TimeControllerConfig::default()
                 .storage_config(storage_config.clone())
                 .capacity(100),
+            event_config: generate_isolated_config::<<E as NamedConceptMgmt>::Configuration>(),
             id: OwnerId::new(
                 (unique_system_id::UniqueSystemId::new().unwrap().value() >> 64) as u64,
             )
@@ -70,6 +72,10 @@ impl TestFixture {
 
     fn config(&self) -> &TimeControllerConfig<S> {
         &self.config
+    }
+
+    fn event_config(&self) -> &<E as NamedConceptMgmt>::Configuration {
+        &self.event_config
     }
 
     fn owner_id(&self) -> OwnerId {
@@ -371,17 +377,20 @@ fn schedule_on_notifies_listener_when_timeout_has_already_expired() {
 
     let time_controller = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
+        .event_config(test.event_config())
         .create_time_controller(test.owner_id())
         .unwrap();
     let clock = Arc::new(
         SimulationClockBuilder::<E, S>::new(test.name())
             .config(test.config())
+            .event_config(test.event_config())
             .open_clock()
             .unwrap(),
     );
 
     let listener_name = unsafe { FileName::new_unchecked_const(b"foo") };
     let listener = <E as Event>::ListenerBuilder::new(&listener_name)
+        .config(test.event_config())
         .create(clock.clone())
         .unwrap();
     let timeout = Timeout::At(TimePoint::from_nanos(40));
@@ -428,17 +437,20 @@ fn advance_notifies_when_timeout_was_scheduled_with_schedule_on() {
 
     let time_controller = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
+        .event_config(test.event_config())
         .create_time_controller(test.owner_id())
         .unwrap();
     let clock = Arc::new(
         SimulationClockBuilder::<E, S>::new(test.name())
             .config(test.config())
+            .event_config(test.event_config())
             .open_clock()
             .unwrap(),
     );
 
     let listener_name = unsafe { FileName::new_unchecked_const(b"foo") };
     let listener = <E as Event>::ListenerBuilder::new(&listener_name)
+        .config(test.event_config())
         .create(clock.clone())
         .unwrap();
     let timeout = Timeout::By(duration);
@@ -459,17 +471,20 @@ fn guard_deregisters_timeout() {
 
     let time_controller = SimulationClockBuilder::<E, S>::new(test.name())
         .config(test.config())
+        .event_config(test.event_config())
         .create_time_controller(test.owner_id())
         .unwrap();
     let clock = Arc::new(
         SimulationClockBuilder::<E, S>::new(test.name())
             .config(test.config())
+            .event_config(test.event_config())
             .open_clock()
             .unwrap(),
     );
 
     let listener_name = unsafe { FileName::new_unchecked_const(b"foo") };
     let listener = <E as Event>::ListenerBuilder::new(&listener_name)
+        .config(test.event_config())
         .create(clock.clone())
         .unwrap();
     let timeout = Timeout::By(duration);
@@ -900,6 +915,7 @@ fn schedule_on_succeeds_when_time_is_advanced_concurrently() {
     let test = TestFixture::new();
     let name = test.name();
     let config = test.config();
+    let event_config = test.event_config();
     let _watchdog = Watchdog::new();
     const NUMBER_OF_ITERATIONS: u128 = 10;
     let barrier_handle = BarrierHandle::new();
@@ -908,11 +924,13 @@ fn schedule_on_succeeds_when_time_is_advanced_concurrently() {
 
     let time_controller = SimulationClockBuilder::<E, S>::new(name)
         .config(config)
+        .event_config(event_config)
         .create_time_controller(test.owner_id())
         .unwrap();
     let clock = Arc::new(
         SimulationClockBuilder::<E, S>::new(name)
             .config(config)
+            .event_config(event_config)
             .open_clock()
             .unwrap(),
     );
@@ -920,6 +938,7 @@ fn schedule_on_succeeds_when_time_is_advanced_concurrently() {
     let keep_running = AtomicBool::new(true);
     let listener_name = unsafe { FileName::new_unchecked_const(b"Picard") };
     let listener = <E as Event>::ListenerBuilder::new(&listener_name)
+        .config(event_config)
         .create(clock.clone())
         .unwrap();
 
@@ -1078,6 +1097,7 @@ fn schedule_different_timeouts_concurrently_works() {
     let test = TestFixture::new();
     let name = test.name();
     let config = test.config();
+    let event_config = test.event_config();
     let _watchdog = Watchdog::new();
     const NUMBER_OF_ITERATIONS: u64 = 25;
     let barrier_handle = BarrierHandle::new();
@@ -1085,17 +1105,20 @@ fn schedule_different_timeouts_concurrently_works() {
 
     let time_controller = SimulationClockBuilder::<E, S>::new(name)
         .config(config)
+        .event_config(event_config)
         .create_time_controller(test.owner_id())
         .unwrap();
     let clock = Arc::new(
         SimulationClockBuilder::<E, S>::new(name)
             .config(config)
+            .event_config(event_config)
             .open_clock()
             .unwrap(),
     );
 
     let listener_name = unsafe { FileName::new_unchecked_const(b"Make It So!") };
     let listener = <E as Event>::ListenerBuilder::new(&listener_name)
+        .config(event_config)
         .create(clock.clone())
         .unwrap();
 
@@ -1132,6 +1155,7 @@ fn schedule_same_timeouts_concurrently_works() {
     let test = TestFixture::new();
     let name = test.name();
     let config = test.config();
+    let event_config = test.event_config();
     let _watchdog = Watchdog::new();
     const NUMBER_OF_ITERATIONS: u64 = 25;
     let barrier_handle = BarrierHandle::new();
@@ -1139,17 +1163,20 @@ fn schedule_same_timeouts_concurrently_works() {
 
     let time_controller = SimulationClockBuilder::<E, S>::new(name)
         .config(config)
+        .event_config(event_config)
         .create_time_controller(test.owner_id())
         .unwrap();
     let clock = Arc::new(
         SimulationClockBuilder::<E, S>::new(name)
             .config(config)
+            .event_config(event_config)
             .open_clock()
             .unwrap(),
     );
 
     let listener_name = unsafe { FileName::new_unchecked_const(b"Chekov") };
     let listener = <E as Event>::ListenerBuilder::new(&listener_name)
+        .config(event_config)
         .create(clock.clone())
         .unwrap();
     let timeout = Timeout::At(TimePoint::new());
