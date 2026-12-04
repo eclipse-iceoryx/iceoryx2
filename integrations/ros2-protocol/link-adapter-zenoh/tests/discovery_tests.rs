@@ -28,7 +28,7 @@ use iceoryx2_link_conformance_tests::testing::retry;
 use zenoh::liveliness::LivelinessToken;
 use zenoh::{Session, Wait};
 
-const TIMEOUT: Duration = Duration::from_secs(10);
+pub(crate) const TIMEOUT: Duration = Duration::from_secs(10);
 const SCOUTING_DELAY_MS: u64 = 50;
 const DOMAIN_IDS_PER_PROCESS: usize = 65_536;
 const ZID_PREFIX: &str = "1ce";
@@ -47,14 +47,15 @@ const THREE_TOKENS: u64 = 3;
 const GATEWAY_NAMESPACE: &str = "/ns";
 const GATEWAY_NAME: &str = "gateway";
 const GATEWAY_NODE_KEY_SUFFIX: &str = "0/0/NN/%/%ns/gateway";
-const CHATTER: &str = "/chatter";
+pub(crate) const CHATTER: &str = "/chatter";
 const STATUS: &str = "/status";
 const ROSOUT: &str = "/rosout";
 const ADD_TWO_INTS: &str = "/add_two_ints";
 const GET_PARAMETERS: &str = "/talker/get_parameters";
-const STRING_TYPE: &str = "std_msgs::msg::dds_::String_";
+pub(crate) const STRING_TYPE: &str = "std_msgs::msg::dds_::String_";
 const STRING_ROS_TYPE: &str = "std_msgs/msg/String";
-const STRING_HASH: &str = "RIHS01_df668c740482bbd48fb39d76a70dfd4bd59db1288021743503259e948f6b1a18";
+pub(crate) const STRING_HASH: &str =
+    "RIHS01_df668c740482bbd48fb39d76a70dfd4bd59db1288021743503259e948f6b1a18";
 const INT_TYPE: &str = "std_msgs::msg::dds_::Int64_";
 const LOG_TYPE: &str = "rcl_interfaces::msg::dds_::Log_";
 const GET_PARAMETERS_TYPE: &str = "rcl_interfaces::srv::dds_::GetParameters_";
@@ -86,12 +87,12 @@ const NAMESPACE_WITH_HYPHEN: &str = "/n-s";
 
 static NEXT_DOMAIN_OFFSET: AtomicUsize = AtomicUsize::new(0);
 
-fn domain_id() -> usize {
+pub(crate) fn domain_id() -> usize {
     let process = usize::try_from(std::process::id()).expect("the process id fits");
     process * DOMAIN_IDS_PER_PROCESS + NEXT_DOMAIN_OFFSET.fetch_add(1, Ordering::Relaxed)
 }
 
-fn zenoh_config() -> zenoh::Config {
+pub(crate) fn zenoh_config() -> zenoh::Config {
     let mut config = zenoh::Config::default();
     config
         .scouting
@@ -115,7 +116,7 @@ fn created(zenoh_config: zenoh::Config, config: &Config) -> RmwZenohAdapter {
     adapter
 }
 
-fn adapter(domain_id: usize, zenoh_config: zenoh::Config) -> RmwZenohAdapter {
+pub(crate) fn adapter(domain_id: usize, zenoh_config: zenoh::Config) -> RmwZenohAdapter {
     created(
         zenoh_config,
         &Config {
@@ -148,7 +149,7 @@ fn qos() -> QosProfile {
     }
 }
 
-fn string_topic(name: &str) -> EndpointDescription {
+pub(crate) fn string_topic(name: &str) -> EndpointDescription {
     EndpointDescription {
         settings: EndpointSettings {
             name: EndpointName::Topic(name.to_string()),
@@ -202,14 +203,14 @@ fn wait_for_tokens(emulator: &Emulator, expected: &[String]) {
     .expect("the expected tokens are seen");
 }
 
-struct Emulator {
-    session: Session,
+pub(crate) struct Emulator {
+    pub(crate) session: Session,
     domain_id: usize,
     next_entity_id: usize,
 }
 
 impl Emulator {
-    fn new(domain_id: usize) -> Self {
+    pub(crate) fn new(domain_id: usize) -> Self {
         Self {
             session: zenoh::open(zenoh_config())
                 .wait()
@@ -223,7 +224,7 @@ impl Emulator {
         self.session.zid().to_string()
     }
 
-    fn tokens(&self) -> Vec<String> {
+    pub(crate) fn tokens(&self) -> Vec<String> {
         let replies = self
             .session
             .liveliness()
@@ -631,14 +632,36 @@ fn malformed_token_leaves_the_generation_and_the_listing_unchanged() {
 }
 
 #[test]
-fn endpoints_of_every_pattern_are_unsupported() {
+fn request_response_and_event_endpoints_are_unsupported() {
     let domain_id = domain_id();
     let mut adapter = adapter(domain_id, zenoh_config());
     let description = string_topic(CHATTER);
 
-    assert_that!(adapter.publish_subscribe(&description).err(), eq Some(OpenError::UnsupportedPattern));
     assert_that!(adapter.request_response(&description).err(), eq Some(OpenError::UnsupportedPattern));
     assert_that!(adapter.event(&description).err(), eq Some(OpenError::UnsupportedPattern));
+}
+
+#[test]
+fn publish_subscribe_endpoints_of_a_service_are_unsupported() {
+    let domain_id = domain_id();
+    let mut adapter = adapter(domain_id, zenoh_config());
+    let mut description = string_topic(CHATTER);
+    description.settings.name = EndpointName::Service(ADD_TWO_INTS.to_string());
+
+    assert_that!(adapter.publish_subscribe(&description).err(), eq Some(OpenError::UnsupportedPattern));
+}
+
+#[test]
+fn publish_subscribe_endpoints_of_a_type_that_is_no_ros_type_name_are_refused() {
+    let domain_id = domain_id();
+    let mut adapter = adapter(domain_id, zenoh_config());
+    let mut description = string_topic(CHATTER);
+    description.types = EndpointTypes::PublishSubscribe(MessageType {
+        type_name: STRING_TYPE.to_string(),
+        type_hash: STRING_HASH.to_string(),
+    });
+
+    assert_that!(adapter.publish_subscribe(&description).err(), eq Some(OpenError::TypeName));
 }
 
 #[test]
