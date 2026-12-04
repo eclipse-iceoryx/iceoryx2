@@ -33,7 +33,7 @@ use alloc::boxed::Box;
 use alloc::format;
 use alloc::vec::Vec;
 use core::{marker::PhantomData, mem::MaybeUninit, ptr::NonNull, time::Duration};
-use iceoryx2_bb_concurrency::atomic::{AtomicBool, AtomicU64, Ordering};
+use iceoryx2_bb_concurrency::atomic::{AtomicU64, Ordering};
 use iceoryx2_bb_container::{
     byte_atomic::RelocatableByteAtomic,
     queue::RelocatableContainer,
@@ -44,7 +44,8 @@ use iceoryx2_bb_elementary_traits::{
     atomic_copy::AtomicCopy, testing::abandonable::Abandonable, zero_copy_send::ZeroCopySend,
 };
 use iceoryx2_bb_lock_free::mpmc::{
-    unique_index_set::UniqueIndexSet, unique_index_set_enums::ReleaseMode,
+    robust_unique_index_set::OwnerId, unique_index_set::UniqueIndexSet,
+    unique_index_set_enums::ReleaseMode,
 };
 use iceoryx2_bb_memory::bump_allocator::BumpAllocator;
 use iceoryx2_bb_posix::{file::AccessMode, file_descriptor_set::SynchronousMultiplexing};
@@ -188,7 +189,7 @@ pub struct SimulationClockState {
     index_list: UniqueIndexSet,
     global_generation_counter: AtomicU64,
     name_generator_counter: AtomicU64,
-    has_active_time_controller: AtomicBool, // TODO iox2-2100: use UniqueNodeId::owner_id()
+    time_controller_owner: AtomicU64,
 }
 
 #[derive(Debug)]
@@ -287,7 +288,7 @@ impl<E: Event, S: DynamicStorageFamily + Debug> SimulationClockBuilder<E, S> {
                             index_list: unsafe { UniqueIndexSet::new_uninit(capacity) },
                             global_generation_counter: AtomicU64::new(1),
                             name_generator_counter: AtomicU64::new(0),
-                            has_active_time_controller: AtomicBool::new(false),
+                            time_controller_owner: AtomicU64::new(OwnerId::EMPTY.value()),
                         });
                         let state = unsafe { state.assume_init_mut() };
 
@@ -340,7 +341,6 @@ impl<E: Event, S: DynamicStorageFamily + Debug> Abandonable for SimulationClock<
 where
     E::Listener: SynchronousMultiplexing,
 {
-    // TODO iox2-2100: Add a `NodeDeathTest` that simulates the crash of a time controller.
     unsafe fn abandon_in_place(mut this: NonNull<Self>) {
         let this = unsafe { this.as_mut() };
         unsafe {
@@ -590,11 +590,12 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeControllerBuilder
 
     fn create_time_controller(
         self,
+        owner_id: OwnerId,
     ) -> Result<SimulationTimeController<E, S>, TimeControllerBuilderCreateError> {
         let origin = "SimulationTimeControllerBuilder::create_time_controller()";
         let msg = "Unable to create the time controller for the simulation clock";
 
-        match self.open_or_create_time_controller() {
+        match self.open_or_create_time_controller(owner_id) {
             Ok(time_controller) => Ok(time_controller),
             Err(TimeControllerBuilderOpenOrCreateError::AlreadyOpenedByAnotherInstance)
             | Err(TimeControllerBuilderOpenOrCreateError::ClockStateNotInitialized) => {
@@ -618,8 +619,8 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeControllerBuilder
 
     fn open_time_controller(
         self,
+        owner_id: OwnerId,
     ) -> Result<SimulationTimeController<E, S>, TimeControllerBuilderOpenError> {
-        let origin = "SimulationTimeControllerBuilder::open_time_controller()";
         let msg = "Unable to open the time controller for the simulation clock";
 
         let storage = <S::Storage<SimulationClockState> as DynamicStorage<SimulationClockState>>::Builder::new(&self.name)
@@ -627,17 +628,25 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeControllerBuilder
             .open(AccessMode::ReadWrite);
         match storage {
             Err(DynamicStorageOpenError::DoesNotExist) => {
-                fail!(from origin, with TimeControllerBuilderOpenError::TimeControllerDoesNotExist,
+                fail!(from self, with TimeControllerBuilderOpenError::TimeControllerDoesNotExist,
                     "{msg} because it does not exist.");
             }
-            Err(e) => {
-                fail!(from origin, with TimeControllerBuilderOpenError::InternalError,
-                    "{msg} because the clock state storage could not be opened: {e:?}");
+            Err(DynamicStorageOpenError::InitializationNotYetFinalized) => {
+                fail!(from self, with TimeControllerBuilderOpenError::ClockStateNotInitialized,
+                    "{msg} because another process creates the clock state and has not finished yet. Maybe try it again.");
+            }
+            Err(DynamicStorageOpenError::VersionMismatch) => {
+                fail!(from self, with TimeControllerBuilderOpenError::VersionMismatch,
+                    "{msg} because the iceoryx2 versions mismatch.");
+            }
+            Err(DynamicStorageOpenError::InternalError) => {
+                fail!(from self, with TimeControllerBuilderOpenError::InternalError,
+                    "{msg} due to an internal error while opening the clock state.");
             }
             Ok(s) => {
-                match s.get().has_active_time_controller.compare_exchange(
-                    false,
-                    true,
+                match s.get().time_controller_owner.compare_exchange(
+                    OwnerId::EMPTY.value(),
+                    owner_id.value(),
                     Ordering::SeqCst,
                     Ordering::SeqCst,
                 ) {
@@ -646,7 +655,7 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeControllerBuilder
                         event_config: self.event_config,
                     }),
                     Err(_) => {
-                        fail!(from origin, with TimeControllerBuilderOpenError::AlreadyOpenedByAnotherInstance,
+                        fail!(from self, with TimeControllerBuilderOpenError::AlreadyOpenedByAnotherInstance,
                             "{msg} because it is already opened.");
                     }
                 }
@@ -656,8 +665,8 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeControllerBuilder
 
     fn open_or_create_time_controller(
         self,
+        owner_id: OwnerId,
     ) -> Result<SimulationTimeController<E, S>, TimeControllerBuilderOpenOrCreateError> {
-        let origin = "SimulationTimeControllerBuilder::open_or_create_time_controller()";
         let msg = "Unable to open/create the time controller for the simulation clock";
 
         // Create and initialize clock storage
@@ -682,13 +691,13 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeControllerBuilder
                     "{msg} because the iceoryx2 versions mismatch.");
             }
             Err(_) => {
-                fail!(from origin, with TimeControllerBuilderOpenOrCreateError::InternalError,
+                fail!(from self, with TimeControllerBuilderOpenOrCreateError::InternalError,
                     "{msg} due to an internal error while opening/creating the clock state.");
             }
         };
-        match storage.get().has_active_time_controller.compare_exchange(
-            false,
-            true,
+        match storage.get().time_controller_owner.compare_exchange(
+            OwnerId::EMPTY.value(),
+            owner_id.value(),
             Ordering::SeqCst,
             Ordering::SeqCst,
         ) {
@@ -697,8 +706,72 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeControllerBuilder
                 event_config: self.event_config,
             }),
             Err(_) => {
-                fail!(from origin, with TimeControllerBuilderOpenOrCreateError::AlreadyOpenedByAnotherInstance,
+                fail!(from self, with TimeControllerBuilderOpenOrCreateError::AlreadyOpenedByAnotherInstance,
                             "{msg} because it already exists.");
+            }
+        }
+    }
+
+    fn owner_id(&self) -> Result<Option<OwnerId>, TimeControllerBuilderOpenError> {
+        let msg = "Unable to obtain the time controller owner id because the clock state storage could not be opened:";
+        let storage = <S::Storage<SimulationClockState> as DynamicStorage<SimulationClockState>>::Builder::new(&self.name)
+            .config(&self.config.storage_config)
+            .open(AccessMode::ReadWrite);
+        match storage {
+            Ok(s) => Ok(OwnerId::new(s.get().time_controller_owner.load(Ordering::SeqCst)).ok()),
+            Err(DynamicStorageOpenError::DoesNotExist) => {
+                fail!(from self, with TimeControllerBuilderOpenError::TimeControllerDoesNotExist,
+                    "{msg} it does not exist.");
+            }
+            Err(DynamicStorageOpenError::InitializationNotYetFinalized) => {
+                fail!(from self, with TimeControllerBuilderOpenError::ClockStateNotInitialized,
+                    "{msg} another process creates it and has not finished yet. Maybe try it again.");
+            }
+            Err(DynamicStorageOpenError::VersionMismatch) => {
+                fail!(from self, with TimeControllerBuilderOpenError::VersionMismatch,
+                    "{msg} the iceoryx2 versions mismatch.");
+            }
+            Err(DynamicStorageOpenError::InternalError) => {
+                fail!(from self, with TimeControllerBuilderOpenError::InternalError,
+                    "{msg} an internal error occurred.");
+            }
+        }
+    }
+
+    unsafe fn reset_owner(
+        &self,
+        old_owner: OwnerId,
+    ) -> Result<bool, TimeControllerBuilderOpenError> {
+        let msg = "Unable to reset the time controller owner because the clock state storage could not be opened:";
+        let storage = <S::Storage<SimulationClockState> as DynamicStorage<SimulationClockState>>::Builder::new(&self.name)
+            .config(&self.config.storage_config)
+            .open(AccessMode::ReadWrite);
+        match storage {
+            Ok(s) => Ok(s
+                .get()
+                .time_controller_owner
+                .compare_exchange(
+                    old_owner.value(),
+                    OwnerId::EMPTY.value(),
+                    Ordering::SeqCst,
+                    Ordering::SeqCst,
+                )
+                .is_ok()),
+            Err(DynamicStorageOpenError::DoesNotExist) => {
+                fail!(from self, with TimeControllerBuilderOpenError::TimeControllerDoesNotExist,
+                    "{msg} it does not exist.");
+            }
+            Err(DynamicStorageOpenError::InitializationNotYetFinalized) => {
+                fail!(from self, with TimeControllerBuilderOpenError::ClockStateNotInitialized,
+                    "{msg} another process creates it and has not finished yet. Maybe try it again.");
+            }
+            Err(DynamicStorageOpenError::VersionMismatch) => {
+                fail!(from self, with TimeControllerBuilderOpenError::VersionMismatch,
+                    "{msg} the iceoryx2 versions mismatch.");
+            }
+            Err(DynamicStorageOpenError::InternalError) => {
+                fail!(from self, with TimeControllerBuilderOpenError::InternalError,
+                    "{msg} an internal error occurred.");
             }
         }
     }
@@ -714,8 +787,8 @@ impl<E: Event, S: DynamicStorageFamily + Debug> Drop for SimulationTimeControlle
     fn drop(&mut self) {
         self.clock_state
             .get()
-            .has_active_time_controller
-            .store(false, Ordering::SeqCst);
+            .time_controller_owner
+            .store(OwnerId::EMPTY.value(), Ordering::SeqCst);
     }
 }
 
@@ -759,7 +832,16 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeController for SimulationTim
             let trigger_name = timepoint.trigger_name;
             let timeout = timepoint.timeout_in_ns_after_creation;
 
-            if old_simulated_time + duration.as_nanos().min(u64::MAX as u128) as u64 >= timeout {
+            if old_simulated_time + duration.as_nanos().min(u64::MAX as u128) as u64 >= timeout
+                && state.generation_counters[i]
+                    .compare_exchange(counter, 0, Ordering::SeqCst, Ordering::SeqCst)
+                    .is_ok()
+            {
+                unsafe {
+                    state
+                        .index_list
+                        .release_raw_index(i as u32, ReleaseMode::Default)
+                };
                 let notifier = fail!(from self,
                     when create_notifier::<E>(&trigger_name, &self.event_config, self, msg),
                     with TimeControllerAdvanceError::NotificationFailed,
@@ -767,16 +849,6 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeController for SimulationTim
                 fail!(from self, when notifier.notify(EventId::new(0)),
                     with TimeControllerAdvanceError::NotificationFailed,
                     "{msg} because a scheduled notification failed.");
-                if state.generation_counters[i]
-                    .compare_exchange(counter, 0, Ordering::SeqCst, Ordering::SeqCst)
-                    .is_ok()
-                {
-                    unsafe {
-                        state
-                            .index_list
-                            .release_raw_index(i as u32, ReleaseMode::Default)
-                    };
-                }
             }
         }
 

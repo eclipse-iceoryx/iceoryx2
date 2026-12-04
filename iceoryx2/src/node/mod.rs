@@ -1239,10 +1239,72 @@ where
     ) -> Result<TimeController<Service>, TimeControllerBuilderOpenOrCreateError> {
         let event_config = event_config::<Service>(self.shared.config());
         let clock_config = clock_config::<Service>(self.shared.config());
-        <Service::Clock as Clock<Service::Event>>::Builder::new(&CLOCK_NAME)
+
+        match <Service::Clock as Clock<Service::Event>>::Builder::new(&CLOCK_NAME)
             .config(&clock_config)
             .event_config(&event_config)
-            .open_or_create_time_controller()
+            .open_or_create_time_controller(self.id().owner_id())
+        {
+            Ok(time_controller) => Ok(time_controller),
+            Err(TimeControllerBuilderOpenOrCreateError::AlreadyOpenedByAnotherInstance) => {
+                // Check whether the instance that owns the time controller is still alive. If not,
+                // try to reset the owner and open the time controller.
+
+                let stored_owner =
+                    match <Service::Clock as Clock<Service::Event>>::Builder::new(&CLOCK_NAME)
+                        .config(&clock_config)
+                        .event_config(&event_config)
+                        .owner_id()
+                    {
+                        Ok(Some(id)) => id,
+                        _ => {
+                            // The owner has already been reset. Try to open the time controller.
+                            return <Service::Clock as Clock<Service::Event>>::Builder::new(
+                                &CLOCK_NAME,
+                            )
+                            .config(&clock_config)
+                            .event_config(&event_config)
+                            .open_or_create_time_controller(self.id().owner_id());
+                        }
+                    };
+
+                // Check whether the stored owner is still alive.
+                let mut owner_reset = false;
+                if Node::<Service>::list(self.shared.config(), |node_state| match node_state {
+                    NodeState::Dead(node) => {
+                        if node.id().owner_id() == stored_owner {
+                            // The stored owner is dead, so reset it.
+                            if let Ok(res) = unsafe {
+                                <Service::Clock as Clock<Service::Event>>::Builder::new(&CLOCK_NAME)
+                                    .config(&clock_config)
+                                    .event_config(&event_config)
+                                    .reset_owner(stored_owner)
+                            } {
+                                owner_reset = res;
+                            }
+                            return CallbackProgression::Stop;
+                        }
+                        CallbackProgression::Continue
+                    }
+                    _ => CallbackProgression::Continue,
+                })
+                .is_err()
+                {
+                    return Err(
+                        TimeControllerBuilderOpenOrCreateError::AlreadyOpenedByAnotherInstance,
+                    );
+                }
+                if owner_reset {
+                    // The owner has been reset. Try to open the time controller.
+                    return <Service::Clock as Clock<Service::Event>>::Builder::new(&CLOCK_NAME)
+                        .config(&clock_config)
+                        .event_config(&event_config)
+                        .open_or_create_time_controller(self.id().owner_id());
+                }
+                Err(TimeControllerBuilderOpenOrCreateError::AlreadyOpenedByAnotherInstance)
+            }
+            Err(e) => Err(e),
+        }
     }
 }
 
