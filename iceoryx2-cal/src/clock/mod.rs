@@ -101,7 +101,9 @@ enum_gen! {
     TimeControllerBuilderOpenError
   entry:
     AlreadyOpenedByAnotherInstance,
+    ClockStateNotInitialized,
     TimeControllerDoesNotExist,
+    VersionMismatch,
     InternalError
 }
 
@@ -198,33 +200,37 @@ pub trait ClockBuilder<E: Event, C: Clock<E>>: Sized {
 pub trait TimeControllerBuilder {
     type TimeController: TimeController;
 
-    /// Creates a new [`TimeController`].
+    /// Creates a new [`TimeController`]. Sets its owner to `owner_id` if successful.
     fn create_time_controller(
         self,
         owner_id: OwnerId,
     ) -> Result<Self::TimeController, TimeControllerBuilderCreateError>;
-    /// Opens an existing [`TimeController`].
+
+    /// Opens an existing [`TimeController`]. Sets its owner to `owner_id` if successful.
     fn open_time_controller(
         self,
         owner_id: OwnerId,
     ) -> Result<Self::TimeController, TimeControllerBuilderOpenError>;
-    /// Opens the [`TimeController`] if it exists, otherwise creates it.
+
+    /// Opens the [`TimeController`] if it exists, otherwise creates it. Sets its owner to `owner_id` if
+    /// successful.
     fn open_or_create_time_controller(
         self,
         owner_id: OwnerId,
     ) -> Result<Self::TimeController, TimeControllerBuilderOpenOrCreateError>;
 
     /// Returns the [`OwnerId`] of the owner of the [`TimeController`], if there is one.
-    fn owner_id(&self) -> Option<OwnerId>;
+    fn owner_id(&self) -> Result<Option<OwnerId>, TimeControllerBuilderOpenError>;
 
-    /// Resets the owner of the [`TimeController`] and returns true when its id matches the passed [`OwnerId`].
+    /// Resets the owner of the [`TimeController`] if its id matches the passed [`OwnerId`] and returns true.
     /// Otherwise returns false. This function should be used only when the node owning the [`TimeController`]
     /// is detected dead.
     ///
     /// # Safety
     ///
     ///   * The caller must ensure that the node related to the [`OwnerId`] does not live anymore.
-    unsafe fn reset_owner(&self, owner_id: OwnerId) -> bool;
+    unsafe fn reset_owner(&self, owner_id: OwnerId)
+    -> Result<bool, TimeControllerBuilderOpenError>;
 }
 
 /// The handle is returned by [`ClockListenerSchedule::schedule_on()`], describing how a scheduled

@@ -1256,8 +1256,8 @@ where
                         .event_config(&event_config)
                         .owner_id()
                     {
-                        Some(id) => id,
-                        None => {
+                        Ok(Some(id)) => id,
+                        _ => {
                             // The owner has already been reset. Try to open the time controller.
                             return <Service::Clock as Clock<Service::Event>>::Builder::new(
                                 &CLOCK_NAME,
@@ -1274,13 +1274,13 @@ where
                     NodeState::Dead(node) => {
                         if node.id().owner_id() == stored_owner {
                             // The stored owner is dead, so reset it.
-                            if unsafe {
+                            if let Ok(res) = unsafe {
                                 <Service::Clock as Clock<Service::Event>>::Builder::new(&CLOCK_NAME)
                                     .config(&clock_config)
                                     .event_config(&event_config)
                                     .reset_owner(stored_owner)
                             } {
-                                owner_reset = true;
+                                owner_reset = res;
                             }
                             return CallbackProgression::Stop;
                         }
