@@ -832,7 +832,16 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeController for SimulationTim
             let trigger_name = timepoint.trigger_name;
             let timeout = timepoint.timeout_in_ns_after_creation;
 
-            if old_simulated_time + duration.as_nanos().min(u64::MAX as u128) as u64 >= timeout {
+            if old_simulated_time + duration.as_nanos().min(u64::MAX as u128) as u64 >= timeout
+                && state.generation_counters[i]
+                    .compare_exchange(counter, 0, Ordering::SeqCst, Ordering::SeqCst)
+                    .is_ok()
+            {
+                unsafe {
+                    state
+                        .index_list
+                        .release_raw_index(i as u32, ReleaseMode::Default)
+                };
                 let notifier = fail!(from self,
                     when create_notifier::<E>(&trigger_name, &self.event_config, self, msg),
                     with TimeControllerAdvanceError::NotificationFailed,
@@ -840,16 +849,6 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeController for SimulationTim
                 fail!(from self, when notifier.notify(EventId::new(0)),
                     with TimeControllerAdvanceError::NotificationFailed,
                     "{msg} because a scheduled notification failed.");
-                if state.generation_counters[i]
-                    .compare_exchange(counter, 0, Ordering::SeqCst, Ordering::SeqCst)
-                    .is_ok()
-                {
-                    unsafe {
-                        state
-                            .index_list
-                            .release_raw_index(i as u32, ReleaseMode::Default)
-                    };
-                }
             }
         }
 
