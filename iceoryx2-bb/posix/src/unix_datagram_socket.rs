@@ -104,14 +104,16 @@
 //!                     .create().unwrap();
 //!
 //! // send credentials (pid, uid and gid of the connected sender)
-//! let mut msg = SocketAncillary::new();
+//! let mut buffer = SocketAncillaryBuffer::new();
+//! let mut msg = SocketAncillary::new(&mut buffer);
 //! if msg.add_fd(file.file_descriptor().clone()) {
 //!     println!("No more space left in message for another file descriptor.");
 //! }
 //! sender.try_send_msg(&mut msg).unwrap();
 //!
 //! // receive credentials
-//! let mut recv_msg = SocketAncillary::new();
+//! let mut buffer = SocketAncillaryBuffer::new();
+//! let mut recv_msg = SocketAncillary::new(&mut buffer);
 //! receiver.blocking_receive_msg(&mut recv_msg).unwrap();
 //!
 //! let mut fd_vec = recv_msg.extract_fds();
@@ -625,6 +627,7 @@ impl UnixDatagramSender {
 
         let msg = "Unable to send unix domain socket message";
         const FLAGS: i32 = 0;
+
         let bytes_sent = unsafe {
             posix::sendmsg(
                 self.socket.file_descriptor.native_handle(),
@@ -633,10 +636,10 @@ impl UnixDatagramSender {
             )
         };
 
-        if bytes_sent > 0 {
-            if bytes_sent as usize == uds_msg.len() {
+        if bytes_sent >= 0 {
+            if bytes_sent as usize != uds_msg.payload_len() {
                 fail!(from self, with UnixDatagramSendMsgError::MessagePartiallySend(bytes_sent as u64),
-                    "{} since only {} bytes were sent. {} bytes remain unsent.", msg, bytes_sent, uds_msg.len() - bytes_sent as usize );
+                    "{} since only {} bytes were sent. {} bytes remain unsent. Number of ancillary bytes is {}", msg, bytes_sent, uds_msg.payload_len() - bytes_sent as usize , uds_msg.ancillary_len());
             }
 
             return Ok(true);
@@ -647,7 +650,7 @@ impl UnixDatagramSender {
             fatal Errno::EINVAL => ("{} {} due to an implementation error. The msghdr.msg_controllen size does not fit the used cmsghdrs.", msg, uds_msg),
             Errno::ECONNRESET => (ConnectionReset, "{} {} since the connection was reset by peer.", msg, uds_msg),
             Errno::EINTR => (Interrupt, "{} {} since an interrupt signal was received.", msg, uds_msg),
-            Errno::EMSGSIZE => (MessageTooLarge, "{} {} since the message size of {} bytes is too large to be send in one package.", msg, uds_msg, uds_msg.len()),
+            Errno::EMSGSIZE => (MessageTooLarge, "{} {} since the message size of {} bytes is too large to be send in one package.", msg, uds_msg, uds_msg.payload_len()),
             Errno::EIO => (IOerror, "{} {} since an I/O error occurred while writing to the file system.", msg, uds_msg),
             Errno::EACCES => (InsufficientPermissions, "{} {} due to insufficient permissions.", msg, uds_msg),
             Errno::EPERM => (InsufficientPermissions, "{} {} due to insufficient permissions.", msg, uds_msg),
