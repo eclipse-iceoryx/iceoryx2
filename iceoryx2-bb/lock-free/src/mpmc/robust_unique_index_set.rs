@@ -621,7 +621,10 @@ pub struct StaticRobustUniqueIndexSetData<const CAPACITY: usize> {
 impl<const CAPACITY: usize> Default for StaticRobustUniqueIndexSetData<CAPACITY> {
     fn default() -> Self {
         Self {
+            #[cfg(not(loom))]
             cells: [const { AtomicU64::new(0) }; CAPACITY],
+            #[cfg(loom)]
+            cells: core::array::from_fn(|_| AtomicU64::new(0)),
         }
     }
 }

@@ -315,7 +315,10 @@ impl<const CAPACITY: usize> Default for FixedSizeBitSet<CAPACITY> {
     fn default() -> Self {
         let mut new_self = Self {
             bitset: unsafe { RelocatableBitSet::new_uninit(CAPACITY) },
+            #[cfg(not(loom))]
             data: [const { details::BitsetElement::new(0) }; CAPACITY],
+            #[cfg(loom)]
+            data: core::array::from_fn(|_| details::BitsetElement::new(0)),
         };
 
         // SAFETY: Creating a pointer to an existing member is always not null
