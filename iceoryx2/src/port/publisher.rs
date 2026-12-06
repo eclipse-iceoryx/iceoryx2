@@ -111,6 +111,7 @@ use iceoryx2_bb_concurrency::atomic::Ordering;
 use iceoryx2_bb_concurrency::atomic::{AtomicBool, AtomicUsize};
 use iceoryx2_bb_concurrency::cell::UnsafeCell;
 use iceoryx2_bb_container::queue::Queue;
+use iceoryx2_bb_container::slotmap::SlotMap;
 use iceoryx2_bb_elementary::CallbackProgression;
 use iceoryx2_bb_elementary::allocation_strategy::AllocationStrategy;
 use iceoryx2_bb_elementary::cyclic_tagger::CyclicTagger;
@@ -130,6 +131,7 @@ use iceoryx2_cal::zero_copy_connection::{
 use iceoryx2_log::{fail, warn};
 
 use crate::port::details::chunk::ChunkMut;
+use crate::port::details::chunk_mut_shared_state::ChunkMutInnerSharedState;
 use crate::port::details::data_segment_shared_state::DataSegmentSharedState;
 use crate::port::details::sender::*;
 use crate::port::port_lifetime_tag::PortLifetimeTag;
@@ -232,6 +234,10 @@ impl<Service: service::Service> DataSegmentSharedState for PublisherSharedState<
 
     fn payload_size(&self) -> usize {
         self.sender.payload_size()
+    }
+
+    fn loaned_chunks(&self) -> &mut SlotMap<ChunkMutInnerSharedState> {
+        self.sender.loaned_chunks()
     }
 }
 
@@ -583,6 +589,7 @@ impl<
                     service_state: service.clone(),
                     tagger: CyclicTagger::new(),
                     loan_counter: AtomicUsize::new(0),
+                    loaned_chunks: UnsafeCell::new(SlotMap::new(config.max_loaned_samples)),
                     sender_max_borrowed_chunks: config.max_loaned_samples,
                     backpressure_strategy: config.backpressure_strategy,
                     message_type_details: static_config.message_type_details,
