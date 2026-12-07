@@ -466,7 +466,10 @@ impl<const CAPACITY: usize> FixedSizeSafelyOverflowingIndexQueue<CAPACITY> {
     pub fn new() -> Self {
         let mut new_self = Self {
             state: unsafe { RelocatableSafelyOverflowingIndexQueue::new_uninit(CAPACITY) },
+            #[cfg(not(loom))]
             data: [const { AtomicU64::new(0) }; CAPACITY],
+            #[cfg(loom)]
+            data: core::array::from_fn(|_| AtomicU64::new(0)),
             data_plus_one: AtomicU64::new(0),
         };
 

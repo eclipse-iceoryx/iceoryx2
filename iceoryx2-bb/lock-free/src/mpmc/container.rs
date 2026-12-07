@@ -716,8 +716,14 @@ impl<T: Copy + Debug, const CAPACITY: usize> Default for FixedSizeContainerData<
     fn default() -> Self {
         Self {
             unique_index_set_data: StaticRobustUniqueIndexSetData::default(),
+            #[cfg(not(loom))]
             active_index: [const { AtomicU64::new(0) }; CAPACITY],
+            #[cfg(loom)]
+            active_index: core::array::from_fn(|_| AtomicU64::new(0)),
+            #[cfg(not(loom))]
             data: [const { UnsafeCell::new(MaybeUninit::uninit()) }; CAPACITY],
+            #[cfg(loom)]
+            data: core::array::from_fn(|_| UnsafeCell::new(MaybeUninit::uninit())),
         }
     }
 }

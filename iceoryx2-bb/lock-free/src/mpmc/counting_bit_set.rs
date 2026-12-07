@@ -270,7 +270,10 @@ impl<const CAPACITY: usize> FixedSizeCountingBitSet<CAPACITY> {
     pub fn new() -> Self {
         let mut new_self = Self {
             bitset: unsafe { RelocatableCountingBitSet::new_uninit(CAPACITY) },
+            #[cfg(not(loom))]
             data: [const { MaybeUninit::uninit() }; CAPACITY],
+            #[cfg(loom)]
+            data: core::array::from_fn(|_| MaybeUninit::uninit()),
         };
 
         let data_ptr =

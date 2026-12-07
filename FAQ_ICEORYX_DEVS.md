@@ -83,16 +83,33 @@ called `Option::unwrap()` on a `None` value
 may be due to an out-of-date `rules_rust` being used by the bazel build.
 Updating to a newer version may resolve the issue.
 
+## Running loom tests
+
+Run the allowlisted Loom tests with `just verify sdk loom`.
+
+Loom tests are built with the `loom` cfg flag, which replaces the atomics and
+the `UnsafeCell` of `iceoryx2-bb-concurrency` with their loom counterparts in
+every crate of the build. Use `--tests` to skip the doc tests, since they
+would use loom atomics outside of `loom::model` and panic. The regular tests
+of the lock-free crate are compiled out under loom:
+
+```sh
+RUSTFLAGS="--cfg loom" cargo test -p iceoryx2-bb-lock-free --release --tests
+```
+
+Use `cfg(loom)` and not `cfg(all(test, loom))` to select the loom code, since
+`test` is only set for the crate under test and not for its dependencies.
+
 ## Loom tests fail with errors related to `const fn`
 
 Loom does not support `const fn`. Provide a non-const version for loom tests
 using conditional compilation:
 
 ```rust
-#[cfg(not(all(test, loom)))]
+#[cfg(not(loom))]
 pub const fn new() -> Self { /* ... */ }
 
-#[cfg(all(test, loom))]
+#[cfg(loom)]
 pub fn new() -> Self { /* ... */ }
 ```
 
