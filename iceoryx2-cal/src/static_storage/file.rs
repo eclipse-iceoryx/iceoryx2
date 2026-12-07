@@ -495,14 +495,17 @@ impl crate::static_storage::StaticStorageBuilder<Storage> for Builder {
     fn create_locked(self) -> Result<Locked, StaticStorageCreateError> {
         // create root directory before File
         let msg = format!("Unable to create root directory \"{}\"", self.config.path);
-        let Ok(root_dir_exist) = Directory::does_exist(&self.config.path) else {
-            fail!(from self, with StaticStorageCreateError::RootDirectoryCreationFailure,
-                "{} since the system is unable to determine if the directory even exists.", msg);
-        };
-
-        if !root_dir_exist {
+        if !matches!(Directory::does_exist(&self.config.path), Ok(true)) {
             match Directory::create(&self.config.path, DIR_PERMISSIONS) {
                 Ok(_) | Err(DirectoryCreateError::DirectoryAlreadyExists) => (),
+                #[cfg(feature = "dev_permissions")]
+                Err(DirectoryCreateError::InsufficientPermissions)
+                | Err(DirectoryCreateError::DirectoryOpenError(
+                    DirectoryOpenError::InsufficientPermissions,
+                )) => {
+                    fail!(from self, with StaticStorageCreateError::InitializationNotYetFinalized,
+                        "{} since another process has not yet set the final permissions of the directory.", msg);
+                }
                 Err(e) => {
                     fail!(from self, with StaticStorageCreateError::RootDirectoryCreationFailure,
                         "{} due to a failure while creating the service root directory ({:?}).", msg, e);
@@ -523,6 +526,13 @@ impl crate::static_storage::StaticStorageBuilder<Storage> for Builder {
                       with StaticStorageCreateError::AlreadyExists,
                       "{} since the underlying file already exists.", msg);
             }
+            #[cfg(feature = "dev_permissions")]
+            Err(FileCreationError::InsufficientPermissions) => {
+                fail!(from self,
+                    with StaticStorageCreateError::InitializationNotYetFinalized,
+                    "{} since another process has not yet set the final permissions of the directory.", msg);
+            }
+            #[cfg(not(feature = "dev_permissions"))]
             Err(FileCreationError::InsufficientPermissions) => {
                 fail!(from self,
                     with StaticStorageCreateError::InsufficientPermissions,
