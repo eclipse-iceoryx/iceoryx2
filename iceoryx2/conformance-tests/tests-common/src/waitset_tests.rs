@@ -35,3 +35,10 @@ instantiate_conformance_tests_with_module!(
     iceoryx2_conformance_tests::waitset,
     iceoryx2::service::local_threadsafe::Service
 );
+
+// TODO: some tests fail sporadically
+instantiate_conformance_tests_with_module!(
+    ipc_testable_simulated_clock,
+    iceoryx2_conformance_tests::waitset,
+    iceoryx2::testing::ipc_testable_simulated_clock::Service
+);

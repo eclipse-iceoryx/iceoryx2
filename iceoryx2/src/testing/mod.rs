@@ -46,6 +46,8 @@ use iceoryx2_cal::event::NamedConceptMgmt;
 use iceoryx2_cal::named_concept::{NamedConceptDoesExistError, NamedConceptRemoveError};
 use iceoryx2_cal::static_storage::StaticStorageCreateError;
 
+pub mod ipc_testable_simulated_clock;
+
 pub fn dynamic_config_storage_config<Service: crate::service::Service>(
     global_config: &Config,
 ) -> <Service::DynamicStorage<DynamicConfig<Service::Bag>> as NamedConceptMgmt>::Configuration {
