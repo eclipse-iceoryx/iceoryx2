@@ -24,7 +24,7 @@
 
 pub mod posix;
 pub mod simulation_clock;
-pub mod test_simulation_clock;
+pub mod testable_simulation_clock;
 
 use crate::{
     event::{Event, ListenerBuilder, ListenerWaitInterface, NamedConceptBuilder, NamedConceptMgmt},
