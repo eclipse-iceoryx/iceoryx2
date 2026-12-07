@@ -11,6 +11,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 use alloc::vec;
+use alloc::vec::Vec;
 use core::ptr::NonNull;
 use iceoryx2_bb_concurrency::atomic::{AtomicUsize, Ordering};
 use iceoryx2_bb_elementary::CallbackProgression;
@@ -459,6 +460,55 @@ pub fn recover_of_locked_set_always_returns_locked() {
 }
 
 #[test]
+pub fn recover_returns_unlocked_when_the_set_is_locked_after_the_index_was_recovered() {
+    let sut = StaticRobustUniqueIndexSet::<CAPACITY>::new();
+
+    let dead_owner_id = OwnerId::new(123).unwrap();
+    let live_owner_id = OwnerId::new(456).unwrap();
+    sut.acquire(dead_owner_id).unwrap();
+    let live_index = sut.acquire(live_owner_id).unwrap();
+
+    let mut release_state = None;
+    let recover_state = sut.recover(
+        ReleaseMode::LockIfLastIndex,
+        |id, _| id == dead_owner_id,
+        |_, _| {
+            release_state =
+                Some(sut.release(live_index, live_owner_id, ReleaseMode::LockIfLastIndex));
+        },
+    );
+
+    assert_that!(release_state, eq Some(Ok(ReleaseState::Locked)));
+    assert_that!(recover_state, eq ReleaseState::Unlocked);
+}
+
+#[test]
+pub fn recover_returns_unlocked_when_the_set_is_locked_while_the_predicate_runs() {
+    let sut = StaticRobustUniqueIndexSet::<CAPACITY>::new();
+
+    let dead_owner_id = OwnerId::new(123).unwrap();
+    let live_owner_id = OwnerId::new(456).unwrap();
+    sut.acquire(dead_owner_id).unwrap();
+    let live_index = sut.acquire(live_owner_id).unwrap();
+
+    let mut release_state = None;
+    let recover_state = sut.recover(
+        ReleaseMode::LockIfLastIndex,
+        |id, _| {
+            if id == live_owner_id {
+                release_state =
+                    Some(sut.release(live_index, live_owner_id, ReleaseMode::LockIfLastIndex));
+            }
+            id == dead_owner_id
+        },
+        |_, _| {},
+    );
+
+    assert_that!(release_state, eq Some(Ok(ReleaseState::Locked)));
+    assert_that!(recover_state, eq ReleaseState::Unlocked);
+}
+
+#[test]
 pub fn acquire_and_release_works_with_relocatable_variant() {
     let memory = [0u8; RobustUniqueIndexSet::const_memory_size(CAPACITY)];
     let allocator = BumpAllocator::new(
@@ -556,6 +606,50 @@ pub fn concurrent_acquire_release() {
     let e = sut.acquire(owner_id);
     assert_that!(e, is_err);
     assert_that!(e.err().unwrap(), eq UniqueIndexSetAcquireFailure::OutOfIndices);
+}
+
+#[test]
+pub fn concurrent_release_of_the_last_indices_locks_the_set_once() {
+    const REPETITIONS: usize = 1000;
+    const NUMBER_OF_THREADS: usize = 3;
+
+    let suts: Vec<_> = (0..REPETITIONS)
+        .map(|_| StaticRobustUniqueIndexSet::<NUMBER_OF_THREADS>::new())
+        .collect();
+    let number_of_locks: Vec<_> = (0..REPETITIONS).map(|_| AtomicUsize::new(0)).collect();
+    let barrier_handle = BarrierHandle::new();
+    let barrier = BarrierBuilder::new(NUMBER_OF_THREADS as u32)
+        .create(&barrier_handle)
+        .unwrap();
+
+    thread_scope(|s| {
+        for n in 0..NUMBER_OF_THREADS {
+            let owner_id = OwnerId::new(n as u64).unwrap();
+            let suts = &suts;
+            let number_of_locks = &number_of_locks;
+            let barrier = &barrier;
+            s.thread_builder()
+                .spawn(move || {
+                    for (sut, locks) in suts.iter().zip(number_of_locks.iter()) {
+                        let index = sut.acquire(owner_id).unwrap();
+                        barrier.wait();
+                        if sut.release(index, owner_id, ReleaseMode::LockIfLastIndex)
+                            == Ok(ReleaseState::Locked)
+                        {
+                            locks.fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
+                })
+                .expect("failed to spawn thread");
+        }
+
+        Ok(())
+    })
+    .expect("failed to run thread scope");
+
+    for locks in number_of_locks.iter() {
+        assert_that!(locks.load(Ordering::Relaxed), eq 1);
+    }
 }
 
 #[should_panic]
