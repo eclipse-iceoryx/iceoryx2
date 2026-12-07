@@ -197,6 +197,7 @@ pub struct SimulationClockBuilder<E: Event, S: DynamicStorageFamily + Debug> {
     name: FileName,
     config: TimeControllerConfig<S>,
     event_config: E::Configuration,
+    timeout: Duration,
     _event: PhantomData<E>,
 }
 
@@ -210,6 +211,7 @@ where
             name: *name,
             config: TimeControllerConfig::default(),
             event_config: E::Configuration::default(),
+            timeout: Duration::ZERO,
             _event: PhantomData,
         }
     }
@@ -259,6 +261,12 @@ where
 }
 
 impl<E: Event, S: DynamicStorageFamily + Debug> SimulationClockBuilder<E, S> {
+    // TODO: documentation DynamicStorageBuilder
+    pub fn timeout(mut self, value: Duration) -> Self {
+        self.timeout = value;
+        self
+    }
+
     fn open_or_create_clock_state_storage(
         &self,
     ) -> Result<S::Storage<SimulationClockState>, DynamicStorageOpenOrCreateError> {
@@ -276,6 +284,7 @@ impl<E: Event, S: DynamicStorageFamily + Debug> SimulationClockBuilder<E, S> {
                         + RelocatableVec::<AtomicU64>::const_memory_size(capacity)
                         + UniqueIndexSet::const_memory_size(capacity),
                 )
+                .timeout(self.timeout)
                 .initializer(
                     |state: &mut MaybeUninit<SimulationClockState>, allocator: &mut BumpAllocator| {
                         state.write(SimulationClockState {
