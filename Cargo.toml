@@ -270,4 +270,5 @@ incremental = false
 [workspace.lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = [
   'cfg(loom)',
+  'cfg(kani)',
 ] }

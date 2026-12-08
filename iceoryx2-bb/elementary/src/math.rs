@@ -33,6 +33,32 @@ pub const fn align_to<T>(value: usize) -> usize {
     align(value, core::mem::align_of::<T>())
 }
 
+#[cfg(kani)]
+mod verification {
+    use super::align;
+
+    #[kani::proof]
+    #[kani::solver(z3)]
+    fn align_returns_the_least_representable_multiple() {
+        let value: usize = kani::any();
+        let alignment: usize = kani::any();
+        kani::assume(alignment > 0);
+
+        let remainder = value % alignment;
+        let previous_multiple = value - remainder;
+        let expected = if remainder == 0 {
+            previous_multiple
+        } else {
+            // Admit every input whose next multiple fits in usize.
+            kani::assume(previous_multiple <= usize::MAX - alignment);
+            previous_multiple + alignment
+        };
+
+        let result = align(value, alignment);
+        assert!(result == expected);
+    }
+}
+
 pub trait ToB64 {
     fn to_b64(&self) -> String;
 }
