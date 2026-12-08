@@ -540,12 +540,13 @@ TYPED_TEST(ServiceEventTest, deadline_can_be_set) {
     auto listener_open = service_open.listener_builder().create().value();
     auto notifier_open = service_open.notifier_builder().create().value();
 
-    ASSERT_THAT(service_create.static_config().deadline(), Eq(bb::Optional<Duration>(DEADLINE)));
-    ASSERT_THAT(service_open.static_config().deadline(), Eq(bb::Optional<Duration>(DEADLINE)));
-    ASSERT_THAT(listener_create.deadline(), Eq(bb::Optional<Duration>(DEADLINE)));
-    ASSERT_THAT(listener_open.deadline(), Eq(bb::Optional<Duration>(DEADLINE)));
-    ASSERT_THAT(notifier_create.deadline(), Eq(bb::Optional<Duration>(DEADLINE)));
-    ASSERT_THAT(notifier_open.deadline(), Eq(bb::Optional<Duration>(DEADLINE)));
+    const auto deadline = bb::Optional<Duration>(DEADLINE);
+    ASSERT_EQ(service_create.static_config().deadline(), deadline);
+    ASSERT_EQ(service_open.static_config().deadline(), deadline);
+    ASSERT_EQ(listener_create.deadline(), deadline);
+    ASSERT_EQ(listener_open.deadline(), deadline);
+    ASSERT_EQ(notifier_create.deadline(), deadline);
+    ASSERT_EQ(notifier_open.deadline(), deadline);
 }
 
 TYPED_TEST(ServiceEventTest, deadline_can_be_disabled) {

@@ -430,7 +430,7 @@ TYPED_TEST(ServiceRequestResponseTest, loan_request_default_constructs_request_h
     auto server = service.server_builder().create().value();
 
     auto sut = client.loan().value();
-    ASSERT_THAT(sut.user_header(), Eq(UserHeader()));
+    ASSERT_EQ(sut.user_header(), UserHeader());
 }
 
 TYPED_TEST(ServiceRequestResponseTest, loan_uninit_request_default_constructs_request_header) {
@@ -454,7 +454,7 @@ TYPED_TEST(ServiceRequestResponseTest, loan_uninit_request_default_constructs_re
     auto server = service.server_builder().create().value();
 
     auto sut = client.loan_uninit().value();
-    ASSERT_THAT(sut.user_header(), Eq(UserHeader()));
+    ASSERT_EQ(sut.user_header(), UserHeader());
 }
 
 TYPED_TEST(ServiceRequestResponseTest, loan_slice_request_default_constructs_request_header) {
@@ -478,7 +478,7 @@ TYPED_TEST(ServiceRequestResponseTest, loan_slice_request_default_constructs_req
     auto server = service.server_builder().create().value();
 
     auto sut = client.loan_slice(1).value();
-    ASSERT_THAT(sut.user_header(), Eq(UserHeader()));
+    ASSERT_EQ(sut.user_header(), UserHeader());
 }
 
 TYPED_TEST(ServiceRequestResponseTest, loan_slice_uninit_request_default_constructs_request_header) {
@@ -502,7 +502,7 @@ TYPED_TEST(ServiceRequestResponseTest, loan_slice_uninit_request_default_constru
     auto server = service.server_builder().create().value();
 
     auto sut = client.loan_slice_uninit(1).value();
-    ASSERT_THAT(sut.user_header(), Eq(UserHeader()));
+    ASSERT_EQ(sut.user_header(), UserHeader());
 }
 
 TYPED_TEST(ServiceRequestResponseTest, loan_response_default_constructs_response_header) {
@@ -528,7 +528,7 @@ TYPED_TEST(ServiceRequestResponseTest, loan_response_default_constructs_response
     auto pending_response = client.send_copy(0);
     auto active_request = server.receive().value().value();
     auto sut = active_request.loan().value();
-    ASSERT_THAT(sut.user_header(), Eq(UserHeader()));
+    ASSERT_EQ(sut.user_header(), UserHeader());
 }
 
 TYPED_TEST(ServiceRequestResponseTest, loan_uninit_response_default_constructs_response_header) {
@@ -554,7 +554,7 @@ TYPED_TEST(ServiceRequestResponseTest, loan_uninit_response_default_constructs_r
     auto pending_response = client.send_copy(0);
     auto active_request = server.receive().value().value();
     auto sut = active_request.loan_uninit().value();
-    ASSERT_THAT(sut.user_header(), Eq(UserHeader()));
+    ASSERT_EQ(sut.user_header(), UserHeader());
 }
 
 TYPED_TEST(ServiceRequestResponseTest, loan_slice_response_default_constructs_response_header) {
@@ -580,7 +580,7 @@ TYPED_TEST(ServiceRequestResponseTest, loan_slice_response_default_constructs_re
     auto pending_response = client.send_copy(0);
     auto active_request = server.receive().value().value();
     auto sut = active_request.loan_slice(1).value();
-    ASSERT_THAT(sut.user_header(), Eq(UserHeader()));
+    ASSERT_EQ(sut.user_header(), UserHeader());
 }
 
 TYPED_TEST(ServiceRequestResponseTest, loan_slice_uninit_response_default_constructs_response_header) {
@@ -606,7 +606,7 @@ TYPED_TEST(ServiceRequestResponseTest, loan_slice_uninit_response_default_constr
     auto pending_response = client.send_copy(0);
     auto active_request = server.receive().value().value();
     auto sut = active_request.loan_slice_uninit(1).value();
-    ASSERT_THAT(sut.user_header(), Eq(UserHeader()));
+    ASSERT_EQ(sut.user_header(), UserHeader());
 }
 
 TYPED_TEST(ServiceRequestResponseTest, override_preallocated_requests_to_one_works) {
