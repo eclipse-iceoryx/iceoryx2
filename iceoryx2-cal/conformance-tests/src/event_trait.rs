@@ -498,6 +498,7 @@ pub mod event_trait {
 
     fn wait_blocks_until_notification_arrives<
         Sut: Event,
+        C: Clock<Sut> + 'static,
         F: FnMut(&mut Vec<EventId>, &Sut::Listener) + Send,
     >(
         mut wait_call: F,
@@ -508,7 +509,14 @@ pub mod event_trait {
         let config = MutexBuilder::new()
             .create(generate_isolated_config::<Sut::Configuration>(), &handle)
             .unwrap();
-        let clock = create_test_clock();
+        let clock_config = generate_isolated_config::<C::Configuration>();
+        let clock = Arc::new(
+            C::Builder::new(&name)
+                .config(&clock_config)
+                .event_config(&config.lock().unwrap())
+                .open_clock()
+                .unwrap(),
+        );
 
         let counter = AtomicU64::new(0);
         let counter_old = AtomicU64::new(0);
@@ -548,29 +556,33 @@ pub mod event_trait {
 
     #[conformance_test]
     pub fn blocking_wait_blocks_until_notification_arrives<Sut: Event, C: Clock<Sut> + 'static>() {
-        wait_blocks_until_notification_arrives::<Sut, _>(|event_ids, listener: &Sut::Listener| {
-            listener
-                .blocking_wait(&mut |event| {
-                    event_ids.push(event.id);
-                })
-                .unwrap();
-        });
+        wait_blocks_until_notification_arrives::<Sut, C, _>(
+            |event_ids, listener: &Sut::Listener| {
+                listener
+                    .blocking_wait(&mut |event| {
+                        event_ids.push(event.id);
+                    })
+                    .unwrap();
+            },
+        );
     }
 
     /// windows sporadically instantly wakes up in a timed receive operation
     #[cfg(not(target_os = "windows"))]
     #[conformance_test]
     pub fn timed_wait_blocks_until_notification_arrives<Sut: Event, C: Clock<Sut> + 'static>() {
-        wait_blocks_until_notification_arrives::<Sut, _>(|event_ids, listener: &Sut::Listener| {
-            listener
-                .timed_wait(
-                    &mut |event| {
-                        event_ids.push(event.id);
-                    },
-                    TIMEOUT * 1000,
-                )
-                .unwrap();
-        });
+        wait_blocks_until_notification_arrives::<Sut, C, _>(
+            |event_ids, listener: &Sut::Listener| {
+                listener
+                    .timed_wait(
+                        &mut |event| {
+                            event_ids.push(event.id);
+                        },
+                        TIMEOUT * 1000,
+                    )
+                    .unwrap();
+            },
+        );
     }
 
     fn wait_blocks_until_notification_arrives_after_first_notification_arrived<
