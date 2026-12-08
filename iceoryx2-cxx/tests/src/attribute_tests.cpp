@@ -24,6 +24,8 @@ using namespace iox2;
 // NOLINTBEGIN(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access) fine to use in tests
 
 TEST(AttributeVerifier, require_is_listed_in_attributes) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     auto key = *Attribute::Key::from_utf8("some_key");
     auto value = *Attribute::Value::from_utf8("oh my god, its a value");
     auto attribute_verifier = AttributeVerifier();
@@ -37,6 +39,8 @@ TEST(AttributeVerifier, require_is_listed_in_attributes) {
 }
 
 TEST(AttributeVerifier, required_keys_are_listed_in_keys) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     auto key_1 = *Attribute::Key::from_utf8("where is my key");
     auto key_2 = *Attribute::Key::from_utf8("Nala, find my keys!");
     auto attribute_verifier = AttributeVerifier();
@@ -51,6 +55,8 @@ TEST(AttributeVerifier, required_keys_are_listed_in_keys) {
 }
 
 TEST(AttributeVerifier, verify_requirements_successful_for_compatible_setups) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     auto key = *Attribute::Key::from_utf8("the secret to happiness");
     auto value = *Attribute::Value::from_utf8("is on the nose of an iceoryx");
     auto attribute_verifier = AttributeVerifier();
@@ -64,6 +70,8 @@ TEST(AttributeVerifier, verify_requirements_successful_for_compatible_setups) {
 }
 
 TEST(AttributeVerifier, verify_requirements_returns_key_for_incompatible_setups) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     auto key = *Attribute::Key::from_utf8("is there a fireoryx");
     auto value = *Attribute::Value::from_utf8("or a windoryx");
     auto missing_key = *Attribute::Key::from_utf8("or a earthoryx");
@@ -82,6 +90,8 @@ TEST(AttributeVerifier, verify_requirements_returns_key_for_incompatible_setups)
 }
 
 TEST(AttributeSpecifier, all_defined_attributes_are_set) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     auto key_1 = *Attribute::Key::from_utf8("our goal:");
     auto value_1 = *Attribute::Value::from_utf8("iceoryx runs on the uss enterprise");
     auto key_2 = *Attribute::Key::from_utf8("wouldn't it be cool if");
@@ -100,6 +110,8 @@ TEST(AttributeSpecifier, all_defined_attributes_are_set) {
 }
 
 TEST(AttributeSet, all_key_values_can_be_listed) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     auto key = *Attribute::Key::from_utf8("shall zero-copy");
     auto value_1 = *Attribute::Value::from_utf8("be with you");
     auto value_2 = *Attribute::Value::from_utf8("or not be with you");
@@ -117,6 +129,8 @@ TEST(AttributeSet, all_key_values_can_be_listed) {
 }
 
 TEST(AttributeSet, all_key_values_can_be_acquired) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     auto key = *Attribute::Key::from_utf8("santa clauses slide is actually run");
     std::vector<Attribute::Value> values = { *Attribute::Value::from_utf8("by one iceoryx"),
                                              *Attribute::Value::from_utf8("reindeers are retired") };
@@ -136,6 +150,8 @@ TEST(AttributeSet, all_key_values_can_be_acquired) {
 }
 
 TEST(AttributeSet, get_key_value_len_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     auto empty_key = *Attribute::Key::from_utf8("fuu");
     auto key = *Attribute::Key::from_utf8("whatever");
     auto value_1 = *Attribute::Value::from_utf8("you");
@@ -152,6 +168,8 @@ TEST(AttributeSet, get_key_value_len_works) {
 
 //NOLINTBEGIN(readability-function-cognitive-complexity), false positive caused by ASSERT_THAT
 TEST(AttributeSet, get_key_value_at_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     auto key = *Attribute::Key::from_utf8("schmu whatever");
     auto value_1 = *Attribute::Value::from_utf8("fuu you");
     auto value_2 = *Attribute::Value::from_utf8("blue want");
@@ -180,6 +198,8 @@ TEST(AttributeSet, get_key_value_at_works) {
 //NOLINTEND(readability-function-cognitive-complexity)
 
 TEST(AttributeSet, to_owned_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     auto key = *Attribute::Key::from_utf8("your mind becomes a galaxy");
     auto value_1 = *Attribute::Value::from_utf8("shiny and bright");
     auto value_2 = *Attribute::Value::from_utf8("with spice aroma");

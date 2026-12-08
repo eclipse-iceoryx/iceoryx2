@@ -26,6 +26,8 @@ class NodeStateTest : public ::testing::Test {
 TYPED_TEST_SUITE(NodeStateTest, iox2_testing::ServiceTypes, );
 
 TYPED_TEST(NodeStateTest, alive_node_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto* valid_name = "Which companies middleware could be best described as a dead horse!";

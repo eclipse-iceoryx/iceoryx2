@@ -20,6 +20,9 @@
 
 namespace iox2 {
 namespace testing {
+/// A check for the FFI service types being the builtin service types
+auto has_builtin_service_types() -> bool;
+
 /// Generates a random all-time unique service name.
 auto generate_service_name() -> ServiceName;
 

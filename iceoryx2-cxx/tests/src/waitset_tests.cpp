@@ -33,34 +33,41 @@ auto generate_name() -> ServiceName {
 template <typename T>
 struct WaitSetTest : public ::testing::Test {
     static constexpr ServiceType TYPE = T::TYPE;
+};
 
-    WaitSetTest()
-        : node { NodeBuilder().create<TYPE>().value() }
+template <ServiceType S>
+struct WaitSetTestFixture {
+    WaitSetTestFixture()
+        : node { NodeBuilder().create<S>().value() }
         , event { node.service_builder(generate_name()).event().create().value() } {
     }
 
-    auto create_sut() -> WaitSet<TYPE> {
+    auto create_sut() -> WaitSet<S> {
         return node.waitset_builder().create().value();
     }
 
-    auto create_listener() -> Listener<TYPE> {
+    auto create_listener() -> Listener<S> {
         return event.listener_builder().create().value();
     }
 
-    auto create_notifier() -> Notifier<TYPE> {
+    auto create_notifier() -> Notifier<S> {
         return event.notifier_builder().create().value();
     }
 
     // NOLINTBEGIN(misc-non-private-member-variables-in-classes), come on, its a test
-    Node<TYPE> node;
-    PortFactoryEvent<TYPE> event;
+    Node<S> node;
+    PortFactoryEvent<S> event;
     // NOLINTEND(misc-non-private-member-variables-in-classes)
 };
 
 TYPED_TEST_SUITE(WaitSetTest, iox2_testing::ServiceTypes, );
 
 TYPED_TEST(WaitSetTest, newly_created_waitset_is_empty) {
-    auto sut = this->create_sut();
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto fixture = WaitSetTestFixture<TestFixture::TYPE>();
+
+    auto sut = fixture.create_sut();
 
     ASSERT_THAT(sut.len(), Eq(0));
     ASSERT_THAT(sut.is_empty(), Eq(true));
@@ -68,10 +75,14 @@ TYPED_TEST(WaitSetTest, newly_created_waitset_is_empty) {
 
 //NOLINTBEGIN(readability-function-cognitive-complexity)
 TYPED_TEST(WaitSetTest, attaching_different_elements_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto fixture = WaitSetTestFixture<TestFixture::TYPE>();
+
     constexpr uint64_t NUMBER_OF_DEADLINES = 3;
     constexpr uint64_t NUMBER_OF_NOTIFICATIONS = 5;
     constexpr uint64_t NUMBER_OF_INTERVALS = 7;
-    auto sut = this->create_sut();
+    auto sut = fixture.create_sut();
 
     std::vector<Listener<TestFixture::TYPE>> listeners;
     std::vector<WaitSetGuard<TestFixture::TYPE>> guards;
@@ -83,7 +94,7 @@ TYPED_TEST(WaitSetTest, attaching_different_elements_works) {
     }
 
     for (uint64_t idx = 0; idx < NUMBER_OF_NOTIFICATIONS; ++idx) {
-        auto listener = this->create_listener();
+        auto listener = fixture.create_listener();
         guards.emplace_back(sut.attach_notification(listener).value());
         listeners.emplace_back(std::move(listener));
         ASSERT_THAT(sut.len(), Eq(NUMBER_OF_INTERVALS + idx + 1));
@@ -91,7 +102,7 @@ TYPED_TEST(WaitSetTest, attaching_different_elements_works) {
     }
 
     for (uint64_t idx = 0; idx < NUMBER_OF_DEADLINES; ++idx) {
-        auto listener = this->create_listener();
+        auto listener = fixture.create_listener();
         guards.emplace_back(sut.attach_deadline(listener, Duration::from_secs(idx + 1)).value());
         listeners.emplace_back(std::move(listener));
         ASSERT_THAT(sut.len(), Eq(NUMBER_OF_INTERVALS + NUMBER_OF_NOTIFICATIONS + idx + 1));
@@ -106,8 +117,12 @@ TYPED_TEST(WaitSetTest, attaching_different_elements_works) {
 //NOLINTEND(readability-function-cognitive-complexity)
 
 TYPED_TEST(WaitSetTest, attaching_same_deadline_twice_fails) {
-    auto sut = this->create_sut();
-    auto listener = this->create_listener();
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto fixture = WaitSetTestFixture<TestFixture::TYPE>();
+
+    auto sut = fixture.create_sut();
+    auto listener = fixture.create_listener();
 
     auto result_1 = sut.attach_deadline(listener, Duration::from_secs(1));
     auto result_2 = sut.attach_deadline(listener, Duration::from_secs(1));
@@ -118,8 +133,12 @@ TYPED_TEST(WaitSetTest, attaching_same_deadline_twice_fails) {
 }
 
 TYPED_TEST(WaitSetTest, attaching_same_notification_twice_fails) {
-    auto sut = this->create_sut();
-    auto listener = this->create_listener();
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto fixture = WaitSetTestFixture<TestFixture::TYPE>();
+
+    auto sut = fixture.create_sut();
+    auto listener = fixture.create_listener();
 
     auto result_1 = sut.attach_notification(listener);
     auto result_2 = sut.attach_notification(listener);
@@ -130,7 +149,11 @@ TYPED_TEST(WaitSetTest, attaching_same_notification_twice_fails) {
 }
 
 TYPED_TEST(WaitSetTest, empty_waitset_returns_error_on_run) {
-    auto sut = this->create_sut();
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto fixture = WaitSetTestFixture<TestFixture::TYPE>();
+
+    auto sut = fixture.create_sut();
     auto result = sut.wait_and_process([](auto) -> auto { return CallbackProgression::Continue; });
 
     ASSERT_THAT(result.has_value(), Eq(false));
@@ -138,7 +161,11 @@ TYPED_TEST(WaitSetTest, empty_waitset_returns_error_on_run) {
 }
 
 TYPED_TEST(WaitSetTest, empty_waitset_returns_error_on_run_once) {
-    auto sut = this->create_sut();
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto fixture = WaitSetTestFixture<TestFixture::TYPE>();
+
+    auto sut = fixture.create_sut();
     auto result = sut.wait_and_process_once([](auto) -> auto { return CallbackProgression::Continue; });
 
     ASSERT_THAT(result.has_value(), Eq(false));
@@ -146,7 +173,11 @@ TYPED_TEST(WaitSetTest, empty_waitset_returns_error_on_run_once) {
 }
 
 TYPED_TEST(WaitSetTest, interval_attachment_blocks_for_at_least_timeout) {
-    auto sut = this->create_sut();
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto fixture = WaitSetTestFixture<TestFixture::TYPE>();
+
+    auto sut = fixture.create_sut();
 
     auto begin = std::chrono::steady_clock::now();
     auto guard = sut.attach_interval(TIMEOUT).value();
@@ -167,8 +198,12 @@ TYPED_TEST(WaitSetTest, interval_attachment_blocks_for_at_least_timeout) {
 }
 
 TYPED_TEST(WaitSetTest, deadline_attachment_blocks_for_at_least_timeout) {
-    auto sut = this->create_sut();
-    auto listener = this->create_listener();
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto fixture = WaitSetTestFixture<TestFixture::TYPE>();
+
+    auto sut = fixture.create_sut();
+    auto listener = fixture.create_listener();
 
     auto begin = std::chrono::steady_clock::now();
     auto guard = sut.attach_deadline(listener, TIMEOUT).value();
@@ -189,7 +224,11 @@ TYPED_TEST(WaitSetTest, deadline_attachment_blocks_for_at_least_timeout) {
 }
 
 TYPED_TEST(WaitSetTest, does_not_block_longer_than_provided_timeout) {
-    auto sut = this->create_sut();
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto fixture = WaitSetTestFixture<TestFixture::TYPE>();
+
+    auto sut = fixture.create_sut();
 
     auto begin = std::chrono::steady_clock::now();
     auto guard = sut.attach_interval(Duration::max()).value();
@@ -210,7 +249,11 @@ TYPED_TEST(WaitSetTest, does_not_block_longer_than_provided_timeout) {
 }
 
 TYPED_TEST(WaitSetTest, blocks_until_interval_when_user_timeout_is_larger) {
-    auto sut = this->create_sut();
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto fixture = WaitSetTestFixture<TestFixture::TYPE>();
+
+    auto sut = fixture.create_sut();
 
     auto begin = std::chrono::steady_clock::now();
     auto guard = sut.attach_interval(TIMEOUT).value();
@@ -230,15 +273,19 @@ TYPED_TEST(WaitSetTest, blocks_until_interval_when_user_timeout_is_larger) {
 
 
 TYPED_TEST(WaitSetTest, deadline_attachment_wakes_up_when_notified) {
-    auto sut = this->create_sut();
-    auto listener = this->create_listener();
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto fixture = WaitSetTestFixture<TestFixture::TYPE>();
+
+    auto sut = fixture.create_sut();
+    auto listener = fixture.create_listener();
 
     auto guard = sut.attach_deadline(listener, Duration::from_hours(1)).value();
 
     auto callback_called = false;
     std::thread notifier_thread([&]() -> auto {
         std::this_thread::sleep_for(std::chrono::milliseconds(TIMEOUT.as_millis()));
-        auto notifier = this->create_notifier();
+        auto notifier = fixture.create_notifier();
         notifier.notify().value();
     });
     auto result = sut.wait_and_process([&](auto attachment_id) -> CallbackProgression {
@@ -253,15 +300,19 @@ TYPED_TEST(WaitSetTest, deadline_attachment_wakes_up_when_notified) {
 }
 
 TYPED_TEST(WaitSetTest, notification_attachment_wakes_up_when_notified) {
-    auto sut = this->create_sut();
-    auto listener = this->create_listener();
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto fixture = WaitSetTestFixture<TestFixture::TYPE>();
+
+    auto sut = fixture.create_sut();
+    auto listener = fixture.create_listener();
 
     auto guard = sut.attach_notification(listener).value();
 
     auto callback_called = false;
     std::thread notifier_thread([&]() -> auto {
         std::this_thread::sleep_for(std::chrono::milliseconds(TIMEOUT.as_millis()));
-        auto notifier = this->create_notifier();
+        auto notifier = fixture.create_notifier();
         notifier.notify().value();
     });
     auto result = sut.wait_and_process([&](auto attachment_id) -> CallbackProgression {
@@ -276,10 +327,14 @@ TYPED_TEST(WaitSetTest, notification_attachment_wakes_up_when_notified) {
 }
 
 TYPED_TEST(WaitSetTest, triggering_everything_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto fixture = WaitSetTestFixture<TestFixture::TYPE>();
+
     constexpr uint64_t NUMBER_OF_DEADLINES = 3;
     constexpr uint64_t NUMBER_OF_NOTIFICATIONS = 5;
     constexpr uint64_t NUMBER_OF_INTERVALS = 7;
-    auto sut = this->create_sut();
+    auto sut = fixture.create_sut();
 
     std::vector<Listener<TestFixture::TYPE>> listeners;
     std::vector<WaitSetGuard<TestFixture::TYPE>> guards;
@@ -291,18 +346,18 @@ TYPED_TEST(WaitSetTest, triggering_everything_works) {
     }
 
     for (uint64_t idx = 0; idx < NUMBER_OF_NOTIFICATIONS; ++idx) {
-        auto listener = this->create_listener();
+        auto listener = fixture.create_listener();
         guards.emplace_back(sut.attach_notification(listener).value());
         listeners.emplace_back(std::move(listener));
     }
 
     for (uint64_t idx = 0; idx < NUMBER_OF_DEADLINES; ++idx) {
-        auto listener = this->create_listener();
+        auto listener = fixture.create_listener();
         guards.emplace_back(sut.attach_deadline(listener, Duration::from_hours(1)).value());
         listeners.emplace_back(std::move(listener));
     }
 
-    auto notifier = this->create_notifier();
+    auto notifier = fixture.create_notifier();
     notifier.notify().value();
 
     std::this_thread::sleep_for(std::chrono::milliseconds(TIMEOUT.as_millis()));
@@ -327,8 +382,12 @@ TYPED_TEST(WaitSetTest, triggering_everything_works) {
 }
 
 TYPED_TEST(WaitSetTest, signal_handling_mode_can_be_set) {
-    auto sut_1 = this->node.waitset_builder().signal_handling_mode(SignalHandlingMode::Disabled).create().value();
-    auto sut_2 = this->node.waitset_builder()
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto fixture = WaitSetTestFixture<TestFixture::TYPE>();
+
+    auto sut_1 = fixture.node.waitset_builder().signal_handling_mode(SignalHandlingMode::Disabled).create().value();
+    auto sut_2 = fixture.node.waitset_builder()
                      .signal_handling_mode(SignalHandlingMode::HandleTerminationRequests)
                      .create()
                      .value();
@@ -338,12 +397,20 @@ TYPED_TEST(WaitSetTest, signal_handling_mode_can_be_set) {
 }
 
 TYPED_TEST(WaitSetTest, waitset_builder_can_be_dropped_without_create) {
-    auto sut = this->node.waitset_builder().signal_handling_mode(SignalHandlingMode::Disabled);
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto fixture = WaitSetTestFixture<TestFixture::TYPE>();
+
+    auto sut = fixture.node.waitset_builder().signal_handling_mode(SignalHandlingMode::Disabled);
 }
 
 TYPED_TEST(WaitSetTest, waitset_builder_can_be_moved) {
-    auto builder = this->node.waitset_builder().signal_handling_mode(SignalHandlingMode::Disabled);
-    auto sut = this->node.waitset_builder();
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto fixture = WaitSetTestFixture<TestFixture::TYPE>();
+
+    auto builder = fixture.node.waitset_builder().signal_handling_mode(SignalHandlingMode::Disabled);
+    auto sut = fixture.node.waitset_builder();
     sut = std::move(builder);
 
     auto waitset = std::move(sut).create().value();

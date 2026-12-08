@@ -30,6 +30,8 @@ class NodeTest : public ::testing::Test {
 TYPED_TEST_SUITE(NodeTest, iox2_testing::ServiceTypes, );
 
 TYPED_TEST(NodeTest, node_name_is_applied) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto* name_value = "First time we met, I saw the ocean, it was wet!";
@@ -40,6 +42,8 @@ TYPED_TEST(NodeTest, node_name_is_applied) {
 }
 
 TYPED_TEST(NodeTest, created_nodes_can_be_listed) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     auto node_name_1 = NodeName::create("Nala does not like water.").value();
@@ -80,6 +84,8 @@ TYPED_TEST(NodeTest, created_nodes_can_be_listed) {
 }
 
 TYPED_TEST(NodeTest, signal_handling_mode_can_be_set) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     auto sut_1 = NodeBuilder().signal_handling_mode(SignalHandlingMode::Disabled).create<SERVICE_TYPE>().value();
@@ -93,6 +99,8 @@ TYPED_TEST(NodeTest, signal_handling_mode_can_be_set) {
 }
 
 TYPED_TEST(NodeTest, node_id_is_unique) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     auto sut_1 = NodeBuilder().create<SERVICE_TYPE>().value();
@@ -108,12 +116,16 @@ TYPED_TEST(NodeTest, node_id_is_unique) {
 }
 
 TYPED_TEST(NodeTest, node_builder_can_be_dropped_without_create) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     auto node_name = NodeName::create("Nala never finishes what she starts.").value();
 
     auto sut = NodeBuilder().name(node_name);
 }
 
 TYPED_TEST(NodeTest, node_builder_can_be_moved) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     auto node_name = NodeName::create("Nala moves on.").value();

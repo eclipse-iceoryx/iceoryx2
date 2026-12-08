@@ -38,6 +38,8 @@ class ServiceBlackboardTest : public ::testing::Test {
 TYPED_TEST_SUITE(ServiceBlackboardTest, iox2_testing::ServiceTypes, );
 
 TYPED_TEST(ServiceBlackboardTest, created_service_does_exist) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -64,6 +66,8 @@ TYPED_TEST(ServiceBlackboardTest, created_service_does_exist) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, service_name_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -81,6 +85,8 @@ TYPED_TEST(ServiceBlackboardTest, service_name_works) {
 
 //NOLINTBEGIN(readability-function-cognitive-complexity), false positive caused by ASSERT_THAT
 TYPED_TEST(ServiceBlackboardTest, list_service_nodes_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto node_name_1 = NodeName::create("nala is hungry").value();
@@ -125,6 +131,8 @@ TYPED_TEST(ServiceBlackboardTest, list_service_nodes_works) {
 //NOLINTEND(readability-function-cognitive-complexity)
 
 TYPED_TEST(ServiceBlackboardTest, creating_existing_service_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -149,6 +157,8 @@ TYPED_TEST(ServiceBlackboardTest, creating_existing_service_fails) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, creating_fails_when_no_key_value_pairs_are_provided) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -164,6 +174,8 @@ TYPED_TEST(ServiceBlackboardTest, creating_fails_when_no_key_value_pairs_are_pro
 }
 
 TYPED_TEST(ServiceBlackboardTest, create_fails_when_same_key_is_provided_twice) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -183,6 +195,8 @@ TYPED_TEST(ServiceBlackboardTest, create_fails_when_same_key_is_provided_twice) 
 }
 
 TYPED_TEST(ServiceBlackboardTest, create_with_mixed_add_methods_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -201,6 +215,8 @@ TYPED_TEST(ServiceBlackboardTest, create_with_mixed_add_methods_works) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, create_fails_when_same_key_is_provided_twice_with_mixed_add_methods) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -220,6 +236,8 @@ TYPED_TEST(ServiceBlackboardTest, create_fails_when_same_key_is_provided_twice_w
 }
 
 TYPED_TEST(ServiceBlackboardTest, recreating_service_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -245,6 +263,8 @@ TYPED_TEST(ServiceBlackboardTest, recreating_service_works) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, opening_non_existing_service_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -256,6 +276,8 @@ TYPED_TEST(ServiceBlackboardTest, opening_non_existing_service_fails) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, opening_existing_service_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -271,6 +293,8 @@ TYPED_TEST(ServiceBlackboardTest, opening_existing_service_works) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, opening_existing_service_with_wrong_key_type_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -287,6 +311,8 @@ TYPED_TEST(ServiceBlackboardTest, opening_existing_service_with_wrong_key_type_f
 }
 
 TYPED_TEST(ServiceBlackboardTest, open_fails_when_service_does_not_satisfy_max_nodes_requirement) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_NODES = 11;
 
@@ -313,6 +339,8 @@ TYPED_TEST(ServiceBlackboardTest, open_fails_when_service_does_not_satisfy_max_n
 }
 
 TYPED_TEST(ServiceBlackboardTest, open_fails_when_service_does_not_satisfy_max_readers_requirement) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_READERS = 11;
 
@@ -343,6 +371,8 @@ TYPED_TEST(ServiceBlackboardTest, open_fails_when_service_does_not_satisfy_max_r
 }
 
 TYPED_TEST(ServiceBlackboardTest, open_works_when_service_owner_goes_out_of_scope) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -365,6 +395,8 @@ TYPED_TEST(ServiceBlackboardTest, open_works_when_service_owner_goes_out_of_scop
 }
 
 TYPED_TEST(ServiceBlackboardTest, open_fails_when_all_previous_owners_are_gone) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -389,6 +421,8 @@ TYPED_TEST(ServiceBlackboardTest, open_fails_when_all_previous_owners_are_gone) 
 }
 
 TYPED_TEST(ServiceBlackboardTest, properties_are_set_to_config_default) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -407,6 +441,8 @@ TYPED_TEST(ServiceBlackboardTest, properties_are_set_to_config_default) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, open_uses_predefined_settings_when_nothing_is_specified) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -428,6 +464,8 @@ TYPED_TEST(ServiceBlackboardTest, open_uses_predefined_settings_when_nothing_is_
 }
 
 TYPED_TEST(ServiceBlackboardTest, setting_service_properties_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_NODES = 10;
     constexpr uint64_t NUMBER_OF_READERS = 11;
@@ -454,6 +492,8 @@ TYPED_TEST(ServiceBlackboardTest, setting_service_properties_works) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, type_information_are_correct) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     using KeyType = uint64_t;
@@ -475,6 +515,8 @@ TYPED_TEST(ServiceBlackboardTest, type_information_are_correct) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, number_of_readers_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -497,6 +539,8 @@ TYPED_TEST(ServiceBlackboardTest, number_of_readers_works) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, number_of_writers_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -519,6 +563,8 @@ TYPED_TEST(ServiceBlackboardTest, number_of_writers_works) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, entry_handle_can_be_acquired_for_existing_key_value_pair) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -535,6 +581,8 @@ TYPED_TEST(ServiceBlackboardTest, entry_handle_can_be_acquired_for_existing_key_
 }
 
 TYPED_TEST(ServiceBlackboardTest, entry_handle_cannot_be_acquired_for_non_existing_key) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -552,6 +600,8 @@ TYPED_TEST(ServiceBlackboardTest, entry_handle_cannot_be_acquired_for_non_existi
 }
 
 TYPED_TEST(ServiceBlackboardTest, entry_handle_cannot_be_acquired_for_wrong_value_type) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -569,6 +619,8 @@ TYPED_TEST(ServiceBlackboardTest, entry_handle_cannot_be_acquired_for_wrong_valu
 }
 
 TYPED_TEST(ServiceBlackboardTest, add_with_default_stores_default_value) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -593,6 +645,8 @@ TYPED_TEST(ServiceBlackboardTest, add_with_default_stores_default_value) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, entry_handle_mut_can_be_acquired_for_existing_key_value_pair) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -609,6 +663,8 @@ TYPED_TEST(ServiceBlackboardTest, entry_handle_mut_can_be_acquired_for_existing_
 }
 
 TYPED_TEST(ServiceBlackboardTest, entry_handle_mut_cannot_be_acquired_for_non_existing_key) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -626,6 +682,8 @@ TYPED_TEST(ServiceBlackboardTest, entry_handle_mut_cannot_be_acquired_for_non_ex
 }
 
 TYPED_TEST(ServiceBlackboardTest, entry_handle_mut_cannot_be_acquired_for_wrong_value_type) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -643,6 +701,8 @@ TYPED_TEST(ServiceBlackboardTest, entry_handle_mut_cannot_be_acquired_for_wrong_
 }
 
 TYPED_TEST(ServiceBlackboardTest, entry_handle_mut_cannot_be_acquired_twice) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -668,6 +728,8 @@ TYPED_TEST(ServiceBlackboardTest, entry_handle_mut_cannot_be_acquired_twice) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, entry_handle_mut_prevents_another_writer) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -689,6 +751,8 @@ TYPED_TEST(ServiceBlackboardTest, entry_handle_mut_prevents_another_writer) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, entry_value_can_still_be_used_after_every_previous_service_state_owner_was_dropped) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -711,6 +775,8 @@ TYPED_TEST(ServiceBlackboardTest, entry_value_can_still_be_used_after_every_prev
 }
 
 TYPED_TEST(ServiceBlackboardTest, simple_communication_works_reader_created_first) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint16_t VALUE_1 = 1234;
     constexpr uint16_t VALUE_2 = 4567;
@@ -737,6 +803,8 @@ TYPED_TEST(ServiceBlackboardTest, simple_communication_works_reader_created_firs
 }
 
 TYPED_TEST(ServiceBlackboardTest, simple_communication_works_writer_created_first) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr int32_t VALUE_1 = 50;
     constexpr int32_t VALUE_2 = -12;
@@ -763,6 +831,8 @@ TYPED_TEST(ServiceBlackboardTest, simple_communication_works_writer_created_firs
 }
 
 TYPED_TEST(ServiceBlackboardTest, communication_with_max_readers) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t MAX_READERS = 6;
     constexpr uint64_t NUMBER_OF_ITERATIONS = 128;
@@ -798,6 +868,8 @@ TYPED_TEST(ServiceBlackboardTest, communication_with_max_readers) {
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers, readability-magic-numbers) only for testing purposes
 TYPED_TEST(ServiceBlackboardTest, communication_with_max_reader_and_writer_handles) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t MAX_HANDLES = 6;
     constexpr uint64_t VALUE = 7;
@@ -845,6 +917,8 @@ TYPED_TEST(ServiceBlackboardTest, communication_with_max_reader_and_writer_handl
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers, readability-magic-numbers, readability-identifier-length) only for testing purposes
 TYPED_TEST(ServiceBlackboardTest, write_and_read_different_value_types_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -893,6 +967,8 @@ TYPED_TEST(ServiceBlackboardTest, write_and_read_different_value_types_works) {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers, readability-magic-numbers, readability-identifier-length)
 
 TYPED_TEST(ServiceBlackboardTest, creating_max_supported_amount_of_ports_work) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t MAX_READERS = 8;
 
@@ -938,6 +1014,8 @@ TYPED_TEST(ServiceBlackboardTest, creating_max_supported_amount_of_ports_work) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, set_max_nodes_to_zero_adjusts_it_to_one) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -954,6 +1032,8 @@ TYPED_TEST(ServiceBlackboardTest, set_max_nodes_to_zero_adjusts_it_to_one) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, set_max_readers_to_zero_adjusts_it_to_one) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -970,6 +1050,8 @@ TYPED_TEST(ServiceBlackboardTest, set_max_readers_to_zero_adjusts_it_to_one) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, dropping_service_keeps_established_communication) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -994,6 +1076,8 @@ TYPED_TEST(ServiceBlackboardTest, dropping_service_keeps_established_communicati
 }
 
 TYPED_TEST(ServiceBlackboardTest, ports_of_dropped_service_block_new_service_creation) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -1037,6 +1121,8 @@ TYPED_TEST(ServiceBlackboardTest, ports_of_dropped_service_block_new_service_cre
 }
 
 TYPED_TEST(ServiceBlackboardTest, service_can_be_opened_when_there_is_a_writer) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t VALUE = 1809723987;
 
@@ -1093,6 +1179,8 @@ TYPED_TEST(ServiceBlackboardTest, service_can_be_opened_when_there_is_a_writer) 
 }
 
 TYPED_TEST(ServiceBlackboardTest, service_can_be_opened_when_there_is_a_reader) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t VALUE = 325183783;
 
@@ -1149,6 +1237,8 @@ TYPED_TEST(ServiceBlackboardTest, service_can_be_opened_when_there_is_a_reader) 
 }
 
 TYPED_TEST(ServiceBlackboardTest, reader_can_still_read_value_when_writer_was_disconnected) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t VALUE = 5;
 
@@ -1175,6 +1265,8 @@ TYPED_TEST(ServiceBlackboardTest, reader_can_still_read_value_when_writer_was_di
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers, readability-magic-numbers)
 TYPED_TEST(ServiceBlackboardTest, reconnected_reader_sees_current_blackboard_status) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -1207,6 +1299,8 @@ TYPED_TEST(ServiceBlackboardTest, reconnected_reader_sees_current_blackboard_sta
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers, readability-magic-numbers)
 
 TYPED_TEST(ServiceBlackboardTest, entry_handle_mut_can_still_write_after_writer_was_dropped) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -1228,6 +1322,8 @@ TYPED_TEST(ServiceBlackboardTest, entry_handle_mut_can_still_write_after_writer_
 }
 
 TYPED_TEST(ServiceBlackboardTest, entry_handle_can_still_read_after_reader_was_dropped) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -1251,6 +1347,8 @@ TYPED_TEST(ServiceBlackboardTest, entry_handle_can_still_read_after_reader_was_d
 }
 
 TYPED_TEST(ServiceBlackboardTest, loan_and_write_entry_value_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t VALUE = 333;
 
@@ -1274,6 +1372,8 @@ TYPED_TEST(ServiceBlackboardTest, loan_and_write_entry_value_works) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, entry_handle_mut_can_be_reused_after_entry_value_was_updated) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint32_t VALUE1 = 333;
     constexpr uint32_t VALUE2 = 999;
@@ -1301,6 +1401,8 @@ TYPED_TEST(ServiceBlackboardTest, entry_handle_mut_can_be_reused_after_entry_val
 }
 
 TYPED_TEST(ServiceBlackboardTest, entry_value_can_still_be_used_after_writer_was_dropped) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint32_t VALUE = 333;
 
@@ -1327,6 +1429,8 @@ TYPED_TEST(ServiceBlackboardTest, entry_value_can_still_be_used_after_writer_was
 }
 
 TYPED_TEST(ServiceBlackboardTest, entry_handle_mut_can_be_reused_after_entry_value_uninit_was_discarded) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -1351,6 +1455,8 @@ TYPED_TEST(ServiceBlackboardTest, entry_handle_mut_can_be_reused_after_entry_val
 }
 
 TYPED_TEST(ServiceBlackboardTest, entry_handle_can_still_be_used_after_every_previous_service_state_owner_was_dropped) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -1392,6 +1498,8 @@ TYPED_TEST(ServiceBlackboardTest, entry_handle_can_still_be_used_after_every_pre
 }
 
 TYPED_TEST(ServiceBlackboardTest, listing_all_readers_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_READERS = 18;
 
@@ -1426,6 +1534,8 @@ TYPED_TEST(ServiceBlackboardTest, listing_all_readers_works) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, listing_all_readers_stops_on_request) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_READERS = 13;
 
@@ -1454,6 +1564,8 @@ TYPED_TEST(ServiceBlackboardTest, listing_all_readers_stops_on_request) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, create_with_attributes_sets_attributes) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     auto key = *Attribute::Key::from_utf8("want to make your machine run faster:");
@@ -1489,6 +1601,8 @@ TYPED_TEST(ServiceBlackboardTest, create_with_attributes_sets_attributes) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, open_fails_when_attributes_are_incompatible) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     auto key = *Attribute::Key::from_utf8("whats hypnotoad doing these days?");
@@ -1517,6 +1631,8 @@ TYPED_TEST(ServiceBlackboardTest, open_fails_when_attributes_are_incompatible) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, service_hash_is_unique_per_service) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name_1 = iox2::testing::generate_service_name();
     const auto service_name_2 = iox2::testing::generate_service_name();
@@ -1539,6 +1655,8 @@ TYPED_TEST(ServiceBlackboardTest, service_hash_is_unique_per_service) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, reader_details_are_correct) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -1563,6 +1681,8 @@ TYPED_TEST(ServiceBlackboardTest, reader_details_are_correct) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, reader_details_contain_the_port_name) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto port_name = PortName::create("reader_with_a_name").value();
 
@@ -1587,6 +1707,8 @@ TYPED_TEST(ServiceBlackboardTest, reader_details_contain_the_port_name) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, writer_details_contain_the_port_name) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto port_name = PortName::create("writer_with_a_name").value();
 
@@ -1611,6 +1733,8 @@ TYPED_TEST(ServiceBlackboardTest, writer_details_contain_the_port_name) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, same_entry_id_for_same_key) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -1633,6 +1757,8 @@ TYPED_TEST(ServiceBlackboardTest, same_entry_id_for_same_key) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, entry_handle_is_up_to_date_works_correctly) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -1665,6 +1791,8 @@ TYPED_TEST(ServiceBlackboardTest, entry_handle_is_up_to_date_works_correctly) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, list_keys_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -1723,6 +1851,8 @@ struct Foo {
 };
 
 TYPED_TEST(ServiceBlackboardTest, simple_communication_with_key_struct_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr int32_t VALUE_1 = 50;
     constexpr int32_t VALUE_2 = -12;
@@ -1760,6 +1890,8 @@ TYPED_TEST(ServiceBlackboardTest, simple_communication_with_key_struct_works) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, adding_key_struct_twice_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     auto key = Foo(2, -3, 0, bb::StaticString<STRING_CAPACITY>::from_utf8("huiuiui").value());
@@ -1777,6 +1909,8 @@ TYPED_TEST(ServiceBlackboardTest, adding_key_struct_twice_fails) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, list_keys_with_key_struct_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -1811,6 +1945,8 @@ TYPED_TEST(ServiceBlackboardTest, list_keys_with_key_struct_works) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, new_value_can_be_written_using_value_mut) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint16_t VALUE_1 = 1234;
     constexpr uint16_t VALUE_2 = 4321;
@@ -1846,6 +1982,8 @@ TYPED_TEST(ServiceBlackboardTest, new_value_can_be_written_using_value_mut) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, port_names_can_be_set) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -1868,6 +2006,8 @@ TYPED_TEST(ServiceBlackboardTest, port_names_can_be_set) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, key_can_be_found_in_opener) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     auto key_1 = Foo(2, -3, 0, bb::StaticString<STRING_CAPACITY>::from_utf8("hatschu").value());
@@ -1901,6 +2041,8 @@ TYPED_TEST(ServiceBlackboardTest, key_can_be_found_in_opener) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, creator_can_be_dropped_without_create) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_READERS = 5;
     constexpr uint64_t KEY = 0;
@@ -1916,6 +2058,8 @@ TYPED_TEST(ServiceBlackboardTest, creator_can_be_dropped_without_create) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, creator_can_be_moved) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_READERS = 5;
     constexpr uint64_t KEY = 0;
@@ -1936,6 +2080,8 @@ TYPED_TEST(ServiceBlackboardTest, creator_can_be_moved) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, opener_can_be_dropped_without_open) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_READERS = 5;
 
@@ -1946,6 +2092,8 @@ TYPED_TEST(ServiceBlackboardTest, opener_can_be_dropped_without_open) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, opener_can_be_moved) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_READERS = 5;
     constexpr uint64_t KEY = 0;
@@ -1971,6 +2119,8 @@ TYPED_TEST(ServiceBlackboardTest, opener_can_be_moved) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, reader_builder_can_be_dropped_without_create) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -1986,6 +2136,8 @@ TYPED_TEST(ServiceBlackboardTest, reader_builder_can_be_dropped_without_create) 
 }
 
 TYPED_TEST(ServiceBlackboardTest, reader_builder_can_be_moved) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -2007,6 +2159,8 @@ TYPED_TEST(ServiceBlackboardTest, reader_builder_can_be_moved) {
 }
 
 TYPED_TEST(ServiceBlackboardTest, writer_builder_can_be_dropped_without_create) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -2022,6 +2176,8 @@ TYPED_TEST(ServiceBlackboardTest, writer_builder_can_be_dropped_without_create) 
 }
 
 TYPED_TEST(ServiceBlackboardTest, writer_builder_can_be_moved) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();

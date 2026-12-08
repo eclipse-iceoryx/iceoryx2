@@ -282,6 +282,8 @@ class ServiceRequestResponseFlatbufferTest : public ::testing::Test {
 TYPED_TEST_SUITE(ServiceRequestResponseFlatbufferTest, iox2_testing::ServiceTypes, );
 
 TYPED_TEST(ServiceRequestResponseFlatbufferTest, create_fails_when_no_request_schema_file_is_available) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto node = NodeBuilder().create<SERVICE_TYPE>().value();
     auto service_name = iox2::testing::generate_service_name();
@@ -291,6 +293,8 @@ TYPED_TEST(ServiceRequestResponseFlatbufferTest, create_fails_when_no_request_sc
 }
 
 TYPED_TEST(ServiceRequestResponseFlatbufferTest, create_fails_when_no_response_schema_file_is_available) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto node = NodeBuilder().create<SERVICE_TYPE>().value();
     auto service_name = iox2::testing::generate_service_name();
@@ -300,6 +304,8 @@ TYPED_TEST(ServiceRequestResponseFlatbufferTest, create_fails_when_no_response_s
 }
 
 TYPED_TEST(ServiceRequestResponseFlatbufferTest, create_succeeds_with_request_schema_file) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto schema_file = this->create_schema_file(SCHEMA);
     auto node = NodeBuilder().create<SERVICE_TYPE>().value();
@@ -313,6 +319,8 @@ TYPED_TEST(ServiceRequestResponseFlatbufferTest, create_succeeds_with_request_sc
 }
 
 TYPED_TEST(ServiceRequestResponseFlatbufferTest, create_succeeds_with_response_schema_file) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto schema_file = this->create_schema_file(SCHEMA);
     auto node = NodeBuilder().create<SERVICE_TYPE>().value();
@@ -326,6 +334,8 @@ TYPED_TEST(ServiceRequestResponseFlatbufferTest, create_succeeds_with_response_s
 }
 
 TYPED_TEST(ServiceRequestResponseFlatbufferTest, open_fails_when_no_request_schema_file_is_available) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto schema_file_1 = this->create_schema_file(SCHEMA);
     auto schema_file_2 = this->create_schema_file(ALT_SCHEMA);
@@ -347,6 +357,8 @@ TYPED_TEST(ServiceRequestResponseFlatbufferTest, open_fails_when_no_request_sche
 }
 
 TYPED_TEST(ServiceRequestResponseFlatbufferTest, open_fails_when_no_response_schema_file_is_available) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto schema_file_1 = this->create_schema_file(SCHEMA);
     auto schema_file_2 = this->create_schema_file(ALT_SCHEMA);
@@ -368,6 +380,8 @@ TYPED_TEST(ServiceRequestResponseFlatbufferTest, open_fails_when_no_response_sch
 }
 
 TYPED_TEST(ServiceRequestResponseFlatbufferTest, open_fails_when_request_schema_is_not_the_same) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto schema_file_1 = this->create_schema_file(SCHEMA);
     auto schema_file_2 = this->create_schema_file(ALT_SCHEMA);
@@ -390,6 +404,8 @@ TYPED_TEST(ServiceRequestResponseFlatbufferTest, open_fails_when_request_schema_
 }
 
 TYPED_TEST(ServiceRequestResponseFlatbufferTest, open_fails_when_response_schema_is_not_the_same) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto schema_file_1 = this->create_schema_file(SCHEMA);
     auto schema_file_2 = this->create_schema_file(ALT_SCHEMA);
@@ -412,6 +428,8 @@ TYPED_TEST(ServiceRequestResponseFlatbufferTest, open_fails_when_response_schema
 }
 
 TYPED_TEST(ServiceRequestResponseFlatbufferTest, open_succeeds_when_schema_content_is_identical) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto schema_file_1 = this->create_schema_file(SCHEMA);
     auto schema_file_2 = this->create_schema_file(ALT_SCHEMA);
@@ -434,6 +452,8 @@ TYPED_TEST(ServiceRequestResponseFlatbufferTest, open_succeeds_when_schema_conte
 }
 
 TYPED_TEST(ServiceRequestResponseFlatbufferTest, open_succeeds_when_schema_content_differs_but_root_type_matches) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto schema_file = this->create_schema_file(SCHEMA);
     auto alt_schema_file = this->create_schema_file(ALT_SCHEMA);
@@ -459,6 +479,8 @@ TYPED_TEST(ServiceRequestResponseFlatbufferTest, open_succeeds_when_schema_conte
 }
 
 TYPED_TEST(ServiceRequestResponseFlatbufferTest, schema_path_lookup_works_when_creating_a_service) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     this->create_schema_file(SCHEMA, "unbounded_data");
 
@@ -474,6 +496,8 @@ TYPED_TEST(ServiceRequestResponseFlatbufferTest, schema_path_lookup_works_when_c
 }
 
 TYPED_TEST(ServiceRequestResponseFlatbufferTest, schema_path_lookup_works_when_opening_a_service) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     this->create_schema_file(SCHEMA, "unbounded_data");
 
@@ -511,6 +535,8 @@ auto produce_example_data(flatbuffers::FlatBufferBuilder& builder,
 }
 
 TYPED_TEST(ServiceRequestResponseFlatbufferTest, request_response_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     this->create_schema_file(SCHEMA, "unbounded_data");
 
@@ -570,6 +596,8 @@ TYPED_TEST(ServiceRequestResponseFlatbufferTest, request_response_works) {
 
 // NOLINTBEGIN(readability-function-cognitive-complexity), false positive caused by ASSERT_THAT
 TYPED_TEST(ServiceRequestResponseFlatbufferTest, server_and_client_allocate_more_memory_when_reserve_is_out) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     for (auto allocation_strategy : { AllocationStrategy::PowerOfTwo, AllocationStrategy::BestFit }) {
         constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
         this->create_schema_file(SCHEMA, "unbounded_data");
@@ -637,6 +665,8 @@ TYPED_TEST(ServiceRequestResponseFlatbufferTest, server_and_client_allocate_more
 // NOLINTBEGIN(readability-function-cognitive-complexity), false positive caused by ASSERT_THAT
 TYPED_TEST(ServiceRequestResponseFlatbufferTest,
            server_and_client_with_user_header_allocate_more_memory_when_reserve_is_out) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     for (auto allocation_strategy : { AllocationStrategy::PowerOfTwo, AllocationStrategy::BestFit }) {
         constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
         this->create_schema_file(SCHEMA, "unbounded_data");
@@ -708,6 +738,8 @@ TYPED_TEST(ServiceRequestResponseFlatbufferTest,
 // NOLINTEND(readability-function-cognitive-complexity)
 
 TYPED_TEST(ServiceRequestResponseFlatbufferTest, server_and_client_data_can_be_reconstructed_from_payload_bytes) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     this->create_schema_file(SCHEMA, "unbounded_data");
 
@@ -765,6 +797,8 @@ TYPED_TEST(ServiceRequestResponseFlatbufferTest, server_and_client_data_can_be_r
 }
 
 TYPED_TEST(ServiceRequestResponseFlatbufferTest, client_can_read_its_own_payload) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     this->create_schema_file(SCHEMA, "unbounded_data");
 
@@ -798,6 +832,8 @@ TYPED_TEST(ServiceRequestResponseFlatbufferTest, client_can_read_its_own_payload
 }
 
 TYPED_TEST(ServiceRequestResponseFlatbufferTest, server_can_read_its_own_payload) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     this->create_schema_file(SCHEMA, "unbounded_data");
 
@@ -842,6 +878,8 @@ TYPED_TEST(ServiceRequestResponseFlatbufferTest, server_can_read_its_own_payload
 }
 
 TYPED_TEST(ServiceRequestResponseFlatbufferTest, client_does_not_allocate_when_allocation_strategy_is_static) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     this->create_schema_file(SCHEMA, "unbounded_data");
 
@@ -871,6 +909,8 @@ TYPED_TEST(ServiceRequestResponseFlatbufferTest, client_does_not_allocate_when_a
 }
 
 TYPED_TEST(ServiceRequestResponseFlatbufferTest, server_does_not_allocate_when_allocation_strategy_is_static) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     this->create_schema_file(SCHEMA, "unbounded_data");
 
