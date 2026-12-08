@@ -20,11 +20,13 @@ pub const fn unaligned_mem_size<T>(array_capacity: usize) -> usize {
 }
 
 /// Aligns value to alignment. It increments value to the next multiple of alignment.
+///
+/// The alignment must be nonzero and the rounded-up value must fit in `usize`.
 pub const fn align(value: usize, alignment: usize) -> usize {
     if value.is_multiple_of(alignment) {
         value
     } else {
-        value + alignment - value % alignment
+        value + (alignment - value % alignment)
     }
 }
 
