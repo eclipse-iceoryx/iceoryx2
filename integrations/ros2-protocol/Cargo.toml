@@ -35,7 +35,7 @@ iceoryx2-link-conformance-tests = { version = "0.10.999", path = "../../iceoryx2
 xxhash-rust = { version = "0.8.21", default-features = false, features = ["xxh3"] }
 # Mitigate https://rustsec.org/advisories/RUSTSEC-2026-0041 by not enabling
 # transport_compression feature until a new version of lz4_flex is available in zenoh
-zenoh = { version = "1.9.0", default-features = false, features = [
+zenoh = { version = "1.10.2", default-features = false, features = [
     "unstable",
     "auth_pubkey",
     "auth_usrpwd",
