@@ -13,16 +13,19 @@
 #[generic_tests::define]
 mod service_builder {
     use crate::api::*;
-    use crate::tests::{ServiceTypeMapping, create_node};
+    use crate::tests::{BUILTIN_SERVICE_TYPES, ServiceTypeMapping, create_node};
     use core::ffi::{c_char, c_int};
     use iceoryx2::prelude::*;
     use iceoryx2::service::Service;
     use iceoryx2::service::builder::event::EventOpenOrCreateError;
     use iceoryx2::service::service_hash::ServiceHash;
     use iceoryx2_bb_testing::assert_that;
+    use iceoryx2_bb_testing::test_requires;
 
     #[test]
     fn basic_service_builder_event_test<S: Service + ServiceTypeMapping>() {
+        test_requires!(BUILTIN_SERVICE_TYPES);
+
         unsafe {
             let node_handle = create_node::<S>("foo");
 
@@ -63,6 +66,8 @@ mod service_builder {
 
     #[test]
     fn basic_port_factory_event_service_hash_test<S: Service + ServiceTypeMapping>() {
+        test_requires!(BUILTIN_SERVICE_TYPES);
+
         const BUFFER_LENGTH: usize = 20;
         const SERVICE_HASH_LENGTH: usize = BUFFER_LENGTH - 7;
 
@@ -125,6 +130,8 @@ mod service_builder {
 
     #[test]
     fn open_or_create_error_system_in_flux_converts_to_c_int<S: Service + ServiceTypeMapping>() {
+        test_requires!(BUILTIN_SERVICE_TYPES);
+
         assert_that!(
             EventOpenOrCreateError::SystemInFlux.into_c_int(),
             eq(iox2_event_open_or_create_error_e::SYSTEM_IN_FLUX as c_int)
