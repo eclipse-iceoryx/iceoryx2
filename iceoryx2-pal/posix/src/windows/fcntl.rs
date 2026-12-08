@@ -80,7 +80,7 @@ pub unsafe fn open_with_mode(pathname: *const c_char, flags: int, mode: mode_t) 
             pathname as *const u8,
             access_mode,
             shared_mode,
-            &security_attributes,
+            &*security_attributes,
             open_mode,
             FILE_ATTRIBUTE_NORMAL,
             0,

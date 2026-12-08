@@ -30,6 +30,31 @@ use windows_sys::Win32::System::Memory::LocalFree;
 use crate::posix::{S_IRGRP, S_IROTH, S_IWGRP, S_IWOTH, S_IXGRP, S_IXOTH, mode_t};
 use crate::posix::{S_IRUSR, S_IWUSR, S_IXUSR, types::*};
 
+/// Owns memory returned by a Win32 API documented to require LocalFree.
+struct LocalAllocation(*mut void);
+
+impl Drop for LocalAllocation {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe { LocalFree(self.0 as isize) };
+        }
+    }
+}
+
+/// Keeps the allocated descriptor alive until the consuming Win32 call returns.
+pub struct OwnedSecurityAttributes {
+    attributes: SECURITY_ATTRIBUTES,
+    _descriptor: LocalAllocation,
+}
+
+impl core::ops::Deref for OwnedSecurityAttributes {
+    type Target = SECURITY_ATTRIBUTES;
+
+    fn deref(&self) -> &Self::Target {
+        &self.attributes
+    }
+}
+
 // SID String Mappings
 // syntax:
 // ace_type;ace_flags;rights;object_guid;inherit_object_guid;account_sid
@@ -141,6 +166,7 @@ fn get_owner_sid(handle: HANDLE) -> [u8; SID_LENGTH] {
     {
         return sid;
     }
+    let _descriptor = LocalAllocation(security_descriptor);
 
     let mut owner_sid = core::ptr::null_mut::<void>();
     let mut owner_defaulted = FALSE;
@@ -149,9 +175,6 @@ fn get_owner_sid(handle: HANDLE) -> [u8; SID_LENGTH] {
         win32call! {GetSecurityDescriptorOwner(security_descriptor, &mut owner_sid, &mut owner_defaulted)}
     };
     if has_read_owner == FALSE {
-        unsafe {
-            win32call! {LocalFree(security_descriptor as isize) }
-        };
         return sid;
     }
 
@@ -161,18 +184,9 @@ fn get_owner_sid(handle: HANDLE) -> [u8; SID_LENGTH] {
         win32call! {ConvertSidToStringSidA(owner_sid, &mut owner_str)}
     };
     if convert_result == FALSE {
-        unsafe {
-            win32call! {LocalFree(security_descriptor as isize) }
-        };
         return sid;
     }
-
-    unsafe {
-        win32call! {LocalFree(security_descriptor as isize)}
-    };
-    unsafe {
-        win32call! {LocalFree(owner_str as isize)}
-    };
+    let _owner = LocalAllocation(owner_str.cast());
 
     for (i, sid_element) in sid.iter_mut().enumerate().take(SID_LENGTH) {
         let c = unsafe { *owner_str.add(i) };
@@ -185,7 +199,7 @@ fn get_owner_sid(handle: HANDLE) -> [u8; SID_LENGTH] {
     sid
 }
 
-pub fn from_mode_to_security_attributes(mode: mode_t) -> SECURITY_ATTRIBUTES {
+pub fn from_mode_to_security_attributes(mode: mode_t) -> OwnedSecurityAttributes {
     let mut attr = SECURITY_ATTRIBUTES {
         nLength: core::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
         lpSecurityDescriptor: core::ptr::null_mut::<void>(),
@@ -316,14 +330,17 @@ pub fn from_mode_to_security_attributes(mode: mode_t) -> SECURITY_ATTRIBUTES {
     };
 
     if convert_result == FALSE {
-        return SECURITY_ATTRIBUTES {
+        attr = SECURITY_ATTRIBUTES {
             nLength: 0,
             lpSecurityDescriptor: core::ptr::null_mut::<void>(),
             bInheritHandle: FALSE,
         };
     }
 
-    attr
+    OwnedSecurityAttributes {
+        _descriptor: LocalAllocation(attr.lpSecurityDescriptor),
+        attributes: attr,
+    }
 }
 
 fn extract_ace_entry_sections(entry: &[u8]) -> (&[u8], &[u8], &[u8]) {
@@ -450,6 +467,8 @@ pub fn from_security_attributes_to_mode(value: &SECURITY_ATTRIBUTES) -> mode_t {
         return mode;
     }
 
+    let _string = LocalAllocation(raw_string.cast());
+
     let raw_string = unsafe { core::slice::from_raw_parts(raw_string, raw_string_length as usize) };
     let ace_entries = extract_ace_entries(raw_string);
 
@@ -501,6 +520,7 @@ mod tests {
             ) }
         };
         assert_ne!(converted, FALSE, "the descriptor must render as SDDL");
+        let _string = LocalAllocation(raw.cast());
         let bytes = unsafe { core::slice::from_raw_parts(raw, raw_length as usize) };
         check(core::str::from_utf8(bytes).expect("SDDL is an ASCII string"));
     }
