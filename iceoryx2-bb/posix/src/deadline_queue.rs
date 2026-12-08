@@ -15,27 +15,36 @@
 //! ```no_run
 //! # extern crate iceoryx2_bb_loggers;
 //!
+//! use iceoryx2_bb_posix::clock::*;
 //! use iceoryx2_bb_posix::deadline_queue::*;
 //! use core::time::Duration;
 //!
-//! let deadline_queue = DeadlineQueueBuilder::new().create().unwrap();
+//! let deadline_queue = DeadlineQueue::new(Time::now().unwrap().time_point());
 //!
 //! // the DeadlineQueue waits on the following time points
 //! // 4 5 8 9 10 12 15 16 18
 //!
-//! let guard_1 = deadline_queue.add_deadline_interval(Duration::from_secs(4));
-//! let guard_2 = deadline_queue.add_deadline_interval(Duration::from_secs(5));
-//! let guard_3 = deadline_queue.add_deadline_interval(Duration::from_secs(9));
+//! let guard_1 = deadline_queue
+//!     .add_deadline_interval(Duration::from_secs(4), Time::now().unwrap().time_point());
+//! let guard_2 = deadline_queue
+//!     .add_deadline_interval(Duration::from_secs(5), Time::now().unwrap().time_point());
+//! let guard_3 = deadline_queue
+//!     .add_deadline_interval(Duration::from_secs(9), Time::now().unwrap().time_point());
 //!
-//! std::thread::sleep(deadline_queue.duration_until_next_deadline().unwrap());
+//! std::thread::sleep(
+//!     deadline_queue
+//!         .duration_until_next_deadline(Time::now().unwrap().time_point())
+//! );
 //!
 //! // contains all the deadlines where the deadline was hit
 //! let mut missed_deadlines = vec![];
-//! deadline_queue
-//!     .missed_deadlines(|deadline_queue_index| {
+//! deadline_queue.missed_deadlines(
+//!     Time::now().unwrap().time_point(),
+//!     |deadline_queue_index| {
 //!         missed_deadlines.push(deadline_queue_index);
 //!         CallbackProgression::Continue
-//!     });
+//!     }
+//! );
 //! ```
 
 use core::{fmt::Debug, time::Duration};
@@ -48,12 +57,7 @@ pub use iceoryx2_bb_elementary::CallbackProgression;
 use iceoryx2_bb_concurrency::atomic::AtomicU64;
 use iceoryx2_bb_concurrency::atomic::Ordering;
 use iceoryx2_bb_concurrency::cell::RefCell;
-use iceoryx2_log::fail;
-
-use crate::{
-    clock::ClockType,
-    clock::{Time, TimeError},
-};
+use iceoryx2_bb_si_units::TimePoint;
 
 /// Represents an index to identify an added deadline_queue with [`DeadlineQueue::add_deadline_interval()`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -78,55 +82,14 @@ impl DeadlineQueueGuard<'_> {
     }
 
     /// Resets the attached deadline_queue and wait again the full time.
-    pub fn reset(&self) -> Result<(), TimeError> {
-        self.deadline_queue.reset(self.index)
+    pub fn reset(&self, now: TimePoint) {
+        self.deadline_queue.reset(self.index, now);
     }
 }
 
 impl Drop for DeadlineQueueGuard<'_> {
     fn drop(&mut self) {
         self.deadline_queue.remove(self.index.0);
-    }
-}
-
-/// Builder to create a [`DeadlineQueue`].
-pub struct DeadlineQueueBuilder {
-    clock_type: ClockType,
-}
-
-impl Default for DeadlineQueueBuilder {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl DeadlineQueueBuilder {
-    /// Creates a new builder.
-    pub fn new() -> Self {
-        Self {
-            clock_type: ClockType::default(),
-        }
-    }
-
-    /// Defines the [`ClockType`] that is used for time measurements. By default it is
-    /// [`ClockType::default()`].
-    pub fn clock_type(mut self, value: ClockType) -> Self {
-        self.clock_type = value;
-        self
-    }
-
-    /// Creates a new [`DeadlineQueue`]
-    pub fn create(self) -> Result<DeadlineQueue, TimeError> {
-        let start_time = fail!(from "DeadlineQueue::new()", when Time::now_with_clock(self.clock_type),
-                                "Failed to create DeadlineQueue since the current time could not be acquired.");
-        let start_time = start_time.time_point().as_nanos();
-
-        Ok(DeadlineQueue {
-            attachments: RefCell::new(vec![]),
-            id_count: AtomicU64::new(0),
-            clock_type: self.clock_type,
-            previous_iteration: RefCell::new(start_time),
-        })
     }
 }
 
@@ -138,23 +101,18 @@ struct Attachment {
 }
 
 impl Attachment {
-    fn new(index: u64, period: u128, clock_type: ClockType) -> Result<Self, TimeError> {
-        let start_time = fail!(from "Attachment::new()", when Time::now_with_clock(clock_type),
-                                "Failed to create DeadlineQueue attachment since the current time could not be acquired.");
-        let start_time = start_time.time_point().as_nanos();
+    fn new(index: u64, period: u128, now: TimePoint) -> Self {
+        let start_time = now.as_nanos();
 
-        Ok(Self {
+        Self {
             index,
             period,
             start_time,
-        })
+        }
     }
 
-    fn reset(&mut self, clock_type: ClockType) -> Result<(), TimeError> {
-        let start_time = fail!(from "Attachment::new()", when Time::now_with_clock(clock_type),
-                                "Failed to reset DeadlineQueue attachment since the current time could not be acquired.");
-        self.start_time = start_time.time_point().as_nanos();
-        Ok(())
+    fn reset(&mut self, now: TimePoint) {
+        self.start_time = now.as_nanos();
     }
 }
 
@@ -167,11 +125,19 @@ pub struct DeadlineQueue {
     attachments: RefCell<Vec<Attachment>>,
     id_count: AtomicU64,
     previous_iteration: RefCell<u128>,
-
-    clock_type: ClockType,
 }
 
 impl DeadlineQueue {
+    /// Creates a new [`DeadlineQueue`].
+    pub fn new(now: TimePoint) -> Self {
+        let start_time = now.as_nanos();
+        Self {
+            attachments: RefCell::new(vec![]),
+            id_count: AtomicU64::new(0),
+            previous_iteration: RefCell::new(start_time),
+        }
+    }
+
     /// Returns the number of attachments.
     pub fn len(&self) -> usize {
         self.attachments.borrow().len()
@@ -189,19 +155,18 @@ impl DeadlineQueue {
     pub fn add_deadline_interval(
         &self,
         deadline: Duration,
-    ) -> Result<DeadlineQueueGuard<'_>, TimeError> {
+        now: TimePoint,
+    ) -> DeadlineQueueGuard<'_> {
         let current_idx = self.id_count.load(Ordering::Relaxed);
-        self.attachments.borrow_mut().push(Attachment::new(
-            current_idx,
-            deadline.as_nanos(),
-            self.clock_type,
-        )?);
+        self.attachments
+            .borrow_mut()
+            .push(Attachment::new(current_idx, deadline.as_nanos(), now));
         self.id_count.fetch_add(1, Ordering::Relaxed);
 
-        Ok(DeadlineQueueGuard {
+        DeadlineQueueGuard {
             deadline_queue: self,
             index: DeadlineQueueIndex(current_idx),
-        })
+        }
     }
 
     fn remove(&self, index: u64) {
@@ -219,27 +184,23 @@ impl DeadlineQueue {
     }
 
     /// Resets the attached deadline_queue and wait again the full time.
-    pub fn reset(&self, index: DeadlineQueueIndex) -> Result<(), TimeError> {
+    pub fn reset(&self, index: DeadlineQueueIndex, now: TimePoint) {
         for attachment in &mut *self.attachments.borrow_mut() {
             if attachment.index == index.0 {
-                attachment.reset(self.clock_type)?;
+                attachment.reset(now);
                 break;
             }
         }
-
-        Ok(())
     }
 
     /// Returns the waiting duration until the next deadline is reached. If there have been
     /// already deadlines missed it returns a duration of zero.
-    pub fn duration_until_next_deadline(&self) -> Result<Duration, TimeError> {
+    pub fn duration_until_next_deadline(&self, now: TimePoint) -> Duration {
         if self.is_empty() {
-            return Ok(Duration::MAX);
+            return Duration::MAX;
         }
 
-        let now = fail!(from self, when Time::now_with_clock(self.clock_type),
-                        "Unable to return next duration since the current time could not be acquired.");
-        let now = now.time_point().as_nanos();
+        let now = now.as_nanos();
         let mut has_missed_deadline = false;
         self.handle_missed_deadlines(now, |_| {
             has_missed_deadline = true;
@@ -247,7 +208,7 @@ impl DeadlineQueue {
         });
 
         if has_missed_deadline {
-            return Ok(Duration::ZERO);
+            return Duration::ZERO;
         }
 
         // must be set after the return caused by a missed deadline, otherwise the user is unable
@@ -260,7 +221,7 @@ impl DeadlineQueue {
                 min_time.min(attachment.period - (now - attachment.start_time) % attachment.period);
         }
 
-        Ok(Duration::from_nanos(min_time as _))
+        Duration::from_nanos(min_time as _)
     }
 
     fn handle_missed_deadlines<F: FnMut(DeadlineQueueIndex) -> CallbackProgression>(
@@ -303,15 +264,11 @@ impl DeadlineQueue {
     /// and provide the [`DeadlineQueueIndex`] to identify them.
     pub fn missed_deadlines<F: FnMut(DeadlineQueueIndex) -> CallbackProgression>(
         &self,
+        now: TimePoint,
         mut call: F,
-    ) -> Result<(), TimeError> {
-        let now = fail!(from self, when Time::now_with_clock(self.clock_type),
-                        "Unable to return next duration since the current time could not be acquired.");
-
-        let now = now.time_point().as_nanos();
+    ) {
+        let now = now.as_nanos();
         self.handle_missed_deadlines(now, |idx| -> CallbackProgression { call(idx) });
         *self.previous_iteration.borrow_mut() = now;
-
-        Ok(())
     }
 }
