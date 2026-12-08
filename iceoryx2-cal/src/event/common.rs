@@ -358,6 +358,50 @@ impl<
             Ok(_) | Err(_) => notify(),
         }
     }
+
+    fn wake_up(&self) -> Result<(), super::NotifierNotifyError> {
+        let msg = "Unable to notify";
+        let mgmt = self.storage.get();
+
+        let set_state_to_notified = || {
+            let _ = mgmt.notification_state.compare_exchange(
+                NOTIFICATION_STATE_PENDING,
+                NOTIFICATION_STATE_NOTIFIED,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            );
+        };
+        let notify = || -> Result<(), NotifierNotifyError> {
+            match self.handle.notify() {
+                Ok(()) => {
+                    set_state_to_notified();
+                    Ok(())
+                }
+                Err(NotifierNotifyError::BufferIsFull) => {
+                    if self.fail_when_buffer_is_full {
+                        fail!(from self, with NotifierNotifyError::BufferIsFull,
+                            "{msg} since the buffer is full.");
+                    } else {
+                        set_state_to_notified();
+                        Ok(())
+                    }
+                }
+                Err(e) => {
+                    fail!(from self, with e, "{msg} due to {e:?}.");
+                }
+            }
+        };
+
+        match mgmt.notification_state.compare_exchange(
+            NOTIFICATION_STATE_IDLE,
+            NOTIFICATION_STATE_PENDING,
+            Ordering::SeqCst,
+            Ordering::SeqCst,
+        ) {
+            Err(NOTIFICATION_STATE_NOTIFIED) => Ok(()),
+            Ok(_) | Err(_) => notify(),
+        }
+    }
 }
 
 #[derive(Debug)]

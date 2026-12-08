@@ -26,7 +26,7 @@ use crate::{
         DynamicStorage, DynamicStorageBuilder, DynamicStorageCreateError, DynamicStorageFamily,
         DynamicStorageOpenError, DynamicStorageOpenOrCreateError,
     },
-    event::{Event, EventId, ListenerWaitError, Notifier, UnixDatagramShmCountingBitSet},
+    event::{Event, ListenerWaitError, Notifier, UnixDatagramShmCountingBitSet},
     named_concept::{NamedConceptBuilder, NamedConceptConfiguration, NamedConceptMgmt},
 };
 use alloc::boxed::Box;
@@ -374,9 +374,8 @@ impl<E: Event, S: DynamicStorageFamily + Debug> ClockListenerSchedule for Simula
             let notifier = fail!(from self, when create_notifier::<E>(listener_name, &self.event_config, self, msg),
                         with ClockListenerScheduleError::NotificationFailed,
                         "{msg} since the timeout has already expired and the notifier could not be created.");
-            fail!(from self, when notifier.notify(EventId::new(0)),
-                        with ClockListenerScheduleError::NotificationFailed,
-                        "{msg} since the timeout has already expired but notifying the listener failed.");
+            fail!(from self, when notifier.wake_up(), with ClockListenerScheduleError::NotificationFailed,
+                "{msg} since the timeout has already expired but notifying the listener failed.");
             return Ok(ScheduleOnHandle::TranslatedTimeout(Timeout::By(
                 Duration::ZERO,
             )));
@@ -405,9 +404,8 @@ impl<E: Event, S: DynamicStorageFamily + Debug> ClockListenerSchedule for Simula
                 let notifier = fail!(from self, when create_notifier::<E>(listener_name, &self.event_config, self, msg),
                             with ClockListenerScheduleError::NotificationFailed,
                             "{msg} since the timeout has already expired and the notifier could not be created.");
-                fail!(from self, when notifier.notify(EventId::new(0)),
-                            with ClockListenerScheduleError::NotificationFailed,
-                            "{msg} since the timeout has already expired but notifying the listener failed.");
+                fail!(from self, when notifier.wake_up(), with ClockListenerScheduleError::NotificationFailed,
+                    "{msg} since the timeout has already expired but notifying the listener failed.");
             }
             return Ok(ScheduleOnHandle::TranslatedTimeout(Timeout::By(
                 Duration::ZERO,
@@ -855,8 +853,7 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeController for SimulationTim
                     when create_notifier::<E>(&trigger_name, &self.event_config, self, msg),
                     with TimeControllerAdvanceError::NotificationFailed,
                     "{msg} because a notifier could not be created.");
-                fail!(from self, when notifier.notify(EventId::new(0)),
-                    with TimeControllerAdvanceError::NotificationFailed,
+                fail!(from self, when notifier.wake_up(), with TimeControllerAdvanceError::NotificationFailed,
                     "{msg} because a scheduled notification failed.");
             }
         }
