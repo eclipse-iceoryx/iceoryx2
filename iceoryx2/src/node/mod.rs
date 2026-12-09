@@ -1894,13 +1894,32 @@ impl NodeBuilder {
             }
         };
 
-        match <Service::StaticStorage as StaticStorage>::Builder::new(
-            &FileName::new(b"node").unwrap(),
-        )
-        .config(&details_config)
-        .has_ownership(false)
-        .create(&serialized_details)
-        {
+        let create = || {
+            <Service::StaticStorage as StaticStorage>::Builder::new(
+                &FileName::new(b"node").unwrap(),
+            )
+            .config(&details_config)
+            .has_ownership(false)
+            .create(&serialized_details)
+        };
+
+        let mut result = create();
+        if matches!(
+            result,
+            Err(StaticStorageCreateError::InitializationNotYetFinalized)
+        ) {
+            let mut adaptive_wait = fail!(from self, when AdaptiveWaitBuilder::new().create(),
+                with NodeCreationFailure::InternalError,
+                "{msg} since the adaptive wait could not be created.");
+            fail!(from self, when adaptive_wait.timed_wait_while(|| -> Result<bool, ()> {
+                    result = create();
+                    Ok(matches!(result, Err(StaticStorageCreateError::InitializationNotYetFinalized)))
+                }, config.global.creation_timeout),
+                with NodeCreationFailure::InternalError,
+                "{msg} since the adaptive wait failed.");
+        }
+
+        match result {
             Ok(node_details) => Ok((node_details, details)),
             Err(StaticStorageCreateError::InsufficientPermissions) => {
                 fail!(from self, with NodeCreationFailure::InsufficientPermissions,
@@ -1909,6 +1928,10 @@ impl NodeBuilder {
             Err(StaticStorageCreateError::AlreadyExists) => {
                 fatal_panic!(from self,
                     "This should never happen! {msg} since the node details file already exists.");
+            }
+            Err(StaticStorageCreateError::InitializationNotYetFinalized) => {
+                fail!(from self, with NodeCreationFailure::InsufficientPermissions,
+                    "{msg} since another process did not set the final permissions of the node directory in time.");
             }
             Err(e) => {
                 fail!(from self, with NodeCreationFailure::InternalError,

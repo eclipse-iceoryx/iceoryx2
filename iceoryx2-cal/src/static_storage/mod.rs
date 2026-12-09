@@ -31,6 +31,7 @@ use crate::named_concept::{
 pub enum StaticStorageCreateError {
     AlreadyExists,
     RootDirectoryCreationFailure,
+    InitializationNotYetFinalized,
     Write,
     InsufficientPermissions,
     Interrupt,

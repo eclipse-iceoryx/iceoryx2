@@ -19,11 +19,17 @@ use iceoryx2_bb_container::semantic_string::*;
 use iceoryx2_bb_posix::config::*;
 use iceoryx2_bb_posix::directory::Directory;
 use iceoryx2_bb_posix::file::*;
+#[cfg(feature = "dev_permissions")]
+use iceoryx2_bb_posix::file_descriptor::FileDescriptorManagement;
 use iceoryx2_bb_posix::testing::generate_file_path;
+#[cfg(feature = "dev_permissions")]
+use iceoryx2_bb_posix::user::User;
 use iceoryx2_bb_system_types::file_name::FileName;
 use iceoryx2_bb_system_types::file_path::FilePath;
 use iceoryx2_bb_testing::assert_that;
 use iceoryx2_bb_testing_macros::test;
+#[cfg(feature = "dev_permissions")]
+use iceoryx2_cal::static_storage::StaticStorageCreateError;
 use iceoryx2_cal::static_storage::file::*;
 use iceoryx2_cal::testing::*;
 
@@ -148,4 +154,59 @@ fn custom_path_and_suffix_list_storage_works() {
     for file in &some_files {
         File::remove(file).unwrap();
     }
+}
+
+#[cfg(feature = "dev_permissions")]
+#[test]
+fn create_fails_when_the_missing_directory_cannot_be_created_in_a_read_only_directory() {
+    if User::from_self().unwrap().uid().value() == 0 {
+        return;
+    }
+
+    let storage_name = generate_file_path().file_name();
+    let config = generate_isolated_config::<<Storage as NamedConceptMgmt>::Configuration>();
+    let read_only_directory = generate_file_path().into();
+    let mut directory =
+        Directory::create(&read_only_directory, Permission::OWNER_READ_EXEC).unwrap();
+
+    let mut missing_directory = read_only_directory;
+    missing_directory
+        .add_path_entry(&FileName::new(b"sub").unwrap().into())
+        .unwrap();
+    let config = config.path_hint(&missing_directory);
+
+    let result = Builder::new(&storage_name)
+        .config(&config)
+        .create(b"content");
+
+    directory.set_permission(Permission::OWNER_ALL).unwrap();
+    Directory::remove(&read_only_directory).unwrap();
+
+    assert_that!(result, is_err);
+    assert_that!(result.err().unwrap(), eq StaticStorageCreateError::InitializationNotYetFinalized);
+}
+
+#[cfg(feature = "dev_permissions")]
+#[test]
+fn create_fails_when_the_file_cannot_be_created_in_a_read_only_directory() {
+    if User::from_self().unwrap().uid().value() == 0 {
+        return;
+    }
+
+    let storage_name = generate_file_path().file_name();
+    let config = generate_isolated_config::<<Storage as NamedConceptMgmt>::Configuration>();
+    let read_only_directory = generate_file_path().into();
+    let mut directory =
+        Directory::create(&read_only_directory, Permission::OWNER_READ_EXEC).unwrap();
+    let config = config.path_hint(&read_only_directory);
+
+    let result = Builder::new(&storage_name)
+        .config(&config)
+        .create(b"content");
+
+    directory.set_permission(Permission::OWNER_ALL).unwrap();
+    Directory::remove(&read_only_directory).unwrap();
+
+    assert_that!(result, is_err);
+    assert_that!(result.err().unwrap(), eq StaticStorageCreateError::InitializationNotYetFinalized);
 }

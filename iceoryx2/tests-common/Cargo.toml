@@ -15,6 +15,7 @@ workspace = true
 
 [features]
 default = []
+dev_permissions = ["iceoryx2/dev_permissions"]
 std = [
   "iceoryx2/std",
   "iceoryx2-bb-loggers/std",
