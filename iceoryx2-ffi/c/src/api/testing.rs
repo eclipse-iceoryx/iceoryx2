@@ -19,6 +19,12 @@ use iceoryx2_bb_posix::{
     testing::{create_test_directory, generate_file_name, generate_file_path},
 };
 
+/// A check for the FFI service types being the builtin service types
+#[unsafe(no_mangle)]
+pub extern "C" fn iox2_testing_has_builtin_service_types() -> bool {
+    iceoryx2_ffi_service_types::BUILTIN_SERVICE_TYPES
+}
+
 /// Creates a directory to store test artifacts.
 #[unsafe(no_mangle)]
 pub extern "C" fn iox2_testing_create_test_directory() {

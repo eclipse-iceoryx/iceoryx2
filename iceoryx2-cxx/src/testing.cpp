@@ -19,6 +19,10 @@
 
 namespace iox2 {
 namespace testing {
+auto has_builtin_service_types() -> bool {
+    return iox2_testing_has_builtin_service_types();
+}
+
 void create_test_directory() {
     iox2_testing_create_test_directory();
 }

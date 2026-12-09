@@ -13,15 +13,18 @@
 #[generic_tests::define]
 mod node {
     use crate::api::*;
-    use crate::tests::{ServiceTypeMapping, create_node};
+    use crate::tests::{BUILTIN_SERVICE_TYPES, ServiceTypeMapping, create_node};
     use iceoryx2::prelude::*;
     use iceoryx2_bb_testing::assert_that;
+    use iceoryx2_bb_testing::test_requires;
 
     use core::ffi::c_char;
     use core::{slice, str};
 
     #[test]
     fn basic_node_api_test<S: Service + ServiceTypeMapping>() {
+        test_requires!(BUILTIN_SERVICE_TYPES);
+
         unsafe {
             let node_handle = create_node::<S>("");
 
@@ -33,6 +36,8 @@ mod node {
 
     #[test]
     fn basic_node_config_test<S: Service + ServiceTypeMapping>() {
+        test_requires!(BUILTIN_SERVICE_TYPES);
+
         unsafe {
             let node_handle = create_node::<S>("");
 
@@ -47,8 +52,9 @@ mod node {
     }
 
     #[test]
-    fn basic_node_name_test<S: Service + ServiceTypeMapping>()
-    -> Result<(), alloc::boxed::Box<dyn core::error::Error>> {
+    fn basic_node_name_test<S: Service + ServiceTypeMapping>() {
+        test_requires!(BUILTIN_SERVICE_TYPES);
+
         unsafe {
             let node_handle = create_node::<S>("hypnotoad");
 
@@ -57,14 +63,13 @@ mod node {
             let mut node_name_len = 0;
             let node_name_chars = iox2_node_name_as_chars(node_name, &mut node_name_len);
 
-            let slice = slice::from_raw_parts(node_name_chars as *const _, node_name_len as _);
-            let node_name_str = str::from_utf8(slice)?;
+            let node_name_slice =
+                slice::from_raw_parts(node_name_chars as *const _, node_name_len as _);
+            let node_name_str = str::from_utf8(node_name_slice).unwrap();
 
             assert_that!(node_name_str, eq("hypnotoad"));
 
             iox2_node_drop(node_handle);
-
-            Ok(())
         }
     }
 
@@ -106,6 +111,8 @@ mod node {
 
     #[test]
     fn basic_node_list_test<S: Service + ServiceTypeMapping>() {
+        test_requires!(BUILTIN_SERVICE_TYPES);
+
         unsafe {
             let mut ctx = NodeListCtx::default();
             let node_handle = create_node::<S>("");

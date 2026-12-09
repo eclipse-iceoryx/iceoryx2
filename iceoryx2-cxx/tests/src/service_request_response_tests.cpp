@@ -55,6 +55,8 @@ class ServiceRequestResponseTest : public ::testing::Test {
 TYPED_TEST_SUITE(ServiceRequestResponseTest, iox2_testing::ServiceTypes, );
 
 TYPED_TEST(ServiceRequestResponseTest, created_service_does_exist) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -81,6 +83,8 @@ TYPED_TEST(ServiceRequestResponseTest, created_service_does_exist) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, service_name_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -94,6 +98,8 @@ TYPED_TEST(ServiceRequestResponseTest, service_name_works) {
 
 //NOLINTBEGIN(readability-function-cognitive-complexity), false positive caused by ASSERT_THAT
 TYPED_TEST(ServiceRequestResponseTest, list_service_nodes_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto node_name_1 = NodeName::create("is there any of the herring left?").value();
@@ -134,6 +140,8 @@ TYPED_TEST(ServiceRequestResponseTest, list_service_nodes_works) {
 //NOLINTEND(readability-function-cognitive-complexity)
 
 TYPED_TEST(ServiceRequestResponseTest, creating_existing_service_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -151,6 +159,8 @@ TYPED_TEST(ServiceRequestResponseTest, creating_existing_service_fails) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, open_or_create_service_does_exist) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -197,6 +207,8 @@ TYPED_TEST(ServiceRequestResponseTest, open_or_create_service_does_exist) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, opening_non_existing_service_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -208,6 +220,8 @@ TYPED_TEST(ServiceRequestResponseTest, opening_non_existing_service_fails) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, opening_existing_service_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -220,6 +234,8 @@ TYPED_TEST(ServiceRequestResponseTest, opening_existing_service_works) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, opening_existing_service_with_wrong_payload_type_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -238,6 +254,8 @@ TYPED_TEST(ServiceRequestResponseTest, opening_existing_service_with_wrong_paylo
 }
 
 TYPED_TEST(ServiceRequestResponseTest, opening_existing_service_with_wrong_user_header_type_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -268,6 +286,8 @@ TYPED_TEST(ServiceRequestResponseTest, opening_existing_service_with_wrong_user_
 }
 
 TYPED_TEST(ServiceRequestResponseTest, open_or_create_existing_service_with_wrong_payload_type_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -286,6 +306,8 @@ TYPED_TEST(ServiceRequestResponseTest, open_or_create_existing_service_with_wron
 }
 
 TYPED_TEST(ServiceRequestResponseTest, send_copy_and_receive_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -318,6 +340,8 @@ TYPED_TEST(ServiceRequestResponseTest, send_copy_and_receive_works) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, loan_uninit_write_payload_send_receive_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -350,6 +374,8 @@ TYPED_TEST(ServiceRequestResponseTest, loan_uninit_write_payload_send_receive_wo
 }
 
 TYPED_TEST(ServiceRequestResponseTest, loan_send_receive_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -384,6 +410,8 @@ TYPED_TEST(ServiceRequestResponseTest, loan_send_receive_works) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, loan_request_default_constructs_request_header) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr uint64_t RAND_A = 123;
     constexpr uint32_t RAND_B = 456;
     using UserHeader = CustomTestHeader<RAND_A, RAND_B>;
@@ -402,10 +430,12 @@ TYPED_TEST(ServiceRequestResponseTest, loan_request_default_constructs_request_h
     auto server = service.server_builder().create().value();
 
     auto sut = client.loan().value();
-    ASSERT_THAT(sut.user_header(), Eq(UserHeader()));
+    ASSERT_EQ(sut.user_header(), UserHeader());
 }
 
 TYPED_TEST(ServiceRequestResponseTest, loan_uninit_request_default_constructs_request_header) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr uint64_t RAND_A = 1239;
     constexpr uint32_t RAND_B = 4569;
     using UserHeader = CustomTestHeader<RAND_A, RAND_B>;
@@ -424,10 +454,12 @@ TYPED_TEST(ServiceRequestResponseTest, loan_uninit_request_default_constructs_re
     auto server = service.server_builder().create().value();
 
     auto sut = client.loan_uninit().value();
-    ASSERT_THAT(sut.user_header(), Eq(UserHeader()));
+    ASSERT_EQ(sut.user_header(), UserHeader());
 }
 
 TYPED_TEST(ServiceRequestResponseTest, loan_slice_request_default_constructs_request_header) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr uint64_t RAND_A = 12399;
     constexpr uint32_t RAND_B = 45699;
     using UserHeader = CustomTestHeader<RAND_A, RAND_B>;
@@ -446,10 +478,12 @@ TYPED_TEST(ServiceRequestResponseTest, loan_slice_request_default_constructs_req
     auto server = service.server_builder().create().value();
 
     auto sut = client.loan_slice(1).value();
-    ASSERT_THAT(sut.user_header(), Eq(UserHeader()));
+    ASSERT_EQ(sut.user_header(), UserHeader());
 }
 
 TYPED_TEST(ServiceRequestResponseTest, loan_slice_uninit_request_default_constructs_request_header) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr uint64_t RAND_A = 123991;
     constexpr uint32_t RAND_B = 456991;
     using UserHeader = CustomTestHeader<RAND_A, RAND_B>;
@@ -468,10 +502,12 @@ TYPED_TEST(ServiceRequestResponseTest, loan_slice_uninit_request_default_constru
     auto server = service.server_builder().create().value();
 
     auto sut = client.loan_slice_uninit(1).value();
-    ASSERT_THAT(sut.user_header(), Eq(UserHeader()));
+    ASSERT_EQ(sut.user_header(), UserHeader());
 }
 
 TYPED_TEST(ServiceRequestResponseTest, loan_response_default_constructs_response_header) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr uint64_t RAND_A = 1239917;
     constexpr uint32_t RAND_B = 4569917;
     using UserHeader = CustomTestHeader<RAND_A, RAND_B>;
@@ -492,10 +528,12 @@ TYPED_TEST(ServiceRequestResponseTest, loan_response_default_constructs_response
     auto pending_response = client.send_copy(0);
     auto active_request = server.receive().value().value();
     auto sut = active_request.loan().value();
-    ASSERT_THAT(sut.user_header(), Eq(UserHeader()));
+    ASSERT_EQ(sut.user_header(), UserHeader());
 }
 
 TYPED_TEST(ServiceRequestResponseTest, loan_uninit_response_default_constructs_response_header) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr uint64_t RAND_A = 129917;
     constexpr uint32_t RAND_B = 459917;
     using UserHeader = CustomTestHeader<RAND_A, RAND_B>;
@@ -516,10 +554,12 @@ TYPED_TEST(ServiceRequestResponseTest, loan_uninit_response_default_constructs_r
     auto pending_response = client.send_copy(0);
     auto active_request = server.receive().value().value();
     auto sut = active_request.loan_uninit().value();
-    ASSERT_THAT(sut.user_header(), Eq(UserHeader()));
+    ASSERT_EQ(sut.user_header(), UserHeader());
 }
 
 TYPED_TEST(ServiceRequestResponseTest, loan_slice_response_default_constructs_response_header) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr uint64_t RAND_A = 19917;
     constexpr uint32_t RAND_B = 49917;
     using UserHeader = CustomTestHeader<RAND_A, RAND_B>;
@@ -540,10 +580,12 @@ TYPED_TEST(ServiceRequestResponseTest, loan_slice_response_default_constructs_re
     auto pending_response = client.send_copy(0);
     auto active_request = server.receive().value().value();
     auto sut = active_request.loan_slice(1).value();
-    ASSERT_THAT(sut.user_header(), Eq(UserHeader()));
+    ASSERT_EQ(sut.user_header(), UserHeader());
 }
 
 TYPED_TEST(ServiceRequestResponseTest, loan_slice_uninit_response_default_constructs_response_header) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr uint64_t RAND_A = 199017;
     constexpr uint32_t RAND_B = 499017;
     using UserHeader = CustomTestHeader<RAND_A, RAND_B>;
@@ -564,10 +606,12 @@ TYPED_TEST(ServiceRequestResponseTest, loan_slice_uninit_response_default_constr
     auto pending_response = client.send_copy(0);
     auto active_request = server.receive().value().value();
     auto sut = active_request.loan_slice_uninit(1).value();
-    ASSERT_THAT(sut.user_header(), Eq(UserHeader()));
+    ASSERT_EQ(sut.user_header(), UserHeader());
 }
 
 TYPED_TEST(ServiceRequestResponseTest, override_preallocated_requests_to_one_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -593,6 +637,8 @@ TYPED_TEST(ServiceRequestResponseTest, override_preallocated_requests_to_one_wor
 }
 
 TYPED_TEST(ServiceRequestResponseTest, override_preallocated_responses_to_one_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -624,6 +670,8 @@ struct DummyData {
 
 //NOLINTBEGIN(readability-function-cognitive-complexity), false positive caused by ASSERT_THAT
 TYPED_TEST(ServiceRequestResponseTest, send_slice_copy_and_receive_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr auto SLICE_MAX_LENGTH = 10;
 
@@ -677,6 +725,8 @@ TYPED_TEST(ServiceRequestResponseTest, send_slice_copy_and_receive_works) {
 
 //NOLINTBEGIN(readability-function-cognitive-complexity), false positive caused by ASSERT_THAT
 TYPED_TEST(ServiceRequestResponseTest, loan_slice_uninit_write_payload_send_receive_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr auto SLICE_MAX_LENGTH = 5;
 
@@ -743,6 +793,8 @@ TYPED_TEST(ServiceRequestResponseTest, loan_slice_uninit_write_payload_send_rece
 
 //NOLINTBEGIN(readability-function-cognitive-complexity), false positive caused by ASSERT_THAT
 TYPED_TEST(ServiceRequestResponseTest, loan_slice_write_payload_send_receive_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr auto SLICE_MAX_LENGTH = 10;
 
@@ -793,6 +845,8 @@ TYPED_TEST(ServiceRequestResponseTest, loan_slice_write_payload_send_receive_wor
 
 //NOLINTBEGIN(readability-function-cognitive-complexity), false positive caused by ASSERT_THAT
 TYPED_TEST(ServiceRequestResponseTest, truncated_loan_slice_uninit_delivers_its_first_elements) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t SLICE_MAX_LENGTH = 10;
     constexpr uint64_t TRUNCATED_LENGTH = 4;
@@ -843,6 +897,8 @@ TYPED_TEST(ServiceRequestResponseTest, truncated_loan_slice_uninit_delivers_its_
 // NOLINTEND(readability-function-cognitive-complexity)
 
 TYPED_TEST(ServiceRequestResponseTest, truncated_loan_slice_delivers_its_first_elements) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t SLICE_MAX_LENGTH = 10;
     constexpr uint64_t TRUNCATED_LENGTH = 4;
@@ -878,6 +934,8 @@ TYPED_TEST(ServiceRequestResponseTest, truncated_loan_slice_delivers_its_first_e
 }
 
 TYPED_TEST(ServiceRequestResponseTest, truncating_a_slice_request_or_response_never_grows_it) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t SLICE_MAX_LENGTH = 10;
     constexpr uint64_t TRUNCATED_LENGTH = 4;
@@ -912,6 +970,8 @@ TYPED_TEST(ServiceRequestResponseTest, truncating_a_slice_request_or_response_ne
 }
 
 TYPED_TEST(ServiceRequestResponseTest, write_payload_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -947,6 +1007,8 @@ TYPED_TEST(ServiceRequestResponseTest, write_payload_works) {
 
 //NOLINTBEGIN(readability-function-cognitive-complexity), false positive caused by ASSERT_THAT
 TYPED_TEST(ServiceRequestResponseTest, write_from_fn_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr auto SLICE_MAX_LENGTH = 10;
 
@@ -999,6 +1061,8 @@ TYPED_TEST(ServiceRequestResponseTest, write_from_fn_works) {
 // NOLINTEND(readability-function-cognitive-complexity)
 
 TYPED_TEST(ServiceRequestResponseTest, setting_service_properties_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_NODES = 10;
     constexpr uint64_t NUMBER_OF_CLIENTS = 11;
@@ -1052,6 +1116,8 @@ TYPED_TEST(ServiceRequestResponseTest, setting_service_properties_works) {
 
 
 TYPED_TEST(ServiceRequestResponseTest, setting_service_properties_incorrect_alignment_is_corrected) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t REQUEST_PAYLOAD_ALIGNMENT = alignof(uint64_t) / 2;
     constexpr uint64_t RESPONSE_PAYLOAD_ALIGNMENT = alignof(uint64_t) / 2;
@@ -1073,6 +1139,8 @@ TYPED_TEST(ServiceRequestResponseTest, setting_service_properties_incorrect_alig
 }
 
 TYPED_TEST(ServiceRequestResponseTest, open_fails_with_incompatible_client_requirement) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_CLIENTS = 11;
 
@@ -1095,6 +1163,8 @@ TYPED_TEST(ServiceRequestResponseTest, open_fails_with_incompatible_client_requi
 }
 
 TYPED_TEST(ServiceRequestResponseTest, open_fails_with_incompatible_server_requirement) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_SERVERS = 12;
 
@@ -1117,6 +1187,8 @@ TYPED_TEST(ServiceRequestResponseTest, open_fails_with_incompatible_server_requi
 }
 
 TYPED_TEST(ServiceRequestResponseTest, send_receive_with_user_header_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -1160,6 +1232,8 @@ TYPED_TEST(ServiceRequestResponseTest, send_receive_with_user_header_works) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, number_of_server_connections_is_set_correctly) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -1177,6 +1251,8 @@ TYPED_TEST(ServiceRequestResponseTest, number_of_server_connections_is_set_corre
 }
 
 TYPED_TEST(ServiceRequestResponseTest, server_applies_initial_max_slice_length) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -1192,6 +1268,8 @@ TYPED_TEST(ServiceRequestResponseTest, server_applies_initial_max_slice_length) 
 }
 
 TYPED_TEST(ServiceRequestResponseTest, client_applies_backpressure_strategy) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -1209,6 +1287,8 @@ TYPED_TEST(ServiceRequestResponseTest, client_applies_backpressure_strategy) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, client_applies_initial_max_slice_length) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -1224,6 +1304,8 @@ TYPED_TEST(ServiceRequestResponseTest, client_applies_initial_max_slice_length) 
 }
 
 TYPED_TEST(ServiceRequestResponseTest, client_applies_max_active_requests) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -1242,6 +1324,8 @@ TYPED_TEST(ServiceRequestResponseTest, client_applies_max_active_requests) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, number_of_clients_servers_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -1267,6 +1351,8 @@ TYPED_TEST(ServiceRequestResponseTest, number_of_clients_servers_works) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, create_with_attributes_sets_attributes) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     auto key = *Attribute::Key::from_utf8("nice key");
@@ -1302,6 +1388,8 @@ TYPED_TEST(ServiceRequestResponseTest, create_with_attributes_sets_attributes) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, open_fails_when_attributes_are_incompatible) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     auto key = *Attribute::Key::from_utf8("which song does hypnotoad sing?");
@@ -1334,6 +1422,8 @@ TYPED_TEST(ServiceRequestResponseTest, open_fails_when_attributes_are_incompatib
 }
 
 TYPED_TEST(ServiceRequestResponseTest, origin_is_set_correctly) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -1365,6 +1455,8 @@ TYPED_TEST(ServiceRequestResponseTest, origin_is_set_correctly) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, is_connected_works_for_active_request) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -1386,6 +1478,8 @@ TYPED_TEST(ServiceRequestResponseTest, is_connected_works_for_active_request) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, is_connected_works_for_pending_response) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -1418,6 +1512,8 @@ TYPED_TEST(ServiceRequestResponseTest, is_connected_works_for_pending_response) 
 }
 
 TYPED_TEST(ServiceRequestResponseTest, client_reallocates_memory_when_allocation_strategy_is_set) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t INITIAL_SIZE = 128;
 
@@ -1449,6 +1545,8 @@ TYPED_TEST(ServiceRequestResponseTest, client_reallocates_memory_when_allocation
 }
 
 TYPED_TEST(ServiceRequestResponseTest, client_does_not_reallocate_when_allocation_strategy_is_static) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t INITIAL_SIZE = 128;
 
@@ -1476,6 +1574,8 @@ TYPED_TEST(ServiceRequestResponseTest, client_does_not_reallocate_when_allocatio
 }
 
 TYPED_TEST(ServiceRequestResponseTest, server_reallocates_memory_when_allocation_strategy_is_set) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t INITIAL_SIZE = 128;
 
@@ -1516,6 +1616,8 @@ TYPED_TEST(ServiceRequestResponseTest, server_reallocates_memory_when_allocation
 }
 
 TYPED_TEST(ServiceRequestResponseTest, server_does_not_reallocate_when_allocation_strategy_is_static) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t INITIAL_SIZE = 128;
 
@@ -1548,6 +1650,8 @@ TYPED_TEST(ServiceRequestResponseTest, server_does_not_reallocate_when_allocatio
 }
 
 TYPED_TEST(ServiceRequestResponseTest, failed_client_loan_uninit_with_user_header_returns_error) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t RAND_A = 123;
     constexpr uint32_t RAND_B = 456;
@@ -1573,6 +1677,8 @@ TYPED_TEST(ServiceRequestResponseTest, failed_client_loan_uninit_with_user_heade
 }
 
 TYPED_TEST(ServiceRequestResponseTest, failed_client_loan_slice_uninit_with_user_header_returns_error) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t RAND_A = 123;
     constexpr uint32_t RAND_B = 456;
@@ -1599,6 +1705,8 @@ TYPED_TEST(ServiceRequestResponseTest, failed_client_loan_slice_uninit_with_user
 }
 
 TYPED_TEST(ServiceRequestResponseTest, failed_active_request_loan_uninit_with_user_header_returns_error) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t RAND_A = 123;
     constexpr uint32_t RAND_B = 456;
@@ -1628,6 +1736,8 @@ TYPED_TEST(ServiceRequestResponseTest, failed_active_request_loan_uninit_with_us
 }
 
 TYPED_TEST(ServiceRequestResponseTest, failed_active_request_loan_slice_uninit_with_user_header_returns_error) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t RAND_A = 123;
     constexpr uint32_t RAND_B = 456;
@@ -1726,6 +1836,8 @@ struct CustomHeader {
 } // namespace other
 
 TYPED_TEST(ServiceRequestResponseTest, opening_existing_service_with_set_payload_type_name_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
 
@@ -1737,6 +1849,8 @@ TYPED_TEST(ServiceRequestResponseTest, opening_existing_service_with_set_payload
 
 TYPED_TEST(ServiceRequestResponseTest,
            opening_existing_service_with_different_payload_but_same_set_payload_type_name_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
 
@@ -1749,6 +1863,8 @@ TYPED_TEST(ServiceRequestResponseTest,
 }
 
 TYPED_TEST(ServiceRequestResponseTest, opening_existing_service_without_payload_type_name_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name_req = iox2::testing::generate_service_name();
     const auto service_name_res = iox2::testing::generate_service_name();
@@ -1774,6 +1890,8 @@ TYPED_TEST(ServiceRequestResponseTest, opening_existing_service_without_payload_
 
 TYPED_TEST(ServiceRequestResponseTest,
            opening_existing_service_with_same_payload_but_different_payload_type_name_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
 
@@ -1789,6 +1907,8 @@ TYPED_TEST(ServiceRequestResponseTest,
 }
 
 TYPED_TEST(ServiceRequestResponseTest, opening_existing_service_with_same_payload_type_name_but_different_size_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
 
@@ -1809,6 +1929,8 @@ TYPED_TEST(ServiceRequestResponseTest, opening_existing_service_with_same_payloa
 
 TYPED_TEST(ServiceRequestResponseTest,
            opening_existing_service_with_same_payload_type_name_but_different_alignment_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
 
@@ -1828,6 +1950,8 @@ TYPED_TEST(ServiceRequestResponseTest,
 }
 
 TYPED_TEST(ServiceRequestResponseTest, opening_existing_service_with_set_user_header_type_name_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
 
@@ -1848,6 +1972,8 @@ TYPED_TEST(ServiceRequestResponseTest, opening_existing_service_with_set_user_he
 
 TYPED_TEST(ServiceRequestResponseTest,
            opening_existing_service_with_different_header_but_same_set_user_header_type_name_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
 
@@ -1867,6 +1993,8 @@ TYPED_TEST(ServiceRequestResponseTest,
 }
 
 TYPED_TEST(ServiceRequestResponseTest, opening_existing_service_without_user_header_type_name_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name_req = iox2::testing::generate_service_name();
     const auto service_name_res = iox2::testing::generate_service_name();
@@ -1903,6 +2031,8 @@ TYPED_TEST(ServiceRequestResponseTest, opening_existing_service_without_user_hea
 
 TYPED_TEST(ServiceRequestResponseTest,
            opening_existing_service_with_same_header_but_different_user_header_type_name_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
 
@@ -1932,6 +2062,8 @@ TYPED_TEST(ServiceRequestResponseTest,
 }
 
 TYPED_TEST(ServiceRequestResponseTest, opening_existing_service_with_same_header_type_but_different_size_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
 
@@ -1961,6 +2093,8 @@ TYPED_TEST(ServiceRequestResponseTest, opening_existing_service_with_same_header
 }
 
 TYPED_TEST(ServiceRequestResponseTest, opening_existing_service_with_same_header_type_but_different_alignment_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
 
@@ -1991,6 +2125,8 @@ TYPED_TEST(ServiceRequestResponseTest, opening_existing_service_with_same_header
 
 TYPED_TEST(ServiceRequestResponseTest,
            payload_type_name_is_set_to_rust_equivalent_for_fixed_size_integers_floats_and_slices) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
     auto node = NodeBuilder().create<SERVICE_TYPE>().value();
@@ -2154,6 +2290,8 @@ TYPED_TEST(ServiceRequestResponseTest,
 }
 
 TYPED_TEST(ServiceRequestResponseTest, payload_type_name_is_set_to_inner_type_name_if_provided) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
     auto node = NodeBuilder().create<SERVICE_TYPE>().value();
@@ -2169,6 +2307,8 @@ TYPED_TEST(ServiceRequestResponseTest, payload_type_name_is_set_to_inner_type_na
 // END tests for customizable payload and user header type name
 
 TYPED_TEST(ServiceRequestResponseTest, service_hash_is_unique_per_service) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name_1 = iox2::testing::generate_service_name();
     const auto service_name_2 = iox2::testing::generate_service_name();
@@ -2186,6 +2326,8 @@ TYPED_TEST(ServiceRequestResponseTest, service_hash_is_unique_per_service) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, listing_all_clients_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_CLIENTS = 16;
 
@@ -2218,6 +2360,8 @@ TYPED_TEST(ServiceRequestResponseTest, listing_all_clients_works) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, listing_all_clients_stops_on_request) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_CLIENTS = 13;
 
@@ -2246,6 +2390,8 @@ TYPED_TEST(ServiceRequestResponseTest, listing_all_clients_stops_on_request) {
 
 //NOLINTBEGIN(readability-function-cognitive-complexity), false positive caused by ASSERT_THAT
 TYPED_TEST(ServiceRequestResponseTest, client_details_are_correct) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t MAX_SLICE_LEN = 9;
     constexpr uint64_t MAX_ACTIVE_REQUESTS = 13;
@@ -2279,6 +2425,8 @@ TYPED_TEST(ServiceRequestResponseTest, client_details_are_correct) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, client_details_contain_the_port_name) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto port_name = PortName::create("client_with_a_name").value();
 
@@ -2300,6 +2448,8 @@ TYPED_TEST(ServiceRequestResponseTest, client_details_contain_the_port_name) {
 // NOLINTEND(readability-function-cognitive-complexity)
 
 TYPED_TEST(ServiceRequestResponseTest, listing_all_servers_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_SERVERS = 16;
 
@@ -2332,6 +2482,8 @@ TYPED_TEST(ServiceRequestResponseTest, listing_all_servers_works) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, listing_all_servers_stops_on_request) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_SERVERS = 13;
 
@@ -2359,6 +2511,8 @@ TYPED_TEST(ServiceRequestResponseTest, listing_all_servers_stops_on_request) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, server_details_are_correct) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t MAX_SLICE_LEN = 9;
 
@@ -2383,6 +2537,8 @@ TYPED_TEST(ServiceRequestResponseTest, server_details_are_correct) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, server_details_contain_the_port_name) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto port_name = PortName::create("server_with_a_name").value();
 
@@ -2403,6 +2559,8 @@ TYPED_TEST(ServiceRequestResponseTest, server_details_contain_the_port_name) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, only_max_clients_can_be_created) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -2426,6 +2584,8 @@ TYPED_TEST(ServiceRequestResponseTest, only_max_clients_can_be_created) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, only_max_servers_can_be_created) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -2449,6 +2609,8 @@ TYPED_TEST(ServiceRequestResponseTest, only_max_servers_can_be_created) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, client_can_request_graceful_disconnect) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -2480,6 +2642,8 @@ TYPED_TEST(ServiceRequestResponseTest, client_can_request_graceful_disconnect) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, custom_request_header_type_details_override_is_applied) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr const char* HEADER_TYPE_NAME = "MyHeader";
     constexpr uint64_t HEADER_SIZE = 16;
@@ -2502,6 +2666,8 @@ TYPED_TEST(ServiceRequestResponseTest, custom_request_header_type_details_overri
 }
 
 TYPED_TEST(ServiceRequestResponseTest, custom_response_header_type_details_override_is_applied) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr const char* HEADER_TYPE_NAME = "MyHeader";
     constexpr uint64_t HEADER_SIZE = 16;
@@ -2524,6 +2690,8 @@ TYPED_TEST(ServiceRequestResponseTest, custom_response_header_type_details_overr
 }
 
 TYPED_TEST(ServiceRequestResponseTest, custom_request_payload_type_details_override_is_applied) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr const char* PAYLOAD_TYPE_NAME = "MyType";
     constexpr uint64_t PAYLOAD_SIZE = 12;
@@ -2545,6 +2713,8 @@ TYPED_TEST(ServiceRequestResponseTest, custom_request_payload_type_details_overr
 }
 
 TYPED_TEST(ServiceRequestResponseTest, custom_response_payload_type_details_override_is_applied) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr const char* PAYLOAD_TYPE_NAME = "MyType";
     constexpr uint64_t PAYLOAD_SIZE = 12;
@@ -2567,6 +2737,8 @@ TYPED_TEST(ServiceRequestResponseTest, custom_response_payload_type_details_over
 
 // NOLINTBEGIN(readability-function-cognitive-complexity), false positive caused by ASSERT_THAT
 TYPED_TEST(ServiceRequestResponseTest, custom_header_payload_marker_send_receive_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr const char* HEADER_TYPE_NAME = "MyHeader";
     constexpr uint64_t HEADER_SIZE = 16;
@@ -2668,6 +2840,8 @@ TYPED_TEST(ServiceRequestResponseTest, custom_header_payload_marker_send_receive
 
 //NOLINTBEGIN(readability-function-cognitive-complexity), false positive caused by ASSERT_THAT
 TYPED_TEST(ServiceRequestResponseTest, client_can_decrease_max_active_requests) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t MAX_ACTIVE_REQUESTS = 13;
 
@@ -2706,6 +2880,8 @@ TYPED_TEST(ServiceRequestResponseTest, client_can_decrease_max_active_requests) 
 // NOLINTEND(readability-function-cognitive-complexity)
 
 TYPED_TEST(ServiceRequestResponseTest, client_creation_fails_when_max_active_requests_exceeds_service_max) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t MAX_ACTIVE_REQUESTS = 13;
 
@@ -2725,6 +2901,8 @@ TYPED_TEST(ServiceRequestResponseTest, client_creation_fails_when_max_active_req
 }
 
 TYPED_TEST(ServiceRequestResponseTest, client_max_active_requests_is_at_least_one) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -2738,6 +2916,8 @@ TYPED_TEST(ServiceRequestResponseTest, client_max_active_requests_is_at_least_on
 }
 
 TYPED_TEST(ServiceRequestResponseTest, communication_works_when_client_sets_max_active_requests) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -2759,6 +2939,8 @@ TYPED_TEST(ServiceRequestResponseTest, communication_works_when_client_sets_max_
 }
 
 TYPED_TEST(ServiceRequestResponseTest, port_names_can_be_set) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -2777,6 +2959,8 @@ TYPED_TEST(ServiceRequestResponseTest, port_names_can_be_set) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, service_builder_can_be_dropped_without_create) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_CLIENTS = 5;
 
@@ -2789,6 +2973,8 @@ TYPED_TEST(ServiceRequestResponseTest, service_builder_can_be_dropped_without_cr
 }
 
 TYPED_TEST(ServiceRequestResponseTest, service_builder_can_be_moved) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_CLIENTS = 5;
 
@@ -2806,6 +2992,8 @@ TYPED_TEST(ServiceRequestResponseTest, service_builder_can_be_moved) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, client_builder_can_be_dropped_without_create) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -2817,6 +3005,8 @@ TYPED_TEST(ServiceRequestResponseTest, client_builder_can_be_dropped_without_cre
 }
 
 TYPED_TEST(ServiceRequestResponseTest, client_builder_can_be_moved) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -2834,6 +3024,8 @@ TYPED_TEST(ServiceRequestResponseTest, client_builder_can_be_moved) {
 }
 
 TYPED_TEST(ServiceRequestResponseTest, server_builder_can_be_dropped_without_create) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -2845,6 +3037,8 @@ TYPED_TEST(ServiceRequestResponseTest, server_builder_can_be_dropped_without_cre
 }
 
 TYPED_TEST(ServiceRequestResponseTest, server_builder_can_be_moved) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();

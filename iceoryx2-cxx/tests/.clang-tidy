@@ -1,0 +1,5 @@
+InheritParentConfig: true
+
+# due to the test macro expansions, the cognitive complexity check is essentially meaningless
+Checks: >
+  -readability-function-cognitive-complexity

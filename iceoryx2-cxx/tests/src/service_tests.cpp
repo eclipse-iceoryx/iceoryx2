@@ -31,6 +31,8 @@ class ServiceTest : public ::testing::Test {
 TYPED_TEST_SUITE(ServiceTest, iox2_testing::ServiceTypes, );
 
 TYPED_TEST(ServiceTest, does_exist_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -77,6 +79,8 @@ TYPED_TEST(ServiceTest, does_exist_works) {
 }
 
 TYPED_TEST(ServiceTest, list_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name_1 = iox2::testing::generate_service_name();
@@ -136,6 +140,8 @@ TYPED_TEST(ServiceTest, list_works) {
 }
 
 TYPED_TEST(ServiceTest, list_works_with_attributes) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     auto key_1 = *Attribute::Key::from_utf8("do elephants like strawberries?");
@@ -250,6 +256,8 @@ TYPED_TEST(ServiceTest, list_works_with_attributes) {
 
 //NOLINTBEGIN(readability-function-cognitive-complexity), false positive caused by ASSERT_THAT
 TYPED_TEST(ServiceTest, details_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     auto key_1 = *Attribute::Key::from_utf8("gimme a strawberries?");
@@ -308,6 +316,8 @@ TYPED_TEST(ServiceTest, details_works) {
 //NOLINTEND(readability-function-cognitive-complexity)
 
 TYPED_TEST(ServiceTest, force_remove_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -332,6 +342,8 @@ TYPED_TEST(ServiceTest, force_remove_works) {
 }
 
 TYPED_TEST(ServiceTest, service_builder_can_be_dropped_without_create) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -341,6 +353,8 @@ TYPED_TEST(ServiceTest, service_builder_can_be_dropped_without_create) {
 }
 
 TYPED_TEST(ServiceTest, service_builder_can_be_moved) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();

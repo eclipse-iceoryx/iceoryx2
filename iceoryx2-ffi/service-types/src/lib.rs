@@ -16,9 +16,14 @@
 mod iceoryx2_ffi_service_types_recommended {
     pub type IpcService = iceoryx2::service::ipc_threadsafe::Service;
     pub type LocalService = iceoryx2::service::local_threadsafe::Service;
+
+    pub const BUILTIN_SERVICE_TYPES: bool = true;
 }
 #[cfg(not(iceoryx2_customization_ffi_service_types))]
 pub use iceoryx2_ffi_service_types_recommended::*;
 
 #[cfg(iceoryx2_customization_ffi_service_types)]
 pub use iceoryx2_customization_ffi_service_types::*;
+
+#[cfg(iceoryx2_customization_ffi_service_types)]
+pub const BUILTIN_SERVICE_TYPES: bool = false;

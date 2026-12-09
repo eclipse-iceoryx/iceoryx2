@@ -17,46 +17,64 @@
 #include "test.hpp"
 
 #include <thread>
-
 namespace {
 using namespace iox2;
 
 template <typename T>
 struct UserTriggerTest : public ::testing::Test {
     static constexpr ServiceType TYPE = T::TYPE;
+};
 
-    UserTriggerTest()
-        : node { NodeBuilder().create<TYPE>().value() } {
+template <ServiceType S>
+struct UserTriggerTestFixture {
+    UserTriggerTestFixture()
+        : node { NodeBuilder().create<S>().value() } {
     }
 
     // NOLINTBEGIN(misc-non-private-member-variables-in-classes), come on, its a test
-    Node<TYPE> node;
+    Node<S> node;
     // NOLINTEND(misc-non-private-member-variables-in-classes)
 };
 
 TYPED_TEST_SUITE(UserTriggerTest, iox2_testing::ServiceTypes, );
 
 TYPED_TEST(UserTriggerTest, create_works) {
-    auto sut = this->node.create_user_trigger();
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto fixture = UserTriggerTestFixture<TestFixture::TYPE>();
+
+    auto sut = fixture.node.create_user_trigger();
 
     ASSERT_THAT(sut.has_value(), Eq(true));
 }
 
 TYPED_TEST(UserTriggerTest, reset_after_notify_returns_true) {
-    auto sut = this->node.create_user_trigger().value();
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto fixture = UserTriggerTestFixture<TestFixture::TYPE>();
+
+    auto sut = fixture.node.create_user_trigger().value();
 
     ASSERT_THAT(sut.notify().has_value(), Eq(true));
     ASSERT_THAT(sut.reset().value(), Eq(true));
 }
 
 TYPED_TEST(UserTriggerTest, reset_without_notify_returns_false) {
-    auto sut = this->node.create_user_trigger().value();
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto fixture = UserTriggerTestFixture<TestFixture::TYPE>();
+
+    auto sut = fixture.node.create_user_trigger().value();
 
     ASSERT_THAT(sut.reset().value(), Eq(false));
 }
 
 TYPED_TEST(UserTriggerTest, notifications_before_a_reset_are_reported_once) {
-    auto sut = this->node.create_user_trigger().value();
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto fixture = UserTriggerTestFixture<TestFixture::TYPE>();
+
+    auto sut = fixture.node.create_user_trigger().value();
 
     ASSERT_THAT(sut.notify().has_value(), Eq(true));
     ASSERT_THAT(sut.notify().has_value(), Eq(true));
@@ -65,8 +83,12 @@ TYPED_TEST(UserTriggerTest, notifications_before_a_reset_are_reported_once) {
 }
 
 TYPED_TEST(UserTriggerTest, user_trigger_can_be_moved) {
-    auto user_trigger = this->node.create_user_trigger().value();
-    auto sut = this->node.create_user_trigger().value();
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto fixture = UserTriggerTestFixture<TestFixture::TYPE>();
+
+    auto user_trigger = fixture.node.create_user_trigger().value();
+    auto sut = fixture.node.create_user_trigger().value();
     sut = std::move(user_trigger);
 
     ASSERT_THAT(sut.notify().has_value(), Eq(true));
@@ -74,8 +96,12 @@ TYPED_TEST(UserTriggerTest, user_trigger_can_be_moved) {
 }
 
 TYPED_TEST(UserTriggerTest, notification_from_another_thread_wakes_up_blocked_waitset) {
-    auto sut = this->node.create_user_trigger().value();
-    auto waitset = this->node.waitset_builder().create().value();
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto fixture = UserTriggerTestFixture<TestFixture::TYPE>();
+
+    auto sut = fixture.node.create_user_trigger().value();
+    auto waitset = fixture.node.waitset_builder().create().value();
     auto guard = waitset.attach_notification(sut).value();
 
     std::thread notifier_thread([&]() -> auto { EXPECT_THAT(sut.notify().has_value(), Eq(true)); });

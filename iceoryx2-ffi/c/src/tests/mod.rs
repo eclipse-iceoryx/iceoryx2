@@ -30,6 +30,8 @@ use crate::api::*;
 use iceoryx2::prelude::*;
 use iceoryx2_bb_testing::assert_that;
 
+pub use iceoryx2_ffi_service_types::BUILTIN_SERVICE_TYPES;
+
 trait ServiceTypeMapping {
     fn service_type() -> iox2_service_type_e;
 }

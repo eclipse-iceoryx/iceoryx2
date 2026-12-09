@@ -29,9 +29,14 @@ constexpr iox2::bb::Duration TIMEOUT = iox2::bb::Duration::from_millis(50);
 
 template <typename T>
 struct ServiceEventTest : public ::testing::Test {
-    ServiceEventTest()
+    static constexpr ServiceType TYPE = T::TYPE;
+};
+
+template <ServiceType S>
+struct ServiceEventTestFixture {
+    ServiceEventTestFixture()
         : service_name { iox2::testing::generate_service_name() }
-        , node { NodeBuilder().create<T::TYPE>().value() }
+        , node { NodeBuilder().create<S>().value() }
         , service { node.service_builder(service_name).event().create().value() }
         , notifier { service.notifier_builder().create().value() }
         , listener { service.listener_builder().create().value() }
@@ -40,24 +45,25 @@ struct ServiceEventTest : public ::testing::Test {
     }
 
     static std::atomic<size_t> event_id_counter;
-    static constexpr ServiceType TYPE = T::TYPE;
     //NOLINTBEGIN(misc-non-private-member-variables-in-classes), required for tests
     ServiceName service_name;
-    Node<T::TYPE> node;
-    PortFactoryEvent<T::TYPE> service;
-    Notifier<T::TYPE> notifier;
-    Listener<T::TYPE> listener;
+    Node<S> node;
+    PortFactoryEvent<S> service;
+    Notifier<S> notifier;
+    Listener<S> listener;
     EventId event_id_1;
     EventId event_id_2;
     //NOLINTEND(misc-non-private-member-variables-in-classes)
 };
 
-template <typename T>
-std::atomic<size_t> ServiceEventTest<T>::event_id_counter { 0 };
+template <ServiceType S>
+std::atomic<size_t> ServiceEventTestFixture<S>::event_id_counter { 0 };
 
 TYPED_TEST_SUITE(ServiceEventTest, iox2_testing::ServiceTypes, );
 
 TYPED_TEST(ServiceEventTest, created_service_does_exist) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -79,6 +85,8 @@ TYPED_TEST(ServiceEventTest, created_service_does_exist) {
 }
 
 TYPED_TEST(ServiceEventTest, creating_existing_service_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -92,6 +100,8 @@ TYPED_TEST(ServiceEventTest, creating_existing_service_fails) {
 }
 
 TYPED_TEST(ServiceEventTest, service_settings_are_applied) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_NOTIFIERS = 5;
     constexpr uint64_t NUMBER_OF_LISTENERS = 7;
@@ -128,6 +138,8 @@ TYPED_TEST(ServiceEventTest, service_settings_are_applied) {
 }
 
 TYPED_TEST(ServiceEventTest, open_fails_with_incompatible_max_notifiers_requirements) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_NOTIFIERS = 5;
 
@@ -142,6 +154,8 @@ TYPED_TEST(ServiceEventTest, open_fails_with_incompatible_max_notifiers_requirem
 }
 
 TYPED_TEST(ServiceEventTest, open_fails_with_incompatible_max_listeners_requirements) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_LISTENERS = 7;
 
@@ -156,6 +170,8 @@ TYPED_TEST(ServiceEventTest, open_fails_with_incompatible_max_listeners_requirem
 }
 
 TYPED_TEST(ServiceEventTest, open_or_create_service_does_exist) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -191,6 +207,8 @@ TYPED_TEST(ServiceEventTest, open_or_create_service_does_exist) {
 }
 
 TYPED_TEST(ServiceEventTest, opening_non_existing_service_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -202,6 +220,8 @@ TYPED_TEST(ServiceEventTest, opening_non_existing_service_fails) {
 }
 
 TYPED_TEST(ServiceEventTest, opening_existing_service_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -213,6 +233,8 @@ TYPED_TEST(ServiceEventTest, opening_existing_service_works) {
 }
 
 TYPED_TEST(ServiceEventTest, service_name_is_set) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -225,6 +247,8 @@ TYPED_TEST(ServiceEventTest, service_name_is_set) {
 }
 
 TYPED_TEST(ServiceEventTest, notifier_emits_create_and_drop_events) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto create_event_id = EventId(21);
     const auto dropped_event_id = EventId(31);
@@ -266,9 +290,13 @@ TYPED_TEST(ServiceEventTest, notifier_emits_create_and_drop_events) {
 
 
 TYPED_TEST(ServiceEventTest, notification_is_received_with_try_wait) {
-    this->notifier.notify().value();
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
 
-    auto number_of_notifications = this->listener
+    auto fixture = ServiceEventTestFixture<TestFixture::TYPE>();
+
+    fixture.notifier.notify().value();
+
+    auto number_of_notifications = fixture.listener
                                        .try_wait([](auto event) -> void {
                                            ASSERT_THAT(event.id(), Eq(EventId(0)));
                                            ASSERT_THAT(event.count(), Eq(1));
@@ -278,11 +306,15 @@ TYPED_TEST(ServiceEventTest, notification_is_received_with_try_wait) {
 }
 
 TYPED_TEST(ServiceEventTest, notification_with_custom_event_id_is_received_with_try_wait) {
-    this->notifier.notify_with_custom_event_id(this->event_id_1).value();
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
 
-    auto number_of_notifications = this->listener
+    auto fixture = ServiceEventTestFixture<TestFixture::TYPE>();
+
+    fixture.notifier.notify_with_custom_event_id(fixture.event_id_1).value();
+
+    auto number_of_notifications = fixture.listener
                                        .try_wait([&](auto event) -> void {
-                                           ASSERT_THAT(event.id(), Eq(this->event_id_1));
+                                           ASSERT_THAT(event.id(), Eq(fixture.event_id_1));
                                            ASSERT_THAT(event.count(), Eq(1));
                                        })
                                        .value();
@@ -290,12 +322,16 @@ TYPED_TEST(ServiceEventTest, notification_with_custom_event_id_is_received_with_
 }
 
 TYPED_TEST(ServiceEventTest, notification_is_received_with_timed_wait) {
-    this->notifier.notify_with_custom_event_id(this->event_id_1).value();
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
 
-    auto number_of_notifications = this->listener
+    auto fixture = ServiceEventTestFixture<TestFixture::TYPE>();
+
+    fixture.notifier.notify_with_custom_event_id(fixture.event_id_1).value();
+
+    auto number_of_notifications = fixture.listener
                                        .timed_wait(
                                            [&](auto event) -> void {
-                                               ASSERT_THAT(event.id(), Eq(this->event_id_1));
+                                               ASSERT_THAT(event.id(), Eq(fixture.event_id_1));
                                                ASSERT_THAT(event.count(), Eq(1));
                                            },
                                            TIMEOUT)
@@ -304,11 +340,15 @@ TYPED_TEST(ServiceEventTest, notification_is_received_with_timed_wait) {
 }
 
 TYPED_TEST(ServiceEventTest, notification_is_received_with_blocking_wait) {
-    this->notifier.notify_with_custom_event_id(this->event_id_1).value();
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
 
-    auto number_of_notifications = this->listener
+    auto fixture = ServiceEventTestFixture<TestFixture::TYPE>();
+
+    fixture.notifier.notify_with_custom_event_id(fixture.event_id_1).value();
+
+    auto number_of_notifications = fixture.listener
                                        .blocking_wait([&](auto event) -> void {
-                                           ASSERT_THAT(event.id(), Eq(this->event_id_1));
+                                           ASSERT_THAT(event.id(), Eq(fixture.event_id_1));
                                            ASSERT_THAT(event.count(), Eq(1));
                                        })
                                        .value();
@@ -316,12 +356,18 @@ TYPED_TEST(ServiceEventTest, notification_is_received_with_blocking_wait) {
 }
 
 TYPED_TEST(ServiceEventTest, timed_wait_does_not_deadlock) {
-    this->listener.timed_wait([](auto) -> auto { }, TIMEOUT).value();
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto fixture = ServiceEventTestFixture<TestFixture::TYPE>();
+
+    fixture.listener.timed_wait([](auto) -> auto { }, TIMEOUT).value();
 }
 
 // false positive caused by ASSERT_* macro expansion
 // NOLINTBEGIN(readability-function-cognitive-complexity)
 TYPED_TEST(ServiceEventTest, service_can_be_opened_when_there_is_a_notifier) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto event_id = EventId(54);
     const auto service_name = iox2::testing::generate_service_name();
@@ -368,6 +414,8 @@ TYPED_TEST(ServiceEventTest, service_can_be_opened_when_there_is_a_notifier) {
 // false positive caused by ASSERT_* macro expansion
 // NOLINTBEGIN(readability-function-cognitive-complexity)
 TYPED_TEST(ServiceEventTest, service_can_be_opened_when_there_is_a_listener) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto event_id = EventId(24);
     const auto service_name = iox2::testing::generate_service_name();
@@ -411,6 +459,8 @@ TYPED_TEST(ServiceEventTest, service_can_be_opened_when_there_is_a_listener) {
 // NOLINTEND(readability-function-cognitive-complexity)
 
 TYPED_TEST(ServiceEventTest, create_with_attributes_sets_attributes) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     auto key = *Attribute::Key::from_utf8("want to make your machine run faster:");
@@ -443,6 +493,8 @@ TYPED_TEST(ServiceEventTest, create_with_attributes_sets_attributes) {
 }
 
 TYPED_TEST(ServiceEventTest, open_fails_when_attributes_are_incompatible) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     auto key = *Attribute::Key::from_utf8("whats hypnotoad doing these days?");
@@ -470,6 +522,8 @@ TYPED_TEST(ServiceEventTest, open_fails_when_attributes_are_incompatible) {
 }
 
 TYPED_TEST(ServiceEventTest, deadline_can_be_set) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     using iox2::bb::Duration;
     constexpr Duration DEADLINE = Duration::from_millis(9281);
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
@@ -486,15 +540,18 @@ TYPED_TEST(ServiceEventTest, deadline_can_be_set) {
     auto listener_open = service_open.listener_builder().create().value();
     auto notifier_open = service_open.notifier_builder().create().value();
 
-    ASSERT_THAT(service_create.static_config().deadline(), Eq(bb::Optional<Duration>(DEADLINE)));
-    ASSERT_THAT(service_open.static_config().deadline(), Eq(bb::Optional<Duration>(DEADLINE)));
-    ASSERT_THAT(listener_create.deadline(), Eq(bb::Optional<Duration>(DEADLINE)));
-    ASSERT_THAT(listener_open.deadline(), Eq(bb::Optional<Duration>(DEADLINE)));
-    ASSERT_THAT(notifier_create.deadline(), Eq(bb::Optional<Duration>(DEADLINE)));
-    ASSERT_THAT(notifier_open.deadline(), Eq(bb::Optional<Duration>(DEADLINE)));
+    const auto deadline = bb::Optional<Duration>(DEADLINE);
+    ASSERT_EQ(service_create.static_config().deadline(), deadline);
+    ASSERT_EQ(service_open.static_config().deadline(), deadline);
+    ASSERT_EQ(listener_create.deadline(), deadline);
+    ASSERT_EQ(listener_open.deadline(), deadline);
+    ASSERT_EQ(notifier_create.deadline(), deadline);
+    ASSERT_EQ(notifier_open.deadline(), deadline);
 }
 
 TYPED_TEST(ServiceEventTest, deadline_can_be_disabled) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     using iox2::bb::Duration;
     constexpr Duration DEADLINE = Duration::from_millis(9281);
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
@@ -520,6 +577,8 @@ TYPED_TEST(ServiceEventTest, deadline_can_be_disabled) {
 }
 
 TYPED_TEST(ServiceEventTest, notifier_is_informed_when_deadline_was_missed) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr iox2::bb::Duration DEADLINE = iox2::bb::Duration::from_nanos(1);
     constexpr uint64_t TIMEOUT = 10;
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
@@ -547,6 +606,8 @@ TYPED_TEST(ServiceEventTest, notifier_is_informed_when_deadline_was_missed) {
 }
 
 TYPED_TEST(ServiceEventTest, when_deadline_is_not_missed_notification_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr iox2::bb::Duration DEADLINE = iox2::bb::Duration::from_secs(3600);
     constexpr uint64_t TIMEOUT = 10;
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
@@ -572,6 +633,8 @@ TYPED_TEST(ServiceEventTest, when_deadline_is_not_missed_notification_works) {
 }
 
 TYPED_TEST(ServiceEventTest, number_of_listener_notifier_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
     auto node = NodeBuilder().create<SERVICE_TYPE>().value();
@@ -594,6 +657,8 @@ TYPED_TEST(ServiceEventTest, number_of_listener_notifier_works) {
 }
 
 TYPED_TEST(ServiceEventTest, service_hash_is_unique_per_service) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name_1 = iox2::testing::generate_service_name();
     const auto service_name_2 = iox2::testing::generate_service_name();
@@ -609,6 +674,8 @@ TYPED_TEST(ServiceEventTest, service_hash_is_unique_per_service) {
 
 //NOLINTBEGIN(readability-function-cognitive-complexity), false positive caused by ASSERT_THAT
 TYPED_TEST(ServiceEventTest, list_service_nodes_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto node_name_1 = NodeName::create("Nala and The HypnoToad").value();
@@ -649,6 +716,8 @@ TYPED_TEST(ServiceEventTest, list_service_nodes_works) {
 //NOLINTEND(readability-function-cognitive-complexity)
 
 TYPED_TEST(ServiceEventTest, listing_all_notifiers_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_NOTIFIERS = 16;
 
@@ -677,6 +746,8 @@ TYPED_TEST(ServiceEventTest, listing_all_notifiers_works) {
 }
 
 TYPED_TEST(ServiceEventTest, listing_all_notifiers_stops_on_request) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_NOTIFIERS = 13;
 
@@ -700,6 +771,8 @@ TYPED_TEST(ServiceEventTest, listing_all_notifiers_stops_on_request) {
 }
 
 TYPED_TEST(ServiceEventTest, notifier_details_are_correct) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -720,6 +793,8 @@ TYPED_TEST(ServiceEventTest, notifier_details_are_correct) {
 }
 
 TYPED_TEST(ServiceEventTest, notifier_details_contain_the_port_name) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto port_name = PortName::create("notifier_with_a_name").value();
 
@@ -740,6 +815,8 @@ TYPED_TEST(ServiceEventTest, notifier_details_contain_the_port_name) {
 }
 
 TYPED_TEST(ServiceEventTest, listing_all_listeners_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_LISTENERS = 17;
 
@@ -768,6 +845,8 @@ TYPED_TEST(ServiceEventTest, listing_all_listeners_works) {
 }
 
 TYPED_TEST(ServiceEventTest, listing_all_listeners_stops_on_request) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_LISTENERS = 13;
 
@@ -791,6 +870,8 @@ TYPED_TEST(ServiceEventTest, listing_all_listeners_stops_on_request) {
 }
 
 TYPED_TEST(ServiceEventTest, listener_details_are_correct) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -811,6 +892,8 @@ TYPED_TEST(ServiceEventTest, listener_details_are_correct) {
 }
 
 TYPED_TEST(ServiceEventTest, listener_details_contain_the_port_name) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto port_name = PortName::create("listener_with_a_name").value();
 
@@ -831,6 +914,8 @@ TYPED_TEST(ServiceEventTest, listener_details_contain_the_port_name) {
 }
 
 TYPED_TEST(ServiceEventTest, only_max_notifiers_can_be_created) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -849,6 +934,8 @@ TYPED_TEST(ServiceEventTest, only_max_notifiers_can_be_created) {
 }
 
 TYPED_TEST(ServiceEventTest, only_max_listeners_can_be_created) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -867,6 +954,8 @@ TYPED_TEST(ServiceEventTest, only_max_listeners_can_be_created) {
 }
 
 TYPED_TEST(ServiceEventTest, port_names_can_be_set) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -885,6 +974,8 @@ TYPED_TEST(ServiceEventTest, port_names_can_be_set) {
 }
 
 TYPED_TEST(ServiceEventTest, service_builder_can_be_dropped_without_create) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_LISTENERS = 7;
 
@@ -895,6 +986,8 @@ TYPED_TEST(ServiceEventTest, service_builder_can_be_dropped_without_create) {
 }
 
 TYPED_TEST(ServiceEventTest, service_builder_can_be_moved) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     constexpr uint64_t NUMBER_OF_LISTENERS = 7;
 
@@ -910,6 +1003,8 @@ TYPED_TEST(ServiceEventTest, service_builder_can_be_moved) {
 }
 
 TYPED_TEST(ServiceEventTest, notifier_builder_can_be_dropped_without_create) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -921,6 +1016,8 @@ TYPED_TEST(ServiceEventTest, notifier_builder_can_be_dropped_without_create) {
 }
 
 TYPED_TEST(ServiceEventTest, notifier_builder_can_be_moved) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -938,6 +1035,8 @@ TYPED_TEST(ServiceEventTest, notifier_builder_can_be_moved) {
 }
 
 TYPED_TEST(ServiceEventTest, listener_builder_can_be_dropped_without_create) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
@@ -949,6 +1048,8 @@ TYPED_TEST(ServiceEventTest, listener_builder_can_be_dropped_without_create) {
 }
 
 TYPED_TEST(ServiceEventTest, listener_builder_can_be_moved) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
 
     const auto service_name = iox2::testing::generate_service_name();
