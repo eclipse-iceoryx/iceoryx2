@@ -40,6 +40,7 @@ pub mod static_assert;
 pub mod sync_pointer;
 pub mod unique_id;
 pub mod unsendable_marker;
+pub mod unsyncable_marker;
 
 /// Defines how a callback based iteration shall progress after the calling the callback. Either
 /// stop the iteration with [`CallbackProgression::Stop`] or continue with

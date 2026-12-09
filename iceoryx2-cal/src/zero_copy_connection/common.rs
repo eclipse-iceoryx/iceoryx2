@@ -21,6 +21,7 @@ pub mod details {
     use iceoryx2_bb_concurrency::atomic::{AtomicU8, AtomicU64, AtomicUsize};
     use iceoryx2_bb_concurrency::cell::UnsafeCell;
     use iceoryx2_bb_container::vector::relocatable_vec::*;
+    use iceoryx2_bb_elementary::unsyncable_marker::UnsyncableMarker;
     use iceoryx2_bb_elementary_traits::allocator::{Allocate, AllocationError};
     use iceoryx2_bb_elementary_traits::relocatable_container::RelocatableContainer;
     use iceoryx2_bb_lock_free::spsc::{
@@ -591,7 +592,7 @@ pub mod details {
             Ok(Sender {
                 storage,
                 name: self.name,
-                _single_writer: PhantomData,
+                _unsyncable: UnsyncableMarker::default(),
             })
         }
 
@@ -622,7 +623,7 @@ pub mod details {
         storage: Storage,
         name: FileName,
         // !Sync since the used chunk lists support only a single writer
-        _single_writer: PhantomData<UnsafeCell<()>>,
+        _unsyncable: UnsyncableMarker,
     }
 
     impl<Storage: DynamicStorage<SharedManagementData>> Abandonable for Sender<Storage> {
