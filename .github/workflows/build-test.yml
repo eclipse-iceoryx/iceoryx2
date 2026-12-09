@@ -631,6 +631,31 @@ jobs:
       - name: Run Loom tests
         run: just verify sdk loom
 
+  kani:
+    needs: [changes, preflight-check]
+    if: ${{ needs.changes.outputs.source-code == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # version v7.0.1
+
+      - name: Install just
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # version: v4.0.0
+
+      - name: Install Kani
+        run: |
+          cargo install --locked kani-verifier --version 0.68.0
+          cargo kani setup
+
+      - name: Install Z3
+        run: |
+          python3 -m venv "$RUNNER_TEMP/kani-z3"
+          "$RUNNER_TEMP/kani-z3/bin/python" -m pip install --only-binary=:all: z3-solver==5.5.0.0
+          echo "$RUNNER_TEMP/kani-z3/bin" >> "$GITHUB_PATH"
+
+      - name: Run Kani proofs
+        run: just verify sdk kani
+
   cargo-publish-dry-run:
     needs: [preflight-check]
     if: ${{ needs.changes.outputs.source-code == 'true' }}

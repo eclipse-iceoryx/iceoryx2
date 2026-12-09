@@ -116,6 +116,31 @@ pub fn new() -> Self { /* ... */ }
 This allows the codebase to maintain `const fn` for regular builds while
 providing a non-const version specifically for loom tests.
 
+## Running Kani proofs
+
+Install [Z3](https://github.com/Z3Prover/z3) and make sure `z3` is on your `PATH`.
+CI installs Z3 5.5.0 using the `z3-solver==5.5.0.0` wheel in a virtual environment.
+
+Install the same [Kani](https://model-checking.github.io/kani/install-guide.html)
+version as CI and run the allowlisted proofs from the repository root:
+
+```sh
+cargo install --locked kani-verifier --version 0.68.0
+cargo kani setup
+just verify sdk kani
+```
+
+Kani sets `cfg(kani)` and provides the `kani` crate when it builds the proof
+harnesses. To run just the `math::align` proof:
+
+```sh
+just verify sdk kani -- --harness align_returns_the_least_representable_multiple
+```
+
+The proof checks every nonzero alignment and every input whose rounded-up value
+fits in `usize` on the verification target. It specifies the expected result
+using the previous multiple and the remainder.
+
 ## Updating dependencies in lock files
 
 The iceoryx2 repository contains lock files to pin dependencies

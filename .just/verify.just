@@ -76,6 +76,7 @@ _verify-dispatch what tool *flags:
         echo "  clippy                 run cargo clippy"
         echo "  miri                   run cargo miri on allowlisted crates"
         echo "  loom                   run Loom tests on allowlisted crates"
+        echo "  kani                   run Kani proofs on allowlisted crates"
         echo "  std-propagation        verify std feature propagation"
         echo ""
         echo "Flags (clippy):"
@@ -113,9 +114,10 @@ _verify-dispatch what tool *flags:
         clippy)          just _verify-clippy "{{what}}" "$TARGET_TRIPLET" "$PROFILE" "$HAS_NOSTD" "$EXTRA_ARGS" ;;
         miri)            just _verify-miri "{{what}}" "$EXTRA_ARGS" ;;
         loom)            just _verify-loom "{{what}}" "$EXTRA_ARGS" ;;
+        kani)            just _verify-kani "{{what}}" "$EXTRA_ARGS" ;;
         std-propagation) just _verify-std-propagation "{{what}}" ;;
         *)
-            echo "Error: unknown tool '{{tool}}' (expected: clippy|miri|loom|std-propagation)" >&2
+            echo "Error: unknown tool '{{tool}}' (expected: clippy|miri|loom|kani|std-propagation)" >&2
             exit 1
             ;;
     esac
@@ -253,6 +255,28 @@ _verify-loom workspace extra_args:
     if [ "$DID_RUN" = false ]; then
         echo "No Loom test crates for workspace '{{workspace}}'; nothing to run."
     fi
+
+# -----------------------------------------------------------------------------
+# Kani
+# -----------------------------------------------------------------------------
+
+KANI_CRATES_SDK := "iceoryx2-bb-elementary"
+
+[private]
+_verify-kani workspace extra_args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    WORKSPACES=$(just _parse-workspace "{{workspace}}")
+    if [[ " $WORKSPACES " != *" sdk "* ]]; then
+        echo "No Kani proof crates for workspace '{{workspace}}'; nothing to run."
+        exit 0
+    fi
+
+    for CRATE in {{KANI_CRATES_SDK}}; do
+        echo "Running Kani proofs for $CRATE"
+        cargo kani --package "$CRATE" {{extra_args}}
+    done
 
 # -----------------------------------------------------------------------------
 # Std propagation
