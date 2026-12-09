@@ -261,7 +261,11 @@ where
 }
 
 impl<E: Event, S: DynamicStorageFamily + Debug> SimulationClockBuilder<E, S> {
-    // TODO: documentation DynamicStorageBuilder
+    /// The timeout defines how long the [`SimulationClockBuilder`] should wait for
+    /// [`DynamicStorageBuilder::create()`] to finalize the initialization of the
+    /// [`SimulationClockState`] storage. This is required when the storage is created
+    /// and initialized concurrently from another process.
+    /// By default it is set to [`Duration::ZERO`].
     pub fn timeout(mut self, value: Duration) -> Self {
         self.timeout = value;
         self
