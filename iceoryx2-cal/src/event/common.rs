@@ -360,7 +360,7 @@ impl<
     }
 
     fn wake_up(&self) -> Result<(), super::NotifierNotifyError> {
-        let msg = "Unable to notify";
+        let msg = "Unable to wake up";
         let mgmt = self.storage.get();
 
         let set_state_to_notified = || {

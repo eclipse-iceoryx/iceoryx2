@@ -39,11 +39,11 @@ pub mod clock_trait {
     ) {
         let storage_config =
             <Storage<SimulationClockState> as NamedConceptMgmt>::Configuration::default()
-                .prefix(&config.get_prefix())
-                .suffix(&config.get_suffix())
-                .path_hint(&config.get_path_hint());
+                .prefix(config.get_prefix())
+                .suffix(config.get_suffix())
+                .path_hint(config.get_path_hint());
         unsafe {
-            <Storage<SimulationClockState> as NamedConceptMgmt>::remove_cfg(&name, &storage_config)
+            <Storage<SimulationClockState> as NamedConceptMgmt>::remove_cfg(name, &storage_config)
                 .unwrap();
         }
     }

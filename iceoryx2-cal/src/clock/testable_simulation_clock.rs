@@ -10,6 +10,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+use alloc::boxed::Box;
 use core::{fmt::Debug, ptr::NonNull, time::Duration};
 
 use iceoryx2_bb_concurrency::atomic::{AtomicBool, Ordering};

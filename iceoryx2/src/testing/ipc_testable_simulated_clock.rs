@@ -17,8 +17,8 @@ use iceoryx2_cal::shm_allocator::bump_allocator::BumpAllocator;
 use iceoryx2_cal::shm_allocator::pool_allocator::PoolAllocator;
 use iceoryx2_cal::*;
 
-/// Defines a zero copy inter-process communication setup with a simulated clock that can be
-/// acquired via [`Node::time_controller()`](crate::node::Node::time_controller()).
+/// Defines a zero copy inter-process communication setup with a
+/// [`TestableSimulationClock`](iceoryx2_cal::clock::testable_simulation_clock::TestableSimulationClock).
 #[derive(Debug, Clone)]
 pub struct Service {}
 

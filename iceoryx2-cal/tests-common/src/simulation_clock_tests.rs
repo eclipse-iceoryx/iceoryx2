@@ -553,7 +553,7 @@ fn schedule_returns_guard_and_listener_when_timeout_has_not_expired() {
 }
 
 #[test]
-fn advance_notifies_when_timeout_was_scheduled_with_schedule() {
+fn advance_wakes_when_timeout_was_scheduled_with_schedule() {
     let test = TestFixture::new();
     let duration = Duration::from_nanos(100);
     let timeout = Timeout::By(duration);
@@ -579,7 +579,6 @@ fn advance_notifies_when_timeout_was_scheduled_with_schedule() {
     let reactor = iceoryx2_cal::reactor::posix_select::ReactorBuilder::new()
         .create(clock.clone())
         .unwrap();
-    // TODO
     let _reactor_guard = reactor.attach(&*listener);
 
     assert_that!(reactor.try_wait(|_| {}).unwrap(), eq 0);
@@ -962,11 +961,9 @@ fn schedule_on_succeeds_when_time_is_advanced_concurrently() {
                 assert_that!(handle, is_ok);
                 match handle.unwrap() {
                     ScheduleOnHandle::Guard(_g) => {
-                        // The timeout was in the future when schedule_on() was called; blocking_wait should return.
                         assert_that!(listener.blocking_wait(&mut |_| {}).unwrap(), eq 0);
                     }
                     ScheduleOnHandle::TranslatedTimeout(_) => {
-                        // The timeout has already expired; blocking_wait should return immediately.
                         assert_that!(listener.blocking_wait(&mut |_| {}).unwrap(), eq 0);
                     }
                 }
@@ -1027,7 +1024,6 @@ fn schedule_succeeds_when_time_is_advanced_concurrently() {
                 match handle.unwrap() {
                     ScheduleHandle::GuardAndListener((_g, l)) => {
                         let _reactor_guard = reactor.attach(&*l);
-                        // TODO
                         assert_that!(reactor.blocking_wait(|_| {}).unwrap(), eq 1);
                     }
                     ScheduleHandle::TranslatedTimeout(_) => {}
