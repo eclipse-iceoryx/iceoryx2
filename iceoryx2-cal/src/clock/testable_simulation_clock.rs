@@ -13,14 +13,16 @@
 use core::{fmt::Debug, ptr::NonNull, time::Duration};
 
 use iceoryx2_bb_concurrency::atomic::{AtomicBool, Ordering};
+use iceoryx2_bb_concurrency::lazy_lock::LazyLock;
 use iceoryx2_bb_elementary_traits::testing::abandonable::Abandonable;
 use iceoryx2_bb_lock_free::mpmc::container::OwnerId;
 use iceoryx2_bb_posix::{
     clock::nanosleep,
-    file::AccessMode,
     file_descriptor_set::SynchronousMultiplexing,
-    thread::{Thread, ThreadBuilder, ThreadName},
+    mutex::{Handle, Mutex, MutexBuilder, MutexHandle},
+    thread::{ThreadBuilder, ThreadName},
 };
+use iceoryx2_bb_si_units::TimePoint;
 use iceoryx2_bb_system_types::file_name::FileName;
 use iceoryx2_log::fail;
 
@@ -29,29 +31,18 @@ use crate::{
         Clock, ClockBlockingSleepError, ClockBuilder, ClockBuilderOpenClockError,
         ClockListenerSchedule, ClockNow, ClockReactorSchedule, SteppedClock, TimeController,
         TimeControllerBuilder, Timeout,
-        simulation_clock::{
-            SimulationClock, SimulationClockBuilder, SimulationClockState, TimeControllerConfig,
-        },
+        simulation_clock::{SimulationClock, SimulationClockBuilder, TimeControllerConfig},
     },
-    dynamic_storage::{DynamicStorage, DynamicStorageBuilder, DynamicStorageFamily},
+    dynamic_storage::DynamicStorageFamily,
     event::Event,
-    named_concept::NamedConceptBuilder,
 };
-
-static ACTIVE: AtomicBool = AtomicBool::new(true);
 
 #[derive(Debug)]
 pub struct TestableSimulationClock<E: Event, S: DynamicStorageFamily + Debug> {
     clock: SimulationClock<E, S>,
-    time_controller_owner: AtomicBool,
-    name: FileName,
-    config: TimeControllerConfig<S>,
-    _time_controller_thread: Option<Thread>,
 }
 
 impl<E: Event, S: DynamicStorageFamily + Debug> SteppedClock for TestableSimulationClock<E, S> {}
-unsafe impl<E: Event, S: DynamicStorageFamily + Debug> Send for TestableSimulationClock<E, S> {}
-unsafe impl<E: Event, S: DynamicStorageFamily + Debug> Sync for TestableSimulationClock<E, S> {}
 
 impl<E: Event, S: DynamicStorageFamily + Debug> Abandonable for TestableSimulationClock<E, S>
 where
@@ -63,25 +54,6 @@ where
             <SimulationClock<E, S> as Abandonable>::abandon_in_place(NonNull::from_mut(
                 &mut this.clock,
             ));
-        }
-    }
-}
-
-impl<E: Event, S: DynamicStorageFamily + Debug> Drop for TestableSimulationClock<E, S> {
-    fn drop(&mut self) {
-        if self.time_controller_owner.load(Ordering::SeqCst) {
-            ACTIVE.store(false, Ordering::SeqCst);
-
-            // clean up clock state
-            if let Ok(s) =
-                <<S as DynamicStorageFamily>::Storage<SimulationClockState> as DynamicStorage<
-                    SimulationClockState,
-                >>::Builder::new(&self.name)
-                .config(self.config.get_storage_config())
-                .open(AccessMode::ReadWrite)
-            {
-                s.acquire_ownership();
-            }
         }
     }
 }
@@ -99,7 +71,7 @@ impl<E: Event, S: DynamicStorageFamily + Debug> ClockListenerSchedule
 }
 
 impl<E: Event, S: DynamicStorageFamily + Debug> ClockNow for TestableSimulationClock<E, S> {
-    fn now(&self) -> Result<iceoryx2_bb_si_units::TimePoint, super::ClockNowError> {
+    fn now(&self) -> Result<TimePoint, super::ClockNowError> {
         self.clock.now()
     }
 }
@@ -164,6 +136,16 @@ where
     }
 
     fn open_clock(self) -> Result<TestableSimulationClock<E, S>, ClockBuilderOpenClockError> {
+        static OPEN_CLOCK_MTX_HANDLE: LazyLock<MutexHandle<()>> = LazyLock::new(MutexHandle::new);
+        static OPEN_CLOCK_MTX: LazyLock<Mutex<'static, 'static, ()>> = LazyLock::new(|| {
+            MutexBuilder::new()
+                .create((), &OPEN_CLOCK_MTX_HANDLE)
+                .expect("open_clock mutex created")
+        });
+        static IS_TIME_CONTROLLER_THREAD_STARTED: AtomicBool = AtomicBool::new(false);
+
+        let _guard = OPEN_CLOCK_MTX.lock();
+
         let clock = self
             .builder
             .config(&self.config)
@@ -171,41 +153,37 @@ where
             .open_clock();
         match clock {
             Ok(clock) => {
-                let time_controller = SimulationClockBuilder::<E, S>::new(&self.name)
-                    .config(&self.config)
-                    .event_config(&self.event_config)
-                    .open_or_create_time_controller(OwnerId::EMPTY);
-                match time_controller {
-                    Ok(tc) => Ok(TestableSimulationClock {
-                        clock,
-                        time_controller_owner: AtomicBool::new(true),
-                        name: self.name,
-                        config: self.config.clone(),
-                        _time_controller_thread: Some(
-                            ThreadBuilder::new()
-                                .name(
-                                    &ThreadName::from_bytes(b"time_controller")
-                                        .expect("valid tread name"),
-                                )
-                                .spawn(move || {
-                                    // TODO: duration from config? config = TimeControllerConfig + duration
-                                    let duration = Duration::from_millis(10);
-                                    while ACTIVE.load(Ordering::SeqCst) {
-                                        nanosleep(duration).expect("successful nanosleep");
-                                        tc.advance(duration).expect("successful time advancement");
-                                    }
-                                })
-                                .expect("successful time controller thread creation"),
-                        ),
-                    }),
-                    Err(_) => Ok(TestableSimulationClock {
-                        clock,
-                        time_controller_owner: AtomicBool::new(false),
-                        name: self.name,
-                        config: self.config.clone(),
-                        _time_controller_thread: None,
-                    }),
+                if let Ok(false) = IS_TIME_CONTROLLER_THREAD_STARTED.compare_exchange(
+                    false,
+                    true,
+                    Ordering::SeqCst,
+                    Ordering::SeqCst,
+                ) {
+                    let time_controller = SimulationClockBuilder::<E, S>::new(&self.name)
+                        .config(&self.config)
+                        .event_config(&self.event_config)
+                        .open_or_create_time_controller(OwnerId::EMPTY)
+                        .expect("time controller created");
+                    let time_controller_thread = Box::new(
+                        ThreadBuilder::new()
+                            .name(
+                                &ThreadName::from_bytes(b"time_controller")
+                                    .expect("valid thread name"),
+                            )
+                            .spawn(move || {
+                                let duration = Duration::from_millis(10);
+                                loop {
+                                    nanosleep(duration).expect("successful nanosleep");
+                                    time_controller
+                                        .advance(duration)
+                                        .expect("successful time advancement");
+                                }
+                            })
+                            .expect("successful time controller thread creation"),
+                    );
+                    Box::leak(time_controller_thread);
                 }
+                Ok(TestableSimulationClock { clock })
             }
             Err(e) => {
                 fail!(from "TestableSimulationClock::open_clock()", with e,
