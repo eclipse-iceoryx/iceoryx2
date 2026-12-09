@@ -18,12 +18,35 @@ pub mod clock_trait {
     use alloc::vec;
     use core::time::Duration;
     use iceoryx2_bb_posix::testing::generate_file_path;
+    use iceoryx2_bb_system_types::file_name::FileName;
     use iceoryx2_bb_testing::{assert_that, test_requires};
     use iceoryx2_bb_testing_macros::conformance_test;
+    use iceoryx2_cal::clock::simulation_clock::SimulationClockState;
     use iceoryx2_cal::clock::{Clock, ClockBuilder, ScheduleHandle, Timeout};
+    use iceoryx2_cal::dynamic_storage::posix_shared_memory::Storage;
     use iceoryx2_cal::event::Event;
-    use iceoryx2_cal::static_storage::process_local::NamedConceptConfiguration;
+    use iceoryx2_cal::static_storage::process_local::{
+        NamedConceptConfiguration, NamedConceptMgmt,
+    };
     use iceoryx2_cal::testing::*;
+
+    // This function removes the simulation clock state storage which is created when
+    // the tests run with the TestableSimulationClock. If other clock implementations
+    // with time controller support are added, the cleanup needs to be adapted.
+    fn remove_time_controller_resources<E: Event, C: Clock<E>>(
+        name: &FileName,
+        config: &C::Configuration,
+    ) {
+        let storage_config =
+            <Storage<SimulationClockState> as NamedConceptMgmt>::Configuration::default()
+                .prefix(&config.get_prefix())
+                .suffix(&config.get_suffix())
+                .path_hint(&config.get_path_hint());
+        unsafe {
+            <Storage<SimulationClockState> as NamedConceptMgmt>::remove_cfg(&name, &storage_config)
+                .unwrap();
+        }
+    }
 
     const TIMEOUT: Duration = Duration::from_millis(10);
     const SHORT_TIMEOUT: Duration = Duration::from_millis(1);
@@ -44,6 +67,10 @@ pub mod clock_trait {
         let sleep_duration = end - start;
 
         assert_that!(sleep_duration, time_at_least TIMEOUT);
+
+        if Sut::HAS_TIME_CONTROLLER_SUPPORT {
+            remove_time_controller_resources::<E, Sut>(&name, &config);
+        }
     }
 
     #[conformance_test]
@@ -62,6 +89,10 @@ pub mod clock_trait {
         let sleep_duration = end - start;
 
         assert_that!(sleep_duration, time_at_least TIMEOUT);
+
+        if Sut::HAS_TIME_CONTROLLER_SUPPORT {
+            remove_time_controller_resources::<E, Sut>(&name, &config);
+        }
     }
 
     #[conformance_test]
@@ -88,6 +119,10 @@ pub mod clock_trait {
 
         for time_points in time_points.as_chunks::<2>().0 {
             assert_that!(time_points[0], le time_points[1]);
+        }
+
+        if Sut::HAS_TIME_CONTROLLER_SUPPORT {
+            remove_time_controller_resources::<E, Sut>(&name, &config);
         }
     }
 
@@ -138,5 +173,7 @@ pub mod clock_trait {
         {
             assert_that!(shall_never_be_reached);
         }
+
+        remove_time_controller_resources::<E, Sut>(&name, &config);
     }
 }
