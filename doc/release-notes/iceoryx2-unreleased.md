@@ -82,6 +82,7 @@
 * [#2285](https://github.com/eclipse-iceoryx/iceoryx2/issues/2285) Give the loan slot of an active request back when a response loan fails
 * [#2288](https://github.com/eclipse-iceoryx/iceoryx2/issues/2288) Fix data race in `SafelyOverflowingIndexQueue`
 * [#2302](https://github.com/eclipse-iceoryx/iceoryx2/issues/2302) Remove a service only once when several processes close it at the same time
+* [#2321](https://github.com/eclipse-iceoryx/iceoryx2/issues/2321) Release Windows permission-conversion security descriptors and SDDL buffers after use; retain owner SID strings until copying completes
 
 ### Refactoring
 
