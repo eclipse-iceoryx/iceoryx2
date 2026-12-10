@@ -127,6 +127,7 @@
 * [#2076](https://github.com/eclipse-iceoryx/iceoryx2/issues/2076) Expose the names of ports in the port details of the C and C++ bindings
 * [#2108](https://github.com/eclipse-iceoryx/iceoryx2/issues/2108) Extend Python bindings with an API to serialize the iceoryx2 config to toml
 * [#2330](https://github.com/eclipse-iceoryx/iceoryx2/issues/2330) Access iceoryx2 version of a node
+* [#2332](https://github.com/eclipse-iceoryx/iceoryx2/issues/2332) Return failed response loans with `ResponseMut::send_with_returned_loan` so applications can retry outside the shared server-port lock.
 
 ### API Breaking Changes
 
