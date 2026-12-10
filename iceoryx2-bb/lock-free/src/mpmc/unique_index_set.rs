@@ -97,9 +97,9 @@ use core::fmt::Debug;
 use core::ptr::NonNull;
 
 use iceoryx2_bb_concurrency::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering, fence};
-use iceoryx2_bb_concurrency::cell::UnsafeCell;
 use iceoryx2_bb_derive_macros::ZeroCopySend;
 use iceoryx2_bb_elementary::bump_allocator::BumpAllocator;
+use iceoryx2_bb_elementary::math::unaligned_mem_size;
 use iceoryx2_bb_elementary::relocatable_pointer::RelocatablePointer;
 use iceoryx2_bb_elementary_traits::allocator::{Allocate, AllocationError};
 use iceoryx2_bb_elementary_traits::pointer::Pointer;
@@ -276,7 +276,7 @@ impl RelocatableContainer for UniqueIndexSet {
             fatal_panic!(from self, "Memory already initialized. Initializing it twice may lead to undefined behavior.");
         }
 
-        let layout = match Layout::array::<u32>(self.capacity as usize + 1) {
+        let layout = match Layout::array::<AtomicU32>(self.capacity as usize + 1) {
             Ok(v) => v,
             Err(e) => {
                 fail!(from self, with AllocationError::SizeTooLarge,
@@ -291,9 +291,11 @@ impl RelocatableContainer for UniqueIndexSet {
             ));
 
             for i in 0..self.capacity + 1 {
-                (self.data_ptr.as_ptr() as *mut UnsafeCell<u32>)
-                    .offset(i as isize)
-                    .write(UnsafeCell::new(i + 1));
+                self.data_ptr
+                    .as_ptr()
+                    .cast_mut()
+                    .add(i as usize)
+                    .write(AtomicU32::new(i + 1));
             }
         }
         self.is_memory_initialized.store(true, Ordering::Relaxed);
@@ -316,7 +318,7 @@ impl UniqueIndexSet {
 
     /// The compile time version of [`UniqueIndexSet::memory_size()`]
     pub const fn const_memory_size(capacity: usize) -> usize {
-        core::mem::size_of::<UnsafeCell<u32>>() * (capacity + 1) + core::mem::align_of::<u32>() - 1
+        unaligned_mem_size::<AtomicU32>(capacity + 1)
     }
 
     /// Acquires a new [`UniqueIndex`]. If the set does not contain any more indices it returns
@@ -512,8 +514,8 @@ impl UniqueIndexSet {
 #[repr(C)]
 pub struct FixedSizeUniqueIndexSet<const CAPACITY: usize> {
     pub(crate) state: UniqueIndexSet,
-    next_free_index: [UnsafeCell<u32>; CAPACITY],
-    next_free_index_plus_one: UnsafeCell<u32>,
+    next_free_index: [AtomicU32; CAPACITY],
+    next_free_index_plus_one: AtomicU32,
 }
 
 impl<const CAPACITY: usize> Default for FixedSizeUniqueIndexSet<CAPACITY> {
@@ -548,8 +550,8 @@ impl<const CAPACITY: usize> FixedSizeUniqueIndexSet<CAPACITY> {
 
         let mut new_self = Self {
             state: unsafe { UniqueIndexSet::new_uninit(capacity) },
-            next_free_index: core::array::from_fn(|i| UnsafeCell::new(i as u32 + 1)),
-            next_free_index_plus_one: UnsafeCell::new(capacity as u32 + 1),
+            next_free_index: core::array::from_fn(|i| AtomicU32::new(i as u32 + 1)),
+            next_free_index_plus_one: AtomicU32::new(capacity as u32 + 1),
         };
 
         // SAFETY: Creating a pointer to an existing member is always not null
