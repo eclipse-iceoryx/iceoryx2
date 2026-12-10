@@ -14,6 +14,7 @@ use core::alloc::Layout;
 
 use iceoryx2_bb_concurrency::atomic::AtomicBool;
 use iceoryx2_bb_concurrency::atomic::AtomicU64;
+use iceoryx2_bb_concurrency::atomic::AtomicUsize;
 use iceoryx2_bb_concurrency::atomic::Ordering;
 use iceoryx2_bb_elementary::owning_pointer::OwningPointer;
 use iceoryx2_bb_elementary::{
@@ -36,12 +37,14 @@ pub mod details {
 
     const BITS_PER_WORD: usize = u64::BITS as usize;
 
+    /// Supports only a single writer, the modifying methods must not be called concurrently.
     #[derive(Debug)]
     #[repr(C)]
     pub struct UsedChunkList<PointerType: Pointer<AtomicU64>> {
         data_ptr: PointerType,
         capacity: usize,
         is_memory_initialized: AtomicBool,
+        len: AtomicUsize,
     }
 
     unsafe impl<PointerType: Pointer<AtomicU64> + ZeroCopySend> ZeroCopySend
@@ -64,6 +67,7 @@ pub mod details {
                 data_ptr,
                 capacity,
                 is_memory_initialized: AtomicBool::new(true),
+                len: AtomicUsize::new(0),
             }
         }
     }
@@ -74,6 +78,7 @@ pub mod details {
                 data_ptr: unsafe { RelocatablePointer::new_uninit() },
                 capacity,
                 is_memory_initialized: AtomicBool::new(false),
+                len: AtomicUsize::new(0),
             }
         }
 
@@ -141,32 +146,67 @@ pub mod details {
                 "This should never happen. Out of bounds access with index {idx}."
             );
 
+            // a single writer requires no read-modify-write, and skipping the store when nothing
+            // changes avoids taking the cache line exclusively
             let word = unsafe { &*self.data_ptr.as_ptr().add(idx / BITS_PER_WORD) };
             let mask = 1 << (idx % BITS_PER_WORD);
-            let previous = if value {
-                word.fetch_or(mask, Ordering::Relaxed)
+            let previous = word.load(Ordering::Relaxed);
+            let updated = if value {
+                previous | mask
             } else {
-                word.fetch_and(!mask, Ordering::Relaxed)
+                previous & !mask
             };
+            if updated != previous {
+                word.store(updated, Ordering::Relaxed);
+            }
 
             previous & mask != 0
         }
 
         pub fn insert(&self, value: usize) -> bool {
-            !self.set(value, true)
+            let was_unused = !self.set(value, true);
+            if was_unused {
+                self.len
+                    .store(self.len.load(Ordering::Relaxed) + 1, Ordering::Relaxed);
+            }
+            was_unused
         }
 
         pub fn remove(&self, value: usize) -> bool {
-            self.set(value, false)
+            let was_used = self.set(value, false);
+            if was_used {
+                self.len
+                    .store(self.len.load(Ordering::Relaxed) - 1, Ordering::Relaxed);
+            }
+            was_used
+        }
+
+        pub fn is_empty(&self) -> bool {
+            self.verify_init("is_empty");
+            self.len.load(Ordering::Relaxed) == 0
         }
 
         pub fn remove_all<F: FnMut(usize)>(&self, mut callback: F) {
-            self.verify_init("pop");
+            self.verify_init("remove_all");
 
             for i in 0..self.capacity.div_ceil(BITS_PER_WORD) {
-                let word = unsafe { (*self.data_ptr.as_ptr().add(i)).swap(0, Ordering::Relaxed) };
+                if self.is_empty() {
+                    return;
+                }
+
+                let word = unsafe { &*self.data_ptr.as_ptr().add(i) };
+                let bits = word.load(Ordering::Relaxed);
+                if bits == 0 {
+                    continue;
+                }
+
+                word.store(0, Ordering::Relaxed);
+                self.len.store(
+                    self.len.load(Ordering::Relaxed) - bits.count_ones() as usize,
+                    Ordering::Relaxed,
+                );
                 for bit in 0..BITS_PER_WORD {
-                    if word & (1 << bit) != 0 {
+                    if bits & (1 << bit) != 0 {
                         callback(i * BITS_PER_WORD + bit);
                     }
                 }
@@ -224,5 +264,9 @@ impl<const CAPACITY: usize> FixedSizeUsedChunkList<CAPACITY> {
 
     pub fn remove(&self, value: usize) -> bool {
         self.list.remove(value)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.list.is_empty()
     }
 }
