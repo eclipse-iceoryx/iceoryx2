@@ -108,6 +108,23 @@ impl BumpAllocator {
     }
 }
 
+fn allocation_end(offset: usize, size: usize, capacity: usize) -> Option<usize> {
+    let end = offset + size;
+    (end <= capacity).then_some(end)
+}
+
+fn allocation_bounds(
+    base: usize,
+    capacity: usize,
+    used: usize,
+    size: usize,
+    alignment: usize,
+) -> Option<(usize, usize)> {
+    let offset = align(base + used, alignment) - base;
+    let end = allocation_end(offset, size, capacity)?;
+    Some((offset, end))
+}
+
 impl Allocate<NonNull<u8>> for BumpAllocator {
     fn allocate(&self, layout: core::alloc::Layout) -> Result<NonNull<u8>, AllocationError> {
         let msg = "Unable to allocate chunk with";
@@ -123,16 +140,20 @@ impl Allocate<NonNull<u8>> for BumpAllocator {
             .load(core::sync::atomic::Ordering::Relaxed);
 
         loop {
-            next_aligned_free_address =
-                align(start + current_addr_next_free_memory, layout.align()) - start;
-            if next_aligned_free_address + layout.size() > self.full_memory_size {
+            let Some((offset, end)) = allocation_bounds(
+                start,
+                self.full_memory_size,
+                current_addr_next_free_memory,
+                layout.size(),
+                layout.align(),
+            ) else {
                 fail!(from self, with AllocationError::OutOfMemory,
                     "{} {:?} since there is not enough memory available.", msg, layout);
-            }
-
+            };
+            next_aligned_free_address = offset;
             match self.addr_next_free_memory.compare_exchange_weak(
                 current_addr_next_free_memory,
-                next_aligned_free_address + layout.size(),
+                end,
                 core::sync::atomic::Ordering::Relaxed,
                 core::sync::atomic::Ordering::Relaxed,
             ) {
@@ -149,5 +170,112 @@ impl Allocate<NonNull<u8>> for BumpAllocator {
                     .add(next_aligned_free_address),
             )
         })
+    }
+}
+
+#[cfg(kani)]
+mod verification {
+    use super::*;
+
+    fn alignment_padding(address: usize, alignment: usize) -> usize {
+        address.wrapping_neg() & (alignment - 1)
+    }
+
+    #[kani::proof]
+    #[kani::solver(z3)]
+    fn padding_is_the_least_aligned_distance() {
+        let address: usize = kani::any();
+        let alignment: usize = kani::any();
+        let distance: usize = kani::any();
+        kani::assume(alignment.is_power_of_two());
+
+        let padding = alignment_padding(address, alignment);
+        assert!(padding < alignment);
+        let mask = alignment - 1;
+        assert!(address.wrapping_add(padding) & mask == 0);
+        if address.wrapping_add(distance) & mask == 0 {
+            assert!(padding <= distance);
+        }
+    }
+
+    #[kani::proof]
+    #[kani::solver(z3)]
+    fn allocation_rejects_an_unrepresentable_aligned_address() {
+        let base: usize = kani::any();
+        let capacity: usize = kani::any();
+        let used: usize = kani::any();
+        let size: usize = kani::any();
+        let alignment: usize = kani::any();
+        kani::assume(base > 0 && capacity <= usize::MAX - base);
+        kani::assume(capacity <= isize::MAX as usize);
+        kani::assume(used <= capacity);
+        kani::assume(alignment.is_power_of_two());
+        // A nonempty Layout must fit in isize when rounded up to its alignment.
+        kani::assume(size > 0 && size <= (isize::MAX as usize & !(alignment - 1)));
+
+        // A block cannot fit if its aligned address exceeds the end of the address space.
+        let address = base + used;
+        let padding = alignment_padding(address, alignment);
+        kani::assume(padding > usize::MAX - address);
+        assert!(allocation_bounds(base, capacity, used, size, alignment).is_none());
+    }
+
+    #[kani::proof]
+    #[kani::solver(z3)]
+    fn allocation_reserves_the_first_aligned_block_if_it_fits() {
+        let capacity: usize = kani::any();
+        let used: usize = kani::any();
+        let size: usize = kani::any();
+        let alignment: usize = kani::any();
+        let padding: usize = kani::any();
+        kani::assume(used <= capacity && capacity <= isize::MAX as usize);
+        kani::assume(alignment.is_power_of_two());
+        kani::assume(size > 0 && size <= (isize::MAX as usize & !(alignment - 1)));
+        // The aligned address from math::align is the first aligned address.
+        kani::assume(padding < alignment);
+
+        let offset = used + padding;
+        let remaining = capacity - used;
+        match allocation_end(offset, size, capacity) {
+            Some(end) => {
+                assert!(end - offset == size);
+                assert!(used <= offset && offset < end && end <= capacity);
+                kani::cover!(padding > 0);
+                kani::cover!(end == capacity);
+            }
+            None => {
+                assert!(padding > remaining || size > remaining - padding);
+                kani::cover!(size <= remaining);
+            }
+        }
+    }
+
+    #[kani::proof]
+    #[kani::solver(z3)]
+    fn new_and_reset_restore_full_capacity() {
+        let mut storage = [0u8; 1];
+        let capacity: usize = kani::any();
+        let used: usize = kani::any();
+        kani::assume(used <= capacity && capacity <= isize::MAX as usize);
+
+        let start = NonNull::from(&mut storage[0]);
+        let allocator = BumpAllocator::new(start, capacity);
+        assert!(allocator.used_space() == 0);
+        assert!(allocator.total_space() == capacity);
+        assert!(allocator.free_space() == capacity);
+
+        allocator
+            .addr_next_free_memory
+            .store(used, Ordering::Relaxed);
+        assert!(allocator.used_space() == used);
+        assert!(allocator.free_space() == capacity - used);
+        assert!(allocator.start_address() == start.as_ptr());
+
+        // SAFETY: The harness models the cursor directly and has no live allocations.
+        unsafe { allocator.reset() };
+        assert!(allocator.used_space() == 0);
+        assert!(allocator.free_space() == capacity);
+        assert!(allocator.total_space() == capacity);
+        assert!(allocator.start_address() == start.as_ptr());
     }
 }
