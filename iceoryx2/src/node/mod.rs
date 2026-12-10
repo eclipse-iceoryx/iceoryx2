@@ -167,6 +167,7 @@ use iceoryx2_bb_concurrency::cell::UnsafeCell;
 use iceoryx2_bb_container::semantic_string::SemanticString;
 use iceoryx2_bb_derive_macros::ZeroCopySend;
 use iceoryx2_bb_elementary::CallbackProgression;
+use iceoryx2_bb_elementary::package_version::PackageVersion;
 use iceoryx2_bb_elementary::scope_guard::ScopeGuardBuilder;
 use iceoryx2_bb_elementary_traits::testing::abandonable::Abandonable;
 use iceoryx2_bb_elementary_traits::zero_copy_send::ZeroCopySend;
@@ -349,6 +350,7 @@ enum NodeReadPortTagsFailure {
 /// process has sufficient access permissions.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct NodeDetails {
+    iceoryx2_version: PackageVersion,
     executable: FileName,
     process: ProcessId,
     name: NodeName,
@@ -374,6 +376,7 @@ impl NodeDetails {
         };
 
         Self {
+            iceoryx2_version: PackageVersion::get(),
             executable,
             process: process.id(),
             name: if let Some(name) = node_name {
@@ -383,6 +386,11 @@ impl NodeDetails {
             },
             config: config.clone(),
         }
+    }
+
+    /// Returns the iceoryx2 version that is used by the [`Node`].
+    pub fn iceoryx2_version(&self) -> PackageVersion {
+        self.iceoryx2_version
     }
 
     /// Returns the executable [`FileName`] of the [`Node`]s owner process.
