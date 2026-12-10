@@ -122,6 +122,7 @@
 * [#2201](https://github.com/eclipse-iceoryx/iceoryx2/issues/2201) Publish Linux aarch64 and free-threaded stable ABI (`abi3t`, CPython 3.15+) Python wheels
 * [#2317](https://github.com/eclipse-iceoryx/iceoryx2/issues/2317) Run Kani proofs for `math::align` in CI and with `just verify sdk kani`
 * [#2188](https://github.com/eclipse-iceoryx/iceoryx2/issues/2188) Set default supported Bazel version to 8 (see [API Breaking Changes](#api-breaking-changes) regarding Bazel 7 support)
+* [#2317](https://github.com/eclipse-iceoryx/iceoryx2/issues/2317) Add Kani proofs for the bump allocator
 
 ### New API features
 
