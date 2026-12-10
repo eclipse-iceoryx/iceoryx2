@@ -13,7 +13,10 @@
 use core::ops::{Deref, DerefMut};
 
 pub use iceoryx2_pal_concurrency_sync::atomic::Ordering;
+#[cfg(not(loom))]
 pub use iceoryx2_pal_concurrency_sync::atomic::fence;
+#[cfg(loom)]
+pub use loom::sync::atomic::fence;
 
 use iceoryx2_bb_elementary_traits::{
     placement_default::PlacementDefault, zero_copy_send::ZeroCopySend, zeroable::Zeroable,
