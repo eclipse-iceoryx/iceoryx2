@@ -120,7 +120,15 @@ fn allocation_bounds(
     size: usize,
     alignment: usize,
 ) -> Option<(usize, usize)> {
-    let offset = align(base + used, alignment) - base;
+    let address = base.checked_add(used)?;
+    // Layout alignments are powers of two. Clearing the low bits gives the
+    // largest aligned address that fits in usize.
+    let last_aligned_address = usize::MAX & !(alignment - 1);
+    if address > last_aligned_address {
+        return None;
+    }
+
+    let offset = align(address, alignment) - base;
     let end = allocation_end(offset, size, capacity)?;
     Some((offset, end))
 }
@@ -170,6 +178,16 @@ impl Allocate<NonNull<u8>> for BumpAllocator {
                     .add(next_aligned_free_address),
             )
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::allocation_bounds;
+
+    #[test]
+    fn allocation_can_start_at_the_last_aligned_address() {
+        assert_eq!(allocation_bounds(usize::MAX - 3, 1, 0, 1, 4), Some((0, 1)));
     }
 }
 

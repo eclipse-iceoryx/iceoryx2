@@ -115,7 +115,7 @@
 * [#2181](https://github.com/eclipse-iceoryx/iceoryx2/issues/2181) Consolidate flatc generated bindings and schemas in one crate and verify them in CI against the pinned flatbuffers version
 * [#2201](https://github.com/eclipse-iceoryx/iceoryx2/issues/2201) Publish Linux aarch64 and free-threaded stable ABI (`abi3t`, CPython 3.15+) Python wheels
 * [#2317](https://github.com/eclipse-iceoryx/iceoryx2/issues/2317) Run Kani proofs for `math::align` in CI and with `just verify sdk kani`
-* [#2317](https://github.com/eclipse-iceoryx/iceoryx2/issues/2317) Add Kani proofs for the bump allocator
+* [#2317](https://github.com/eclipse-iceoryx/iceoryx2/issues/2317) Add Kani proofs for the bump allocator and fix overflow when aligning an allocation address
 
 ### New API features
 
