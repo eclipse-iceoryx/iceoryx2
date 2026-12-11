@@ -27,7 +27,10 @@ use iceoryx2_bb_si_units::TimePoint;
 use iceoryx2_bb_system_types::file_name::FileName;
 use iceoryx2_log::fail;
 
-use crate::named_concept::NamedConceptConfiguration;
+use crate::{
+    clock::simulation_clock::SimulationClockState, event::NamedConceptMgmt,
+    named_concept::NamedConceptConfiguration,
+};
 use crate::{
     clock::{
         Clock, ClockBlockingSleepError, ClockBuilder, ClockBuilderOpenClockError,
@@ -169,6 +172,7 @@ where
                             )
                             .spawn(|| {
                                 let mut current_config_generation = 0;
+                                let mut current_config = CONFIG_STATE.lock().unwrap().clone();
                                 let duration = Duration::from_millis(10);
                                 let mut time_controller = None;
 
@@ -180,6 +184,13 @@ where
                                     if current_config_generation
                                         != CONFIG_STATE.lock().unwrap().generation_counter()
                                     {
+                                        let storage_config =
+                                            <S::Storage<SimulationClockState> as NamedConceptMgmt>::Configuration::default()
+                                                .prefix(&current_config.time_controller_prefix)
+                                                .suffix(&current_config.time_controller_suffix)
+                                                .path_hint(&current_config.time_controller_path_hint);
+                                        let name = current_config.name;
+
                                         let config = CONFIG_STATE.lock().unwrap().clone();
                                         let time_controller_config =
                                             TimeControllerConfig::<S>::default()
@@ -200,6 +211,13 @@ where
                                                 .expect("time controller created"),
                                         );
                                         current_config_generation = config.generation_counter;
+
+                                        // clean up time controller resource
+                                        unsafe {
+                                            <S::Storage<SimulationClockState> as NamedConceptMgmt>::remove_cfg(&name, &storage_config)
+                                                .unwrap();
+                                        }
+                                        current_config = config;
                                     }
 
                                     nanosleep(duration).expect("successful nanosleep");
