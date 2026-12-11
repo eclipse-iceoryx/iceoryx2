@@ -15,6 +15,10 @@ extern crate cc;
 
 use std::env;
 
+/// Must match the 'FD_SETSIZE' defined for QNX in 'src/c/posix.h', which the
+/// generated bindings use. 'socket_macros.c' does not include that header.
+const FD_SETSIZE: &str = "1024";
+
 pub fn configure_cargo() {
     println!("cargo:rustc-link-lib=socket");
 }
@@ -25,6 +29,8 @@ pub fn configure_cargo() {
 /// fails as soon as one of the socket macro helpers is used. An explicit
 /// 'CC_<target>' or 'CC' environment variable still takes precedence.
 pub fn configure_c_compiler(build: &mut cc::Build) {
+    build.define("FD_SETSIZE", FD_SETSIZE);
+
     let target = env::var("TARGET").unwrap();
     let target_underscore = target.replace('-', "_");
     if env::var(format!("CC_{target}")).is_ok()
