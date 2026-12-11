@@ -13,6 +13,15 @@
 #ifndef IOX2_PAL_POSIX_H
 #define IOX2_PAL_POSIX_H
 
+// QNX defaults to FD_SETSIZE = 256, so an fd_set cannot hold descriptors >= 256
+// and a process with a few hundred open files can no longer use select().
+// sys/select.h on QNX allows a larger value to be defined before it is included,
+// and QNX's select() honours it (checked on QNX 8.0 with descriptor 900).
+// 1024 is the value Linux uses. Keep in sync with bindgen/qnx.rs.
+#if defined(__QNXNTO__) && !defined(FD_SETSIZE)
+#define FD_SETSIZE 1024
+#endif
+
 #ifdef __FreeBSD__
 #include <libutil.h>
 #include <sys/param.h>

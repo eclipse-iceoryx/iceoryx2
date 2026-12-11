@@ -180,6 +180,15 @@ impl FileDescriptorSet {
                 fd.file_descriptor(), self.internals().file_descriptors.len(), Self::capacity());
         }
 
+        // FD_SET and FD_ISSET are only defined for 0 <= fd < FD_SETSIZE; a larger
+        // value reads and writes past the end of the fd_set. FD_SETSIZE is 256 on
+        // QNX, so a process with a few hundred open files reaches this limit.
+        if !Self::is_in_range(fd) {
+            fail!(from self, with FileDescriptorSetAddError::CapacityExceeded,
+                "{msg} {:?} since its value is outside the range [0, {}) supported by a set.",
+                fd.file_descriptor(), Self::capacity());
+        }
+
         if self.contains_impl(fd) {
             fail!(from self, with FileDescriptorSetAddError::AlreadyAttached,
                 "{msg} {:?} since it is already attached.", fd);
@@ -237,8 +246,14 @@ impl FileDescriptorSet {
         self.contains_impl(fd.file_descriptor())
     }
 
+    fn is_in_range(fd: &FileDescriptor) -> bool {
+        let value = unsafe { fd.native_handle() };
+        value >= 0 && (value as usize) < Self::capacity()
+    }
+
     fn contains_impl(&self, fd: &FileDescriptor) -> bool {
-        unsafe { posix::FD_ISSET(fd.native_handle(), &self.internals().fd_set) }
+        Self::is_in_range(fd)
+            && unsafe { posix::FD_ISSET(fd.native_handle(), &self.internals().fd_set) }
     }
 
     /// Blocks until the specified event has occurred. It
