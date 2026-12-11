@@ -44,15 +44,23 @@ pub fn run(target_os: &str) {
         .write_to_file(out_path.join("posix_generated.rs"))
         .expect("Couldn't write bindings!");
 
-    cc::Build::new()
-        .file("src/c/socket_macros.c")
-        .compile("libsocket_macros.a");
+    let mut c_build = cc::Build::new();
+    c_build.file("src/c/socket_macros.c");
+    configure_c_compiler(target_os, &mut c_build);
+    c_build.compile("libsocket_macros.a");
 }
 
 pub fn configure_cargo(target_os: &str) {
     match target_os {
         "nto" | "qnx" => qnx::configure_cargo(),
         _ => panic!("Unsupported target OS: {}", target_os),
+    }
+}
+
+pub fn configure_c_compiler(target_os: &str, build: &mut cc::Build) {
+    match target_os {
+        "nto" | "qnx" => qnx::configure_c_compiler(build),
+        _ => (),
     }
 }
 
