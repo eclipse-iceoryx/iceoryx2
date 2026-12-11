@@ -12,21 +12,22 @@
 
 use alloc::boxed::Box;
 use core::{fmt::Debug, ptr::NonNull, time::Duration};
+use iceoryx2_bb_concurrency::spin_lock::SpinLock;
+use iceoryx2_bb_system_types::path::Path;
 
 use iceoryx2_bb_concurrency::atomic::{AtomicBool, Ordering};
-use iceoryx2_bb_concurrency::lazy_lock::LazyLock;
 use iceoryx2_bb_elementary_traits::testing::abandonable::Abandonable;
 use iceoryx2_bb_lock_free::mpmc::container::OwnerId;
 use iceoryx2_bb_posix::{
     clock::nanosleep,
     file_descriptor_set::SynchronousMultiplexing,
-    mutex::{Handle, Mutex, MutexBuilder, MutexHandle},
     thread::{ThreadBuilder, ThreadName},
 };
 use iceoryx2_bb_si_units::TimePoint;
 use iceoryx2_bb_system_types::file_name::FileName;
 use iceoryx2_log::fail;
 
+use crate::named_concept::NamedConceptConfiguration;
 use crate::{
     clock::{
         Clock, ClockBlockingSleepError, ClockBuilder, ClockBuilderOpenClockError,
@@ -137,15 +138,12 @@ where
     }
 
     fn open_clock(self) -> Result<TestableSimulationClock<E, S>, ClockBuilderOpenClockError> {
-        static OPEN_CLOCK_MTX_HANDLE: LazyLock<MutexHandle<()>> = LazyLock::new(MutexHandle::new);
-        static OPEN_CLOCK_MTX: LazyLock<Mutex<'static, 'static, ()>> = LazyLock::new(|| {
-            MutexBuilder::new()
-                .create((), &OPEN_CLOCK_MTX_HANDLE)
-                .expect("open_clock mutex created")
-        });
         static IS_TIME_CONTROLLER_THREAD_STARTED: AtomicBool = AtomicBool::new(false);
-
-        let _guard = OPEN_CLOCK_MTX.lock();
+        static CONFIG_STATE: SpinLock<ConfigState> = SpinLock::new(ConfigState::new());
+        CONFIG_STATE
+            .lock()
+            .unwrap()
+            .update::<S, E>(&self.name, &self.config, &self.event_config);
 
         let clock = self
             .builder
@@ -160,25 +158,56 @@ where
                     Ordering::SeqCst,
                     Ordering::SeqCst,
                 ) {
-                    let time_controller = SimulationClockBuilder::<E, S>::new(&self.name)
-                        .config(&self.config)
-                        .event_config(&self.event_config)
-                        .open_or_create_time_controller(OwnerId::EMPTY)
-                        .expect("time controller created");
+                    // create background thread for time controller
+                    static TIME_CONTROLLER_THREAD: TimeControllerThread =
+                        TimeControllerThread::new();
                     let time_controller_thread = Box::new(
                         ThreadBuilder::new()
                             .name(
                                 &ThreadName::from_bytes(b"time_controller")
                                     .expect("valid thread name"),
                             )
-                            .spawn(move || {
+                            .spawn(|| {
+                                let mut current_config_generation = 0;
                                 let duration = Duration::from_millis(10);
-                                loop {
+                                let mut time_controller = None;
+
+                                while TIME_CONTROLLER_THREAD.keep_running.load(Ordering::SeqCst) {
+                                    // The time controller thread may run for several tests, but clocks will
+                                    // be newly created with every new test. We need to check if the configuration
+                                    // have changed; otherwise the clock and the time controller work on
+                                    // different clock states.
+                                    if current_config_generation
+                                        != CONFIG_STATE.lock().unwrap().generation_counter()
+                                    {
+                                        let config = CONFIG_STATE.lock().unwrap().clone();
+                                        let time_controller_config =
+                                            TimeControllerConfig::<S>::default()
+                                                .prefix(&config.time_controller_prefix)
+                                                .suffix(&config.time_controller_suffix)
+                                                .path_hint(&config.time_controller_path_hint);
+                                        let event_config = E::Configuration::default()
+                                            .prefix(&config.event_prefix)
+                                            .suffix(&config.event_suffix)
+                                            .path_hint(&config.event_path_hint);
+
+                                        time_controller = Some(
+                                            SimulationClockBuilder::<E, S>::new(&config.name)
+                                                .config(&time_controller_config)
+                                                .event_config(&event_config)
+                                                .timeout(Duration::from_secs(1))
+                                                .open_or_create_time_controller(OwnerId::EMPTY)
+                                                .expect("time controller created"),
+                                        );
+                                        current_config_generation = config.generation_counter;
+                                    }
+
                                     nanosleep(duration).expect("successful nanosleep");
-                                    time_controller
-                                        .advance(duration)
-                                        .expect("successful time advancement");
+                                    if let Some(t) = &time_controller {
+                                        t.advance(duration).expect("successful time advancement");
+                                    }
                                 }
+                                IS_TIME_CONTROLLER_THREAD_STARTED.store(false, Ordering::SeqCst);
                             })
                             .expect("successful time controller thread creation"),
                     );
@@ -191,5 +220,107 @@ where
                     "The clock could not be opened due to {e:?}");
             }
         }
+    }
+}
+
+#[derive(Clone)]
+struct ConfigState {
+    name: FileName,
+    event_prefix: FileName,
+    event_suffix: FileName,
+    event_path_hint: Path,
+    time_controller_prefix: FileName,
+    time_controller_suffix: FileName,
+    time_controller_path_hint: Path,
+    generation_counter: u64,
+}
+
+impl ConfigState {
+    const fn new() -> Self {
+        Self {
+            name: unsafe { FileName::new_unchecked_const(b"none") },
+            event_prefix: unsafe { FileName::new_unchecked_const(b"none") },
+            event_suffix: unsafe { FileName::new_unchecked_const(b"none") },
+            event_path_hint: unsafe { Path::new_unchecked_const(b"none") },
+            time_controller_prefix: unsafe { FileName::new_unchecked_const(b"none") },
+            time_controller_suffix: unsafe { FileName::new_unchecked_const(b"none") },
+            time_controller_path_hint: unsafe { Path::new_unchecked_const(b"none") },
+            generation_counter: 0,
+        }
+    }
+
+    fn update<S: DynamicStorageFamily + Debug, E: Event>(
+        &mut self,
+        name: &FileName,
+        time_controller_config: &TimeControllerConfig<S>,
+        event_config: &E::Configuration,
+    ) {
+        let mut old_counter = self.generation_counter;
+        let new_prefix = time_controller_config.get_prefix();
+        if self.time_controller_prefix != *new_prefix {
+            self.time_controller_prefix = *new_prefix;
+            old_counter += 1;
+        }
+
+        if self.name != *name {
+            self.name = *name;
+            old_counter += 1;
+        }
+
+        let new_suffix = time_controller_config.get_suffix();
+        if self.time_controller_suffix != *new_suffix {
+            self.time_controller_suffix = *new_suffix;
+            old_counter += 1;
+        }
+
+        let new_path_hint = time_controller_config.get_path_hint();
+        if self.time_controller_path_hint != *new_path_hint {
+            self.time_controller_path_hint = *new_path_hint;
+            old_counter += 1;
+        }
+
+        let new_prefix = event_config.get_prefix();
+        if self.event_prefix != *new_prefix {
+            self.event_prefix = *new_prefix;
+            old_counter += 1;
+        }
+
+        let new_suffix = event_config.get_suffix();
+        if self.event_suffix != *new_suffix {
+            self.event_suffix = *new_suffix;
+            old_counter += 1;
+        }
+
+        let new_path_hint = event_config.get_path_hint();
+        if self.event_path_hint != *new_path_hint {
+            self.event_path_hint = *new_path_hint;
+            old_counter += 1;
+        }
+
+        if old_counter != self.generation_counter {
+            self.generation_counter += 1;
+        }
+    }
+
+    fn generation_counter(&self) -> u64 {
+        self.generation_counter
+    }
+}
+
+struct TimeControllerThread {
+    keep_running: AtomicBool,
+}
+
+impl TimeControllerThread {
+    const fn new() -> Self {
+        Self {
+            keep_running: AtomicBool::new(true),
+        }
+    }
+}
+
+impl Drop for TimeControllerThread {
+    fn drop(&mut self) {
+        self.keep_running.store(false, Ordering::SeqCst);
     }
 }
