@@ -23,6 +23,11 @@
 -->
 
 * [#233](https://github.com/eclipse-iceoryx/iceoryx2/issues/233) Give the shared C library on macOS the install name `@rpath/libiceoryx2_ffi_c.dylib` so that an installed copy no longer depends on the build directory
+* [#1992](https://github.com/eclipse-iceoryx/iceoryx2/issues/1992) Support the QNX 8.0 targets of current Rust (`target_os = "qnx"`)
+* [#1992](https://github.com/eclipse-iceoryx/iceoryx2/issues/1992) Generate the QNX bindings and build the C helpers with `qcc` when cross-compiling
+* [#1992](https://github.com/eclipse-iceoryx/iceoryx2/issues/1992) Use an 8mb default thread stack when the stack limit is unlimited
+* [#1992](https://github.com/eclipse-iceoryx/iceoryx2/issues/1992) Keep `FileDescriptorSet` within `FD_SETSIZE` and raise `FD_SETSIZE` to 1024 on QNX
+* [#1992](https://github.com/eclipse-iceoryx/iceoryx2/issues/1992) Limit unix domain socket paths to the size of `sun_path` (104 bytes on QNX)
 
 ### Refactoring
 
