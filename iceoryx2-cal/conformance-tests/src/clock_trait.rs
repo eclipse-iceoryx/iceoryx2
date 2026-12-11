@@ -55,9 +55,11 @@ pub mod clock_trait {
     pub fn blocking_sleep_sleeps_for_at_least_provided_duration<E: Event, Sut: Clock<E>>() {
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
+        let event_config = generate_isolated_config::<E::Configuration>();
 
         let sut = Sut::Builder::new(&name)
             .config(&config)
+            .event_config(&event_config)
             .open_clock()
             .unwrap();
 
@@ -77,9 +79,11 @@ pub mod clock_trait {
     pub fn blocking_sleep_sleeps_until_at_least_provided_time_point<E: Event, Sut: Clock<E>>() {
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
+        let event_config = generate_isolated_config::<E::Configuration>();
 
         let sut = Sut::Builder::new(&name)
             .config(&config)
+            .event_config(&event_config)
             .open_clock()
             .unwrap();
 
@@ -101,9 +105,11 @@ pub mod clock_trait {
 
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
+        let event_config = generate_isolated_config::<E::Configuration>();
 
         let sut = Sut::Builder::new(&name)
             .config(&config)
+            .event_config(&event_config)
             .open_clock()
             .unwrap();
 
@@ -142,9 +148,11 @@ pub mod clock_trait {
 
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
+        let event_config = generate_isolated_config::<E::Configuration>();
 
         let sut = Sut::Builder::new(&name)
             .config(&config)
+            .event_config(&event_config)
             .open_clock()
             .unwrap();
 
@@ -162,9 +170,11 @@ pub mod clock_trait {
 
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
+        let event_config = generate_isolated_config::<E::Configuration>();
 
         let sut = Sut::Builder::new(&name)
             .config(&config)
+            .event_config(&event_config)
             .open_clock()
             .unwrap();
 

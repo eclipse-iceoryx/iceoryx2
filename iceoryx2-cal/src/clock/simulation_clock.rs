@@ -833,7 +833,6 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeController for SimulationTim
             if counter == 0 {
                 continue;
             }
-
             let timepoint = state.scheduled_timepoints[i].read();
             if state.generation_counters[i].load(Ordering::SeqCst) != counter {
                 // guard deregistered trigger
