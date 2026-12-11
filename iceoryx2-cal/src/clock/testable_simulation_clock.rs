@@ -223,7 +223,7 @@ where
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct ConfigState {
     name: FileName,
     event_prefix: FileName,
