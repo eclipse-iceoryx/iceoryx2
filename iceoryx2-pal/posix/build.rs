@@ -14,7 +14,7 @@ use bindgen as _;
 use cc as _;
 
 const ENV_PLATFORM_PATH: &str = "IOX2_CUSTOM_POSIX_PLATFORM_PATH";
-const BINDGEN_PLATFORMS: &[&str] = &["nto"];
+const BINDGEN_PLATFORMS: &[&str] = &["nto", "qnx"];
 const LIBC_PLATFORMS: &[&str] = &["android", "freebsd", "linux", "macos", "vxworks", "windows"];
 
 fn main() {

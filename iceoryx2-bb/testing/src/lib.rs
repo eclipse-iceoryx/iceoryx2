@@ -102,7 +102,7 @@ pub fn unmet_requirements() -> alloc::vec::Vec<(&'static str, &'static str)> {
 }
 
 pub mod internal {
-    #[cfg(any(target_os = "linux", target_os = "nto"))]
+    #[cfg(any(target_os = "linux", target_os = "nto", target_os = "qnx"))]
     pub use iceoryx2_pal_posix::posix::abort;
     pub use iceoryx2_pal_print::cout;
     pub use iceoryx2_pal_print::coutln;

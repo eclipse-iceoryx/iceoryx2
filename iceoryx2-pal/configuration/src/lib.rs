@@ -27,7 +27,7 @@ pub(crate) mod internal {
 
 #[cfg(not(configuration_override))]
 pub(crate) mod internal {
-    #[cfg(all(not(target_os = "windows"), not(target_os = "nto")))]
+    #[cfg(all(not(target_os = "windows"), not(target_os = "nto"), not(target_os = "qnx")))]
     pub mod settings {
         pub const GLOBAL_CONFIG_PATH: &[u8] = b"/etc";
         pub const USER_CONFIG_PATH: &[u8] = b".config";
@@ -48,7 +48,7 @@ pub(crate) mod internal {
         pub const AT_LEAST_TIMING_VARIANCE: f32 = 1.0;
     }
 
-    #[cfg(target_os = "nto")]
+    #[cfg(any(target_os = "nto", target_os = "qnx"))]
     pub mod settings {
         pub const GLOBAL_CONFIG_PATH: &[u8] = b"/etc";
         pub const USER_CONFIG_PATH: &[u8] = b".config";

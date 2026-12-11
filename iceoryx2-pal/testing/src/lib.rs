@@ -58,13 +58,13 @@ pub fn is_terminal() -> bool {
         use std::io::IsTerminal;
         std::io::stderr().is_terminal()
     }
-    #[cfg(all(not(feature = "std"), any(target_os = "linux", target_os = "nto",)))]
+    #[cfg(all(not(feature = "std"), any(target_os = "linux", target_os = "nto", target_os = "qnx")))]
     {
         true
     }
     #[cfg(all(
         not(feature = "std"),
-        not(any(target_os = "linux", target_os = "nto",))
+        not(any(target_os = "linux", target_os = "nto", target_os = "qnx"))
     ))]
     {
         false

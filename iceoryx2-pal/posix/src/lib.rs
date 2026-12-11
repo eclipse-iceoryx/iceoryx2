@@ -18,7 +18,12 @@
 // consistent, such commands seem to only build with default features,
 // and crates do not have `std` enabled by default to simplify `no_std` builds.
 #![cfg_attr(
-    any(target_os = "linux", target_os = "nto", target_os = "none"),
+    any(
+        target_os = "linux",
+        target_os = "nto",
+        target_os = "qnx",
+        target_os = "none"
+    ),
     no_std
 )]
 #![allow(clippy::missing_safety_doc)]
@@ -64,7 +69,7 @@ mod os;
 pub mod os;
 
 #[cfg(not(platform_override))]
-#[cfg(target_os = "nto")]
+#[cfg(any(target_os = "nto", target_os = "qnx"))]
 #[path = "qnx/os.rs"]
 mod os;
 

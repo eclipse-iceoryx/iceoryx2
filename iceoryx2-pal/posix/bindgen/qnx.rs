@@ -20,7 +20,15 @@ pub fn configure_cargo() {
 
 pub fn configure_builder(builder: bindgen::Builder) -> bindgen::Builder {
     let target_arch = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap();
-    let target_env = std::env::var("CARGO_CFG_TARGET_ENV").unwrap();
+    let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap();
+    let mut target_env = std::env::var("CARGO_CFG_TARGET_ENV").unwrap();
+
+    // Rust names QNX 8.0 targets 'target_os = "qnx"' (for example
+    // 'aarch64-unknown-qnx' and 'x86_64-pc-qnx') with an empty 'target_env',
+    // while the older 'nto' targets carry the version in 'target_env'
+    if target_os == "qnx" && target_env.is_empty() {
+        target_env = String::from("nto80");
+    }
 
     let mut builder = builder;
 
@@ -47,7 +55,11 @@ pub fn configure_builder(builder: bindgen::Builder) -> bindgen::Builder {
             compiler_args.push("-D__GNUC_PATCHLEVEL__=0");
         }
         "nto80" => {
-            let target_triple = std::env::var("TARGET").unwrap().replace("qnx800", "800");
+            let target_triple = if target_os == "qnx" {
+                format!("{target_arch}-unknown-nto-800")
+            } else {
+                std::env::var("TARGET").unwrap().replace("qnx800", "800")
+            };
             target_triple_flag = format!("--target={}", target_triple);
             compiler_args.push(&target_triple_flag);
             compiler_args.push("-D__QNX__=800");
