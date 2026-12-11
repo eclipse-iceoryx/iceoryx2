@@ -11,11 +11,37 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 extern crate bindgen;
+extern crate cc;
 
 use std::env;
 
 pub fn configure_cargo() {
     println!("cargo:rustc-link-lib=socket");
+}
+
+/// Without this, the 'cc' crate does not know a C compiler for the QNX
+/// targets and silently compiles 'socket_macros.c' with the host compiler.
+/// The resulting object file has the host architecture and the final link
+/// fails as soon as one of the socket macro helpers is used. An explicit
+/// 'CC_<target>' or 'CC' environment variable still takes precedence.
+pub fn configure_c_compiler(build: &mut cc::Build) {
+    let target = env::var("TARGET").unwrap();
+    let target_underscore = target.replace('-', "_");
+    if env::var(format!("CC_{target}")).is_ok()
+        || env::var(format!("CC_{target_underscore}")).is_ok()
+        || env::var("TARGET_CC").is_ok()
+        || env::var("CC").is_ok()
+    {
+        return;
+    }
+
+    let variant = match env::var("CARGO_CFG_TARGET_ARCH").unwrap().as_str() {
+        "aarch64" => "gcc_ntoaarch64le",
+        "x86_64" => "gcc_ntox86_64",
+        arch => panic!("Unsupported QNX target architecture: {arch}"),
+    };
+    build.compiler("qcc");
+    build.flag(format!("-V{variant}"));
 }
 
 pub fn configure_builder(builder: bindgen::Builder) -> bindgen::Builder {
