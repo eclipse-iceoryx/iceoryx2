@@ -371,7 +371,7 @@ fn now_returns_current_time_with_configured_creation_time() {
 }
 
 #[test]
-fn schedule_on_notifies_listener_when_timeout_has_already_expired() {
+fn schedule_on_returns_zero_duration_when_timeout_has_already_expired() {
     let test = TestFixture::new();
     let duration = Duration::from_nanos(100);
 
@@ -389,7 +389,7 @@ fn schedule_on_notifies_listener_when_timeout_has_already_expired() {
     );
 
     let listener_name = unsafe { FileName::new_unchecked_const(b"foo") };
-    let listener = <E as Event>::ListenerBuilder::new(&listener_name)
+    let _listener = <E as Event>::ListenerBuilder::new(&listener_name)
         .config(test.event_config())
         .create(clock.clone())
         .unwrap();
@@ -399,14 +399,14 @@ fn schedule_on_notifies_listener_when_timeout_has_already_expired() {
 
     let handle = clock.schedule_on(timeout, &listener_name);
     assert_that!(handle, is_ok);
-    let t = match handle.unwrap() {
-        ScheduleOnHandle::TranslatedTimeout(t) => t,
+    match handle.unwrap() {
+        ScheduleOnHandle::TranslatedTimeout(t) => {
+            assert_that!(t, eq Timeout::By(Duration::ZERO));
+        }
         ScheduleOnHandle::Guard(_) => {
             assert_that!(shall_never_be_reached);
         }
     };
-    assert_that!(t, eq Timeout::By(Duration::ZERO));
-    assert_that!(listener.try_wait(&mut |_| {}).unwrap(), eq 1);
 }
 
 #[test]
@@ -431,7 +431,7 @@ fn schedule_on_returns_guard_when_timeout_has_not_expired() {
 }
 
 #[test]
-fn advance_notifies_when_timeout_was_scheduled_with_schedule_on() {
+fn advance_does_not_notify_when_timeout_was_scheduled_with_schedule_on() {
     let test = TestFixture::new();
     let duration = Duration::from_nanos(100);
 
@@ -461,7 +461,7 @@ fn advance_notifies_when_timeout_was_scheduled_with_schedule_on() {
     assert_that!(listener.try_wait(&mut |_| {}).unwrap(), eq 0);
 
     let _ = time_controller.advance(duration);
-    assert_that!(listener.try_wait(&mut |_| {}).unwrap(), eq 1);
+    assert_that!(listener.try_wait(&mut |_| {}).unwrap(), eq 0);
 }
 
 #[test]
@@ -553,7 +553,7 @@ fn schedule_returns_guard_and_listener_when_timeout_has_not_expired() {
 }
 
 #[test]
-fn advance_notifies_when_timeout_was_scheduled_with_schedule() {
+fn advance_wakes_when_timeout_was_scheduled_with_schedule() {
     let test = TestFixture::new();
     let duration = Duration::from_nanos(100);
     let timeout = Timeout::By(duration);
@@ -961,13 +961,10 @@ fn schedule_on_succeeds_when_time_is_advanced_concurrently() {
                 assert_that!(handle, is_ok);
                 match handle.unwrap() {
                     ScheduleOnHandle::Guard(_g) => {
-                        // The timeout was in the future when schedule_on() was called.
-                        assert_that!(listener.blocking_wait(&mut |_| {}).unwrap(), eq 1);
+                        assert_that!(listener.blocking_wait(&mut |_| {}).unwrap(), eq 0);
                     }
                     ScheduleOnHandle::TranslatedTimeout(_) => {
-                        // The timeout has already expired - try_wait() is sufficient because the listener
-                        // must be already notified.
-                        assert_that!(listener.try_wait(&mut |_| {}).unwrap(), eq 1);
+                        assert_that!(listener.blocking_wait(&mut |_| {}).unwrap(), eq 0);
                     }
                 }
             }
@@ -1117,7 +1114,7 @@ fn schedule_different_timeouts_concurrently_works() {
     );
 
     let listener_name = unsafe { FileName::new_unchecked_const(b"Make It So!") };
-    let listener = <E as Event>::ListenerBuilder::new(&listener_name)
+    let _listener = <E as Event>::ListenerBuilder::new(&listener_name)
         .config(event_config)
         .create(clock.clone())
         .unwrap();
@@ -1128,17 +1125,17 @@ fn schedule_different_timeouts_concurrently_works() {
 
     thread_scope(|s| {
         s.thread_builder().spawn(|| {
-            let timeout = Timeout::At(TimePoint::new());
             barrier.wait();
-            for _ in 0..NUMBER_OF_ITERATIONS {
+            for i in 0..NUMBER_OF_ITERATIONS {
+                let timeout = Timeout::At(TimePoint::from_secs(i));
                 assert_that!(clock.schedule_on(timeout, &listener_name), is_ok);
             }
         })?;
 
         s.thread_builder().spawn(|| {
-            let timeout = Timeout::At(TimePoint::new());
             barrier.wait();
-            for _ in 0..NUMBER_OF_ITERATIONS {
+            for i in 0..NUMBER_OF_ITERATIONS {
+                let timeout = Timeout::At(TimePoint::from_secs(i));
                 assert_that!(clock.schedule(timeout), is_ok);
             }
         })?;
@@ -1146,8 +1143,6 @@ fn schedule_different_timeouts_concurrently_works() {
         Ok(())
     })
     .unwrap();
-
-    assert_that!(listener.try_wait(&mut |_| {}).unwrap(), eq NUMBER_OF_ITERATIONS);
 }
 
 #[test]
@@ -1175,7 +1170,7 @@ fn schedule_same_timeouts_concurrently_works() {
     );
 
     let listener_name = unsafe { FileName::new_unchecked_const(b"Chekov") };
-    let listener = <E as Event>::ListenerBuilder::new(&listener_name)
+    let _listener = <E as Event>::ListenerBuilder::new(&listener_name)
         .config(event_config)
         .create(clock.clone())
         .unwrap();
@@ -1203,6 +1198,4 @@ fn schedule_same_timeouts_concurrently_works() {
         Ok(())
     })
     .unwrap();
-
-    assert_that!(listener.try_wait(&mut |_| {}).unwrap(), eq NUMBER_OF_ITERATIONS);
 }

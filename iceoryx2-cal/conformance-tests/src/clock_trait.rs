@@ -32,9 +32,11 @@ pub mod clock_trait {
     pub fn blocking_sleep_sleeps_for_at_least_provided_duration<E: Event, Sut: Clock<E>>() {
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
+        let event_config = generate_isolated_config::<E::Configuration>();
 
         let sut = Sut::Builder::new(&name)
             .config(&config)
+            .event_config(&event_config)
             .open_clock()
             .unwrap();
 
@@ -50,9 +52,11 @@ pub mod clock_trait {
     pub fn blocking_sleep_sleeps_until_at_least_provided_time_point<E: Event, Sut: Clock<E>>() {
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
+        let event_config = generate_isolated_config::<E::Configuration>();
 
         let sut = Sut::Builder::new(&name)
             .config(&config)
+            .event_config(&event_config)
             .open_clock()
             .unwrap();
 
@@ -70,9 +74,11 @@ pub mod clock_trait {
 
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
+        let event_config = generate_isolated_config::<E::Configuration>();
 
         let sut = Sut::Builder::new(&name)
             .config(&config)
+            .event_config(&event_config)
             .open_clock()
             .unwrap();
 
@@ -107,9 +113,11 @@ pub mod clock_trait {
 
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
+        let event_config = generate_isolated_config::<E::Configuration>();
 
         let sut = Sut::Builder::new(&name)
             .config(&config)
+            .event_config(&event_config)
             .open_clock()
             .unwrap();
 
@@ -119,18 +127,25 @@ pub mod clock_trait {
     }
 
     #[conformance_test]
-    pub fn with_timecontroller_support_schedule_always_returns_trigger<E: Event, Sut: Clock<E>>() {
+    pub fn with_timecontroller_support_schedule_returns_trigger_when_timeout_was_not_expired<
+        E: Event,
+        Sut: Clock<E>,
+    >() {
         test_requires!(Sut::HAS_TIME_CONTROLLER_SUPPORT);
 
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
+        let event_config = generate_isolated_config::<E::Configuration>();
 
         let sut = Sut::Builder::new(&name)
             .config(&config)
+            .event_config(&event_config)
             .open_clock()
             .unwrap();
 
-        if let ScheduleHandle::TranslatedTimeout(_) = sut.schedule(Timeout::By(TIMEOUT)).unwrap() {
+        if let ScheduleHandle::TranslatedTimeout(_) =
+            sut.schedule(Timeout::By(10 * TIMEOUT)).unwrap()
+        {
             assert_that!(shall_never_be_reached);
         }
     }

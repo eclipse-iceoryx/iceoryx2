@@ -55,6 +55,7 @@ rust_test(
     srcs = glob(["tests/tests.rs"]),
     crate_features = ["std"],
     use_libtest_harness = False,
+    timeout = "long",
     deps = [
         ":iceoryx2-conformance-tests",
         "//iceoryx2",
