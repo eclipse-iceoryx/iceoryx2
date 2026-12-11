@@ -48,6 +48,11 @@
 * [#320](https://github.com/eclipse-iceoryx/iceoryx2/issues/320) Fix sending FDs with unix domain sockets
 * [#1181](https://github.com/eclipse-iceoryx/iceoryx2/issues/1181) Fix large shared memory demand for 32-bit Windows applications
 * [#1515](https://github.com/eclipse-iceoryx/iceoryx2/issues/1515) Update dependencies in zenoh: rustls-webpki from 0.103.13 to 0.103.16, webpki-roots and webpki-roots-certs from 1.0.7 to 1.0.10
+* [#1992](https://github.com/eclipse-iceoryx/iceoryx2/issues/1992) Support the QNX 8.0 targets of current Rust (`target_os = "qnx"`)
+* [#1992](https://github.com/eclipse-iceoryx/iceoryx2/issues/1992) Generate the QNX bindings and build the C helpers with `qcc` when cross-compiling
+* [#1992](https://github.com/eclipse-iceoryx/iceoryx2/issues/1992) Use an 8mb default thread stack when the stack limit is unlimited
+* [#1992](https://github.com/eclipse-iceoryx/iceoryx2/issues/1992) Keep `FileDescriptorSet` within `FD_SETSIZE` and raise `FD_SETSIZE` to 1024 on QNX
+* [#1992](https://github.com/eclipse-iceoryx/iceoryx2/issues/1992) Limit unix domain socket paths to the size of `sun_path` (104 bytes on QNX)
 * [#2018](https://github.com/eclipse-iceoryx/iceoryx2/issues/2018) Return `InvalidListenerKey` instead of panicking when notifying with a listener key whose index exceeds the service capacity
 * [#2028](https://github.com/eclipse-iceoryx/iceoryx2/issues/2028) Support services with a custom payload alignment in the link
 * [#2035](https://github.com/eclipse-iceoryx/iceoryx2/issues/2035) Loan samples, requests and responses without a heap allocation
