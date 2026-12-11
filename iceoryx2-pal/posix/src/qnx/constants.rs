@@ -196,7 +196,8 @@ pub const MSG_NOSIGNAL: int = crate::internal::MSG_NOSIGNAL as _;
 pub const SCM_MAX_FD: u32 = 253;
 pub const SCM_RIGHTS: int = crate::internal::SCM_RIGHTS as _;
 pub const SOL_SOCKET: int = crate::internal::SOL_SOCKET as _;
-pub const SUN_PATH_LEN: usize = 108;
+// sys/un.h on QNX: char sun_path[SUNPATHLEN] with SUNPATHLEN = 104
+pub const SUN_PATH_LEN: usize = 104;
 pub const SA_DATA_LEN: usize = 14;
 
 pub const S_IFMT: mode_t = crate::internal::S_IFMT as _;
