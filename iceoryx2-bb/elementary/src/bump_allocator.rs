@@ -36,7 +36,7 @@
 //! let mut memory = allocator.allocate(layout).unwrap();
 //! ```
 
-use core::{fmt::Display, ptr::NonNull};
+use core::{alloc::Layout, fmt::Display, ptr::NonNull};
 
 use crate::math::align;
 use crate::sync_pointer::SyncPointer;
@@ -52,7 +52,7 @@ pub use iceoryx2_bb_elementary_traits::allocator::{Allocate, AllocationError};
 #[repr(C)]
 pub struct BumpAllocator {
     pub(crate) start: SyncPointer<u8>,
-    addr_next_free_memory: AtomicUsize,
+    next_free_offset: AtomicUsize,
     full_memory_size: usize,
 }
 
@@ -64,7 +64,7 @@ impl Display for BumpAllocator {
             f,
             "BumpAllocator {{ start: {:?}, current_position: {}, size: {} }}",
             self.start,
-            self.addr_next_free_memory
+            self.next_free_offset
                 .load(core::sync::atomic::Ordering::Relaxed),
             self.full_memory_size,
         )
@@ -75,7 +75,7 @@ impl BumpAllocator {
     pub fn new(start: NonNull<u8>, full_memory_size: usize) -> Self {
         Self {
             start: SyncPointer::new(start.as_ptr()),
-            addr_next_free_memory: AtomicUsize::new(0),
+            next_free_offset: AtomicUsize::new(0),
             full_memory_size,
         }
     }
@@ -85,7 +85,7 @@ impl BumpAllocator {
     }
 
     pub fn used_space(&self) -> usize {
-        self.addr_next_free_memory.load(Ordering::Relaxed)
+        self.next_free_offset.load(Ordering::Relaxed)
     }
 
     pub fn free_space(&self) -> usize {
@@ -104,12 +104,12 @@ impl BumpAllocator {
     /// * ensure that all previously allocated memory is no longer in use after this call
     ///
     pub unsafe fn reset(&self) {
-        self.addr_next_free_memory.store(0, Ordering::Relaxed);
+        self.next_free_offset.store(0, Ordering::Relaxed);
     }
 }
 
 fn allocation_end(offset: usize, size: usize, capacity: usize) -> Option<usize> {
-    let end = offset + size;
+    let end = offset.checked_add(size)?;
     (end <= capacity).then_some(end)
 }
 
@@ -117,77 +117,77 @@ fn allocation_bounds(
     base: usize,
     capacity: usize,
     used: usize,
-    size: usize,
-    alignment: usize,
+    layout: Layout,
 ) -> Option<(usize, usize)> {
     let address = base.checked_add(used)?;
     // Layout alignments are powers of two. Clearing the low bits gives the
     // largest aligned address that fits in usize.
-    let last_aligned_address = usize::MAX & !(alignment - 1);
+    let last_aligned_address = !(layout.align() - 1);
     if address > last_aligned_address {
         return None;
     }
 
-    let offset = align(address, alignment) - base;
-    let end = allocation_end(offset, size, capacity)?;
+    let offset = align(address, layout.align()) - base;
+    let end = allocation_end(offset, layout.size(), capacity)?;
     Some((offset, end))
 }
 
 impl Allocate<NonNull<u8>> for BumpAllocator {
     fn allocate(&self, layout: core::alloc::Layout) -> Result<NonNull<u8>, AllocationError> {
         let msg = "Unable to allocate chunk with";
-        let mut next_aligned_free_address;
+        let mut aligned_offset;
 
         if layout.size() == 0 {
             fail!(from self, with AllocationError::SizeIsZero,
                 "{} {:?} since the requested size was zero.", msg, layout);
         }
         let start = self.start.as_ptr() as usize;
-        let mut current_addr_next_free_memory = self
-            .addr_next_free_memory
+        let mut next_free_offset = self
+            .next_free_offset
             .load(core::sync::atomic::Ordering::Relaxed);
 
         loop {
-            let Some((offset, end)) = allocation_bounds(
-                start,
-                self.full_memory_size,
-                current_addr_next_free_memory,
-                layout.size(),
-                layout.align(),
-            ) else {
+            let Some((offset, end)) =
+                allocation_bounds(start, self.full_memory_size, next_free_offset, layout)
+            else {
                 fail!(from self, with AllocationError::OutOfMemory,
                     "{} {:?} since there is not enough memory available.", msg, layout);
             };
-            next_aligned_free_address = offset;
-            match self.addr_next_free_memory.compare_exchange_weak(
-                current_addr_next_free_memory,
+            aligned_offset = offset;
+            match self.next_free_offset.compare_exchange_weak(
+                next_free_offset,
                 end,
                 core::sync::atomic::Ordering::Relaxed,
                 core::sync::atomic::Ordering::Relaxed,
             ) {
                 Ok(_) => break,
-                Err(v) => current_addr_next_free_memory = v,
+                Err(v) => next_free_offset = v,
             }
         }
 
-        Ok(unsafe {
-            NonNull::new_unchecked(
-                self.start
-                    .as_ptr()
-                    .cast_mut()
-                    .add(next_aligned_free_address),
-            )
-        })
+        Ok(unsafe { NonNull::new_unchecked(self.start.as_ptr().cast_mut().add(aligned_offset)) })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::allocation_bounds;
+    use core::alloc::Layout;
 
     #[test]
     fn allocation_can_start_at_the_last_aligned_address() {
-        assert_eq!(allocation_bounds(usize::MAX - 3, 1, 0, 1, 4), Some((0, 1)));
+        const SIZE: usize = 1;
+        const ALIGNMENT: usize = 4;
+        // The largest multiple of ALIGNMENT that fits in usize.
+        const LAST_ALIGNED_ADDRESS: usize = usize::MAX - (ALIGNMENT - 1);
+        const CAPACITY: usize = SIZE;
+        const USED: usize = 0;
+        let layout = Layout::from_size_align(SIZE, ALIGNMENT).unwrap();
+
+        assert_eq!(
+            allocation_bounds(LAST_ALIGNED_ADDRESS, CAPACITY, USED, layout),
+            Some((0, SIZE))
+        );
     }
 }
 
@@ -235,7 +235,8 @@ mod verification {
         let address = base + used;
         let padding = alignment_padding(address, alignment);
         kani::assume(padding > usize::MAX - address);
-        assert!(allocation_bounds(base, capacity, used, size, alignment).is_none());
+        let layout = Layout::from_size_align(size, alignment).unwrap();
+        assert!(allocation_bounds(base, capacity, used, layout).is_none());
     }
 
     #[kani::proof]
@@ -282,9 +283,7 @@ mod verification {
         assert!(allocator.total_space() == capacity);
         assert!(allocator.free_space() == capacity);
 
-        allocator
-            .addr_next_free_memory
-            .store(used, Ordering::Relaxed);
+        allocator.next_free_offset.store(used, Ordering::Relaxed);
         assert!(allocator.used_space() == used);
         assert!(allocator.free_space() == capacity - used);
         assert!(allocator.start_address() == start.as_ptr());
