@@ -49,7 +49,7 @@ def create_unbounded_data(builder, data):
 SCHEMA_DIRECTORY = (
     Path(__file__).resolve().parents[4]
     / "iceoryx2-bb"
-    / "flatbuffers-generated"
+    / "flatbuffers-generated-support-files"
     / "schema"
 )
 

@@ -30,6 +30,6 @@ iceoryx2-log = { workspace = true }
 serde = { workspace = true }
 
 [dev-dependencies]
-iceoryx2-bb-flatbuffers-generated = { workspace = true, features = ["std"] }
+iceoryx2-bb-flatbuffers-generated-support-files = { workspace = true, features = ["std"] }
 iceoryx2-bb-posix = { workspace = true, features = ["std"] }
 iceoryx2-bb-testing = { workspace = true }

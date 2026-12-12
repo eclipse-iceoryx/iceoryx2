@@ -25,7 +25,6 @@ rust_library(
         "src/**/*.rs",
         "binding/*.rs",
     ]),
-    compile_data = glob(["schema/*.bfbs"]),
     crate_features = select({
         "//:cfg_feature_std": [
             "std",

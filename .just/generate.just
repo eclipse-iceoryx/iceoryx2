@@ -165,15 +165,18 @@ _generate-flatbuffers-bindings out:
     set -euo pipefail
 
     cd "{{justfile_directory()}}"
-    GENERATED_DIR=$(just _path-in-tree "{{ICEORYX2_BB_FLATBUFFERS_GENERATED_DIR}}")
+    GENERATED_DIR=$(just _path-in-tree "{{ICEORYX2_BB_FLATBUFFERS_GENERATED_SUPPORT_FILES_DIR}}")
+    REFLECTION_DIR=$(just _path-in-tree "{{ICEORYX2_BB_FLATBUFFERS_GENERATED_DIR}}")
     git ls-files -- '*_generated.rs' | while read -r BINDINGS; do
         DIRECTORY=$(dirname "$BINDINGS")
         NAME=$(basename "$BINDINGS" _generated.rs)
         SCHEMA_DIRECTORY="$DIRECTORY"
-        if [ "$DIRECTORY" = "$GENERATED_DIR/binding" ]; then
+        if [ "$DIRECTORY" = "$REFLECTION_DIR/binding" ]; then
             if [ "$NAME" = "reflection" ]; then
                 continue
             fi
+        fi
+        if [ "$DIRECTORY" = "$GENERATED_DIR/binding" ]; then
             SCHEMA_DIRECTORY="$GENERATED_DIR/schema"
         fi
         if [ ! -f "$SCHEMA_DIRECTORY/$NAME.fbs" ]; then
@@ -194,7 +197,7 @@ _generate-flatbuffers-python out:
     HEADER=$(head -n 11 "{{ICEORYX2_FFI_PYTHON_FLATBUFFER_TYPES_DIR}}/__init__.py")
     PACKAGE_DIR="{{out}}/$(just _path-in-tree "{{ICEORYX2_FFI_PYTHON_FLATBUFFER_TYPES_DIR}}")"
 
-    cd "{{ICEORYX2_BB_FLATBUFFERS_GENERATED_DIR}}/schema"
+    cd "{{ICEORYX2_BB_FLATBUFFERS_GENERATED_SUPPORT_FILES_DIR}}/schema"
     SCHEMAS=$(grep -l '^namespace Testing;' ./*.fbs)
     "$FLATC" -o "$PACKAGE_DIR" --python --gen-onefile $SCHEMAS
 

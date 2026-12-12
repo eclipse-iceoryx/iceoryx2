@@ -11,7 +11,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 use iceoryx2_bb_flatbuffers::{SchemaError, root_type_name};
-use iceoryx2_bb_flatbuffers_generated::schema::testing as schema;
+use iceoryx2_bb_flatbuffers_generated_support_files::schema::testing as schema;
 use iceoryx2_bb_testing::assert_that;
 use iceoryx2_bb_testing_macros::test;
 

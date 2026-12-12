@@ -316,7 +316,7 @@ mod tests {
     use iceoryx2::service::marker::Flatbuffer;
 
     use iceoryx2::constants::MAX_TYPE_NAME_LENGTH;
-    use iceoryx2_bb_flatbuffers_generated::schema::testing as schema;
+    use iceoryx2_bb_flatbuffers_generated_support_files::schema::testing as schema;
     use iceoryx2_bb_testing::assert_that;
 
     #[test]
