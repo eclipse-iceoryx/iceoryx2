@@ -132,7 +132,7 @@ _generate-flatbuffers-reflection version out:
     trap 'rm -rf "$SCHEMA"' EXIT
 
     just _download reflection.fbs "{{version}}" "$SCHEMA/reflection.fbs"
-    GENERATED_DIR=$(just _path-in-tree "{{ICEORYX2_BB_FLATBUFFERS_GENERATED_DIR}}")
+    GENERATED_DIR=$(just _path-in-tree "{{ICEORYX2_BB_FLATBUFFERS_GENERATED_REFLECTION_DIR}}")
 
     cd "$SCHEMA"
     "$FLATC" -o "{{out}}/$GENERATED_DIR/binding" --rust reflection.fbs
@@ -166,7 +166,7 @@ _generate-flatbuffers-bindings out:
 
     cd "{{justfile_directory()}}"
     GENERATED_DIR=$(just _path-in-tree "{{ICEORYX2_BB_FLATBUFFERS_GENERATED_SUPPORT_FILES_DIR}}")
-    REFLECTION_DIR=$(just _path-in-tree "{{ICEORYX2_BB_FLATBUFFERS_GENERATED_DIR}}")
+    REFLECTION_DIR=$(just _path-in-tree "{{ICEORYX2_BB_FLATBUFFERS_GENERATED_REFLECTION_DIR}}")
     git ls-files -- '*_generated.rs' | while read -r BINDINGS; do
         DIRECTORY=$(dirname "$BINDINGS")
         NAME=$(basename "$BINDINGS" _generated.rs)

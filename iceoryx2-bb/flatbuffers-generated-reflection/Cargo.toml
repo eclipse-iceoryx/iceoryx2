@@ -1,5 +1,5 @@
 [package]
-name = "iceoryx2-bb-flatbuffers-generated"
+name = "iceoryx2-bb-flatbuffers-generated-reflection"
 description = "iceoryx2: [internal] code and schemas generated with flatc for the flatbuffers version in use"
 categories = { workspace = true }
 edition = { workspace = true }
