@@ -102,3 +102,8 @@ pub unsafe fn fchown(fd: int, owner: uid_t, group: gid_t) -> int {
 pub unsafe fn fsync(fd: int) -> int {
     unimplemented!("fsync")
 }
+
+/// Atomically publish a file without replacing an existing destination.
+pub unsafe fn rename_noreplace(oldpath: *const c_char, newpath: *const c_char) -> int {
+    unimplemented!("rename_noreplace")
+}

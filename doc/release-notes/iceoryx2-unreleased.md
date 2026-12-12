@@ -84,6 +84,8 @@
 * [#2288](https://github.com/eclipse-iceoryx/iceoryx2/issues/2288) Fix data race in `SafelyOverflowingIndexQueue`
 * [#2302](https://github.com/eclipse-iceoryx/iceoryx2/issues/2302) Remove a service only once when several processes close it at the same time
 
+* [#2338](https://github.com/eclipse-iceoryx/iceoryx2/issues/2338) Publish initialized static service files atomically and return a cleanup error for stale liveness observations
+
 ### Refactoring
 
 <!--

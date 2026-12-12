@@ -29,6 +29,7 @@ iceoryx2-bb-posix = { workspace = true, features = ["std"] }
 flatbuffers = { workspace = true }
 
 [dev-dependencies]
+serde_json = { workspace = true }
 clap = { workspace = true }
 example-custom-service = { path = "rust/service_types_customization/custom_service" }
 iceoryx2-services-discovery = { workspace = true, features = ["std"] }
@@ -320,3 +321,7 @@ path = "rust/simulation_clock/time_controller.rs"
 [[example]]
 name = "user_trigger"
 path = "rust/user_trigger/user_trigger.rs"
+
+[[example]]
+name = "ipc_startup_stress_child"
+path = "rust/ipc_startup_stress/child.rs"

@@ -802,8 +802,11 @@ impl<Service: service::Service> DeadNodeView<Service> {
                     "{} due to an internal error while acquiring monitoring cleaner.", msg);
             }
             Err(MonitoringCreateCleanerError::InstanceStillAlive) => {
-                fatal_panic!(from self,
-                        "This should never happen! {} since the Node is still alive.", msg);
+                // Monitoring can change between listing a dead node and acquiring
+                // its cleaner, for example during concurrent Windows lock probes.
+                // Never clean a node whose liveness cannot be confirmed.
+                fail!(from self, with NodeCleanupFailure::InternalError,
+                    "{} since the monitor now reports that the node is still alive; skipping cleanup.", msg);
             }
         }
     }
@@ -1946,5 +1949,46 @@ impl NodeBuilder {
                     "{msg} due to an unknown failure while creating the node details file {:?}.", e);
             }
         }
+    }
+}
+
+#[cfg(all(test, feature = "std"))]
+mod cleanup_liveness_tests {
+    use super::*;
+    #[test]
+    fn stale_dead_view_does_not_panic_or_remove_a_live_node() {
+        let mut config = Config::default();
+        config.global.prefix =
+            FileName::new(format!("iox2_cleanup_liveness_{}_", std::process::id()).as_bytes())
+                .unwrap();
+        let node = NodeBuilder::new()
+            .config(&config)
+            .create::<crate::service::ipc::Service>()
+            .unwrap();
+        let mut view = None;
+        Node::<crate::service::ipc::Service>::list(&config, |state| {
+            if let NodeState::Alive(alive) = state {
+                if alive.id() == node.id() {
+                    view = Some(alive);
+                }
+            }
+            CallbackProgression::Continue
+        })
+        .unwrap();
+        // A stale monitor snapshot must be revalidated before touching resources.
+        let stale = DeadNodeView(view.expect("live node must be listed"));
+        assert_eq!(
+            stale.try_remove_stale_resources(),
+            Err(NodeCleanupFailure::InternalError)
+        );
+        let mut still_alive = false;
+        Node::<crate::service::ipc::Service>::list(&config, |state| {
+            if let NodeState::Alive(alive) = state {
+                still_alive |= alive.id() == node.id();
+            }
+            CallbackProgression::Continue
+        })
+        .unwrap();
+        assert!(still_alive);
     }
 }
