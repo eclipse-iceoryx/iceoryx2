@@ -25,12 +25,6 @@ rust_library(
         "src/**/*.rs",
         "binding/*.rs",
     ]),
-    crate_features = select({
-        "//:cfg_feature_std": [
-            "std",
-        ],
-        "//conditions:default": [],
-    }),
     deps = [
         "@crate_index//:flatbuffers",
     ],

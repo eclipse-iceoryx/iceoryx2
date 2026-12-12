@@ -18,7 +18,6 @@ default = []
 std = [
   "iceoryx2-bb-container/std",
   "iceoryx2-bb-flatbuffers/std",
-  "iceoryx2-bb-flatbuffers-generated-support-files/std",
   "iceoryx2-bb-loggers/std",
   "iceoryx2-bb-memory/std",
   "iceoryx2-bb-posix/std",

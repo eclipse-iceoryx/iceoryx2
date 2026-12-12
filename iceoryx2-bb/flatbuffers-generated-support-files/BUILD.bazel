@@ -26,12 +26,6 @@ rust_library(
         "binding/*.rs",
     ]),
     compile_data = glob(["schema/*.bfbs"]),
-    crate_features = select({
-        "//:cfg_feature_std": [
-            "std",
-        ],
-        "//conditions:default": [],
-    }),
     deps = [
         "@crate_index//:flatbuffers",
     ],
