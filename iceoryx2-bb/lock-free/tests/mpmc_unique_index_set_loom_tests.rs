@@ -19,6 +19,7 @@ extern crate iceoryx2_bb_loggers;
 
 use core::{mem::MaybeUninit, ptr::NonNull};
 
+use iceoryx2_bb_concurrency::atomic::{AtomicUsize, Ordering};
 use iceoryx2_bb_elementary::bump_allocator::BumpAllocator;
 use iceoryx2_bb_elementary_traits::relocatable_container::RelocatableContainer;
 use iceoryx2_bb_lock_free::mpmc::unique_index_set::{FixedSizeUniqueIndexSet, UniqueIndexSet};
@@ -27,7 +28,6 @@ use iceoryx2_bb_lock_free::mpmc::unique_index_set_enums::{
 };
 use iceoryx2_bb_testing::assert_that;
 use loom::sync::Arc;
-use loom::sync::atomic::{AtomicUsize, Ordering};
 use loom::thread;
 
 #[test]
