@@ -12,6 +12,10 @@
 
 //! File based implementation of [`StaticStorage`].
 //!
+//! `create` initializes a private file and publishes it atomically without
+//! replacing an existing storage. Explicit `create_locked` reservations remain
+//! visible before initialization and retain their reservation semantics.
+//!
 //! # Example
 //!
 //! ```
@@ -486,10 +490,59 @@ impl crate::named_concept::NamedConceptBuilder<Storage> for Builder {
     }
 }
 
+impl Builder {
+    fn create_staging_storage(&self) -> Result<Locked, StaticStorageCreateError> {
+        let id = iceoryx2_bb_posix::unique_system_id::UniqueSystemId::new()
+            .map_err(|_| StaticStorageCreateError::InternalError)?;
+        let name = FileName::new(format!("{id}").as_bytes())
+            .map_err(|_| StaticStorageCreateError::InternalError)?;
+        let config = self
+            .config
+            .clone()
+            .suffix(&FileName::new(b".creation_tmp").unwrap());
+        Builder::new(&name)
+            .config(&config)
+            .has_ownership(true)
+            .create_locked()
+    }
+}
+
 impl crate::static_storage::StaticStorageBuilder<Storage> for Builder {
     fn has_ownership(mut self, value: bool) -> Self {
         self.has_ownership = value;
         self
+    }
+
+    fn create(self, contents: &[u8]) -> Result<Storage, StaticStorageCreateError> {
+        // Do not expose the reserved final name before its contents and final
+        // permissions are complete. A creator killed during initialization can
+        // leave only a private staging file, never a permanently locked service.
+        let temporary = self
+            .create_staging_storage()?
+            .unlock(contents)
+            .map_err(|_| StaticStorageCreateError::Write)?;
+        let source = temporary.config.path_for(&temporary.name);
+        let destination = self.config.path_for(&self.storage_name);
+        match File::publish(&source, &destination) {
+            Ok(()) => (),
+            Err(FileCreationError::FileAlreadyExists) => {
+                return Err(StaticStorageCreateError::AlreadyExists);
+            }
+            Err(FileCreationError::InsufficientPermissions) => {
+                return Err(StaticStorageCreateError::InsufficientPermissions);
+            }
+            Err(FileCreationError::Interrupt) => return Err(StaticStorageCreateError::Interrupt),
+            Err(_) => return Err(StaticStorageCreateError::InternalError),
+        }
+        temporary.release_ownership();
+        Ok(Storage {
+            name: self.storage_name,
+            config: self.config,
+            has_ownership: AtomicBool::new(self.has_ownership),
+            view: StorageView {
+                content: contents.to_vec(),
+            },
+        })
     }
 
     fn create_locked(self) -> Result<Locked, StaticStorageCreateError> {
@@ -644,5 +697,65 @@ impl crate::static_storage::StaticStorageBuilder<Storage> for Builder {
                 });
             }
         }
+    }
+}
+
+#[cfg(all(test, feature = "std"))]
+mod atomic_creation_tests {
+    use super::*;
+    fn config() -> Configuration {
+        let id = iceoryx2_bb_posix::unique_system_id::UniqueSystemId::new().unwrap();
+        Configuration::default().prefix(&FileName::new(format!("atomic_{id}_").as_bytes()).unwrap())
+    }
+    #[test]
+    fn abandoned_staging_file_never_reserves_the_public_name() {
+        let config = config();
+        let name = FileName::new(b"service").unwrap();
+        let builder = Builder::new(&name).config(&config);
+        let mut staging = builder.create_staging_storage().unwrap();
+        staging.file.write(b"incomplete configuration").unwrap();
+        staging.file.sync_all().unwrap();
+        let staging_name = staging.static_storage.name;
+        let staging_config = staging.static_storage.config.clone();
+        staging.abandon();
+        assert!(Storage::list_cfg(&config).unwrap().is_empty());
+        assert_eq!(
+            Builder::new(&name)
+                .config(&config)
+                .open(Duration::ZERO)
+                .unwrap_err(),
+            StaticStorageOpenError::DoesNotExist
+        );
+        let storage = builder.create(b"complete configuration").unwrap();
+        let mut bytes = vec![0; storage.len() as usize];
+        storage.read(&mut bytes).unwrap();
+        assert_eq!(bytes, b"complete configuration");
+        // Remove only the private resource deliberately abandoned by this test.
+        assert!(unsafe { Storage::remove_cfg(&staging_name, &staging_config) }.unwrap());
+    }
+    #[test]
+    fn publishing_does_not_replace_an_existing_storage() {
+        let config = config();
+        let name = FileName::new(b"service").unwrap();
+        let first = Builder::new(&name)
+            .config(&config)
+            .create(b"winner")
+            .unwrap();
+        assert_eq!(
+            Builder::new(&name)
+                .config(&config)
+                .create(b"loser")
+                .unwrap_err(),
+            StaticStorageCreateError::AlreadyExists
+        );
+        let opened = Builder::new(&name)
+            .config(&config)
+            .has_ownership(false)
+            .open(Duration::ZERO)
+            .unwrap();
+        let mut bytes = vec![0; opened.len() as usize];
+        opened.read(&mut bytes).unwrap();
+        assert_eq!(bytes, b"winner");
+        drop(first);
     }
 }

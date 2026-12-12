@@ -110,3 +110,16 @@ mod internal {
         pub fn kinfo_getproc(pid: libc::c_int) -> *mut libc::kinfo_proc;
     }
 }
+
+/// Atomically publish a file without replacing an existing destination.
+pub unsafe fn rename_noreplace(oldpath: *const c_char, newpath: *const c_char) -> int {
+    unsafe {
+        if libc::link(oldpath, newpath) != 0 {
+            return -1;
+        }
+        // Publication has succeeded. A failed unlink leaves only a private
+        // staging name; it must not make the caller delete the published file.
+        let _ = libc::unlink(oldpath);
+        0
+    }
+}

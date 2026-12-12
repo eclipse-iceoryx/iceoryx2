@@ -694,7 +694,9 @@ impl<ServiceType: service::Service> BuilderWithServiceType<ServiceType> {
                     }
                 };
 
-                let static_config = match self.create_static_config_storage() {
+                let unlocked_static_details = match self
+                    .create_static_config_storage(serialized_service_config.as_slice())
+                {
                     Ok(c) => c,
                     Err(StaticStorageCreateError::Interrupt) => {
                         fail!(from self, with ServiceCreateError::Interrupt,
@@ -722,12 +724,6 @@ impl<ServiceType: service::Service> BuilderWithServiceType<ServiceType> {
                             "{} since the static service information could not be created due to an internal failure.", msg);
                     }
                 };
-
-                // the static config is the first thing that must be created, this signals to everyone, that
-                // this process is currently setting up the service
-                let unlocked_static_details = fail!(from self, when static_config.unlock(serialized_service_config.as_slice()),
-                            with ServiceCreateError::ServiceConfigCouldNotBeCreated,
-                            "{} since the configuration could not be written to the static storage.", msg);
 
                 // resources must be created before dynamic config, since the dynamic config controls who
                 // is able to connect. As long as it is not created, others will wait for the initialization.
@@ -1023,8 +1019,8 @@ impl<ServiceType: service::Service> BuilderWithServiceType<ServiceType> {
 
     fn create_static_config_storage(
         &self,
-    ) -> Result<<ServiceType::StaticStorage as StaticStorage>::Locked, StaticStorageCreateError>
-    {
+        contents: &[u8],
+    ) -> Result<ServiceType::StaticStorage, StaticStorageCreateError> {
         Ok(
             fail!(from self, when <<ServiceType::StaticStorage as StaticStorage>::Builder as NamedConceptBuilder<
                         ServiceType::StaticStorage,
@@ -1033,7 +1029,7 @@ impl<ServiceType: service::Service> BuilderWithServiceType<ServiceType> {
                         self.shared_node.config(),
                     ))
                     .has_ownership(true)
-                    .create_locked(),
+                    .create(contents),
                     "Failed to create static service information since the underlying static storage could not be created."),
         )
     }

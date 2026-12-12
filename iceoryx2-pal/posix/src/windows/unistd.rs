@@ -442,3 +442,15 @@ pub unsafe fn fsync(fd: int) -> int {
         }
     }
 }
+
+/// Atomically publish a file without replacing an existing destination.
+pub unsafe fn rename_noreplace(oldpath: *const c_char, newpath: *const c_char) -> int {
+    use windows_sys::Win32::{
+        Foundation::{ERROR_ALREADY_EXISTS, ERROR_FILE_EXISTS, FALSE},
+        Storage::FileSystem::MoveFileExA,
+    };
+    let (result, _) = unsafe {
+        win32call! { MoveFileExA(oldpath.cast(), newpath.cast(), 0), ignore ERROR_ALREADY_EXISTS, ERROR_FILE_EXISTS }
+    };
+    if result == FALSE { -1 } else { 0 }
+}

@@ -954,8 +954,24 @@ impl File {
         }
     }
 
-    /// Deletes a file. Returns true if the file existed and was removed and false if the
-    /// file did not exist.
+    /// Publishes a fully initialized file at a new name without replacing a
+    /// destination that another creator has already published. Both paths must
+    /// reside on the same file system. On success, the source name is removed
+    /// (or may remain as a harmless staging link if its removal fails on POSIX).
+    pub fn publish(source: &FilePath, destination: &FilePath) -> Result<(), FileCreationError> {
+        if unsafe { posix::rename_noreplace(source.as_c_str(), destination.as_c_str()) } == 0 {
+            return Ok(());
+        }
+        match Errno::get() {
+            Errno::EEXIST => Err(FileCreationError::FileAlreadyExists),
+            Errno::EACCES | Errno::EPERM => Err(FileCreationError::InsufficientPermissions),
+            Errno::EINTR => Err(FileCreationError::Interrupt),
+            Errno::ENOSPC => Err(FileCreationError::NoSpaceLeft),
+            error => Err(FileCreationError::UnknownError(error as i32)),
+        }
+    }
+
+    /// Deletes a file. Returns true if the file existed and was removed and false if it did not.
     pub fn remove(path: &FilePath) -> Result<bool, FileRemoveError> {
         let origin = "File::remove()";
         let msg = "Unable to remove file";
