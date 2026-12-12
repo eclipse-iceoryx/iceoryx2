@@ -12,8 +12,10 @@
 
 use clap::Parser;
 use iceoryx2::prelude::*;
-use iceoryx2_bb_flatbuffers_generated::binding::benchmark::{PayloadData, PayloadDataArgs};
-use iceoryx2_bb_flatbuffers_generated::schema::benchmark::PAYLOAD_DATA;
+use iceoryx2_bb_flatbuffers_generated_support_files::binding::benchmark::{
+    PayloadData, PayloadDataArgs,
+};
+use iceoryx2_bb_flatbuffers_generated_support_files::schema::benchmark::PAYLOAD_DATA;
 use iceoryx2_bb_posix::barrier::*;
 use iceoryx2_bb_posix::clock::Time;
 use iceoryx2_bb_posix::thread::ThreadBuilder;

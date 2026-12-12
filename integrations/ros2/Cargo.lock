@@ -641,6 +641,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "iceoryx2-bb-flatbuffers-generated-support-files"
+version = "0.10.999"
+dependencies = [
+ "flatbuffers",
+]
+
+[[package]]
 name = "iceoryx2-bb-linux"
 version = "0.10.999"
 dependencies = [
@@ -885,7 +892,7 @@ dependencies = [
  "flatbuffers",
  "iceoryx2",
  "iceoryx2-bb-flatbuffers",
- "iceoryx2-bb-flatbuffers-generated",
+ "iceoryx2-bb-flatbuffers-generated-support-files",
  "iceoryx2-bb-testing",
  "iceoryx2-bb-testing-macros",
  "iceoryx2-integrations-ros2-link-adapter",

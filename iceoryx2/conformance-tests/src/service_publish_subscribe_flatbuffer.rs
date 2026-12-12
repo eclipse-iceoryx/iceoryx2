@@ -31,10 +31,10 @@ pub mod service_publish_subscribe_flatbuffer {
     use iceoryx2::service::{__internal_payload_type_definition, Service, marker::Flatbuffer};
     use iceoryx2_bb_container::string::String as _;
     use iceoryx2_bb_elementary::allocation_strategy::AllocationStrategy;
-    use iceoryx2_bb_flatbuffers_generated::binding::testing::{
+    use iceoryx2_bb_flatbuffers_generated_support_files::binding::testing::{
         Entry, EntryArgs, UnboundedData, UnboundedDataArgs, root_as_unbounded_data,
     };
-    use iceoryx2_bb_flatbuffers_generated::schema::testing as schema;
+    use iceoryx2_bb_flatbuffers_generated_support_files::schema::testing as schema;
     use iceoryx2_bb_posix::config::TEST_DIRECTORY;
     use iceoryx2_bb_posix::testing::*;
     use iceoryx2_bb_testing::assert_that;

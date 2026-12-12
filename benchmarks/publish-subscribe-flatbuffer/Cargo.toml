@@ -15,7 +15,7 @@ workspace = true
 
 [dependencies]
 iceoryx2 = { workspace = true, features = ["std"] }
-iceoryx2-bb-flatbuffers-generated = { workspace = true, features = ["std"] }
+iceoryx2-bb-flatbuffers-generated-support-files = { workspace = true, features = ["std"] }
 iceoryx2-bb-loggers = { workspace = true, features = ["std", "console"] }
 iceoryx2-bb-posix = { workspace = true, features = ["std"] }
 

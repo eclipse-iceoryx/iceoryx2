@@ -79,6 +79,7 @@ SDK_CRATES_TO_IGNORE := `echo \
     iceoryx2-bb-elementary-tests-nostd              \
     iceoryx2-bb-elementary-traits-tests-common      \
     iceoryx2-bb-elementary-traits-tests-nostd       \
+    iceoryx2-bb-flatbuffers-generated-support-files \
     iceoryx2-bb-threadsafe-tests-common             \
     iceoryx2-bb-threadsafe-tests-nostd              \
     iceoryx2-bb-concurrency-tests-common            \

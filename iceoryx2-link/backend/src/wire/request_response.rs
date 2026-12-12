@@ -265,7 +265,7 @@ mod tests {
     use iceoryx2::service::port_factory::request_response::PortFactory;
     use iceoryx2::service::static_config::message_type_details::{TypeDetail, TypeVariant};
     use iceoryx2::testing::{generate_isolated_config, generate_service_name};
-    use iceoryx2_bb_flatbuffers_generated::schema::testing as schema;
+    use iceoryx2_bb_flatbuffers_generated_support_files::schema::testing as schema;
     use iceoryx2_bb_testing::assert_that;
 
     type Factory = PortFactory<local::Service, Payload, Header, Payload, Header>;
