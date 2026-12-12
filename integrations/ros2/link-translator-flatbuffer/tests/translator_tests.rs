@@ -14,11 +14,11 @@ use std::path::PathBuf;
 
 use iceoryx2::prelude::{Flatbuffer, Path};
 use iceoryx2::service::static_config::message_type_details::{TypeDetail, TypeVariant};
-use iceoryx2_bb_flatbuffers_generated::schema::NO_NAMESPACE;
-use iceoryx2_bb_flatbuffers_generated::schema::ros2::geometry_msgs::msg::{
+use iceoryx2_bb_flatbuffers_generated_support_files::schema::NO_NAMESPACE;
+use iceoryx2_bb_flatbuffers_generated_support_files::schema::ros2::geometry_msgs::msg::{
     POLYGON, POSE_STAMPED, POSE_WITH_COVARIANCE,
 };
-use iceoryx2_bb_flatbuffers_generated::schema::ros2::sensor_msgs::msg::JOINT_STATE;
+use iceoryx2_bb_flatbuffers_generated_support_files::schema::ros2::sensor_msgs::msg::JOINT_STATE;
 use iceoryx2_bb_testing::assert_that;
 use iceoryx2_bb_testing_macros::test;
 use iceoryx2_integrations_ros2_link_adapter::{MessageType, MirroredHeader, TypeName};

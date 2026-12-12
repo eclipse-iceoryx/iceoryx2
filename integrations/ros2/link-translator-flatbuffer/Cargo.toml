@@ -28,7 +28,7 @@ r2r_rcl = { workspace = true }
 serde = { workspace = true }
 
 [dev-dependencies]
-iceoryx2-bb-flatbuffers-generated = { workspace = true }
+iceoryx2-bb-flatbuffers-generated-support-files = { workspace = true }
 iceoryx2-bb-testing = { workspace = true }
 iceoryx2-bb-testing-macros = { workspace = true }
 

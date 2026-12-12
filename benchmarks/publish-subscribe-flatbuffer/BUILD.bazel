@@ -24,7 +24,7 @@ rust_binary(
     srcs = glob(["src/**/*.rs"]),
     deps = [
         "//iceoryx2",
-        "//iceoryx2-bb/flatbuffers-generated:iceoryx2-bb-flatbuffers-generated",
+        "//iceoryx2-bb/flatbuffers-generated-support-files:iceoryx2-bb-flatbuffers-generated-support-files",
         "//iceoryx2-bb/loggers:iceoryx2-bb-loggers",
         "//iceoryx2-bb/posix:iceoryx2-bb-posix",
         "//iceoryx2-log/log:iceoryx2-log",

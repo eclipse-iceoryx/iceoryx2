@@ -277,7 +277,7 @@ mod tests {
     use iceoryx2::service::messaging_pattern::MessagingPattern;
     use iceoryx2::service::static_config::message_type_details::{TypeDetail, TypeVariant};
     use iceoryx2::testing::{generate_isolated_config, generate_service_name};
-    use iceoryx2_bb_flatbuffers_generated::schema::testing as schema;
+    use iceoryx2_bb_flatbuffers_generated_support_files::schema::testing as schema;
     use iceoryx2_bb_posix::testing::create_typed_file_with_bytes;
     use iceoryx2_bb_testing::assert_that;
     use iceoryx2_link_backend::service_description::Schema;

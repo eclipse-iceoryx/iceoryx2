@@ -656,7 +656,7 @@ mod tests {
 
     use crate::service_description::{Schema, TypeDescription};
     use iceoryx2::service::static_config::message_type_details::TypeDetail;
-    use iceoryx2_bb_flatbuffers_generated::schema::testing as schema;
+    use iceoryx2_bb_flatbuffers_generated_support_files::schema::testing as schema;
     use iceoryx2_bb_testing::assert_that;
 
     fn no_user_header() -> TypeDescription {
