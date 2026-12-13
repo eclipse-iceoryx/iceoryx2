@@ -12,7 +12,7 @@
 
 use alloc::boxed::Box;
 use core::{fmt::Debug, ptr::NonNull, time::Duration};
-use iceoryx2_bb_concurrency::spin_lock::SpinLock;
+use iceoryx2_bb_concurrency::lazy_lock::LazyLock;
 use iceoryx2_bb_system_types::path::Path;
 
 use iceoryx2_bb_concurrency::atomic::{AtomicBool, Ordering};
@@ -21,11 +21,12 @@ use iceoryx2_bb_lock_free::mpmc::container::OwnerId;
 use iceoryx2_bb_posix::{
     clock::nanosleep,
     file_descriptor_set::SynchronousMultiplexing,
+    mutex::{Handle, Mutex, MutexBuilder, MutexHandle},
     thread::{ThreadBuilder, ThreadName},
 };
 use iceoryx2_bb_si_units::TimePoint;
 use iceoryx2_bb_system_types::file_name::FileName;
-use iceoryx2_log::fail;
+use iceoryx2_log::{fail, fatal_panic};
 
 use crate::{
     clock::simulation_clock::SimulationClockState, event::NamedConceptMgmt,
@@ -142,7 +143,15 @@ where
 
     fn open_clock(self) -> Result<TestableSimulationClock<E, S>, ClockBuilderOpenClockError> {
         static IS_TIME_CONTROLLER_THREAD_STARTED: AtomicBool = AtomicBool::new(false);
-        static CONFIG_STATE: SpinLock<ConfigState> = SpinLock::new(ConfigState::new());
+        static CONFIG_STATE_MTX_HANDLE: LazyLock<MutexHandle<ConfigState>> =
+            LazyLock::new(MutexHandle::new);
+        static CONFIG_STATE: LazyLock<Mutex<'static, 'static, ConfigState>> = LazyLock::new(|| {
+            fatal_panic!(from "TestableSimulationClock::open_clock()",
+                when MutexBuilder::new()
+                    .is_interprocess_capable(false)
+                    .create(ConfigState::new(), &CONFIG_STATE_MTX_HANDLE),
+                "Failed to create config state.")
+        });
 
         // we create a config lock guard here and hold on to it, to entangle high concurrency
         // opening of dynamic storages that lead, for whatever reason, on windows to a stack overflow
