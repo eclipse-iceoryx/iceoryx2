@@ -23,7 +23,7 @@ std = [
 ]
 
 [dependencies]
-iceoryx2 = { workspace = true }
+iceoryx2 = { workspace = true, features = ["flatbuffers"] }
 iceoryx2-bb-elementary = { workspace = true }
 iceoryx2-bb-flatbuffers = { workspace = true }
 iceoryx2-log = { workspace = true }

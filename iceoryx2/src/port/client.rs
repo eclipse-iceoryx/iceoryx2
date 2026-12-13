@@ -78,7 +78,7 @@ use crate::port::details::chunk_mut_shared_state::ChunkMutInnerSharedState;
 use crate::port::details::data_segment_shared_state::DataSegmentSharedState;
 use crate::port::port_lifetime_tag::PortLifetimeTag;
 use crate::service::header::request_response::RequestHeader;
-use crate::service::marker::{CustomHeaderMarker, CustomPayloadMarker, Flatbuffer};
+use crate::service::marker::{CustomHeaderMarker, CustomPayloadMarker};
 use crate::service::resource::request_response::RequestResponseResources;
 use crate::service::static_config::message_type_details::MessageTypeDetails;
 use crate::{
@@ -132,6 +132,10 @@ use super::{
     },
     update_connections::ConnectionFailure,
 };
+
+#[cfg(feature = "flatbuffers")]
+#[path = "client_flatbuffer.rs"]
+mod client_flatbuffer;
 
 /// Failure that can be emitted when a [`RequestMut`] is sent.
 #[derive(Debug, Eq, PartialEq, Copy, Clone)]
@@ -773,33 +777,6 @@ impl<
         unsafe { user_header_ptr.write(RequestHeader::default()) };
 
         Ok((chunk, channel_id))
-    }
-}
-
-impl<
-    Service: service::Service,
-    RequestPayload,
-    RequestHeader: Default + Debug + ZeroCopySend,
-    ResponsePayload: Debug + IceoryxSend + ?Sized,
-    ResponseHeader: Debug + ZeroCopySend,
-> Client<Service, Flatbuffer<RequestPayload>, RequestHeader, ResponsePayload, ResponseHeader>
-{
-    /// Acquires a [`RequestMutUninit`] with an integrated flatbuffer builder.
-    pub fn loan_flatbuffer(
-        &self,
-    ) -> Result<
-        RequestMutUninit<
-            Service,
-            Flatbuffer<RequestPayload>,
-            RequestHeader,
-            ResponsePayload,
-            ResponseHeader,
-        >,
-        LoanError,
-    > {
-        let (chunk, channel_id) = self.loan_chunk(1)?;
-
-        RequestMutUninit::new_flatbuffer(&self.client_shared_state, chunk, channel_id)
     }
 }
 

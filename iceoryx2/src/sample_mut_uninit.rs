@@ -95,20 +95,12 @@ use crate::port::LoanError;
 use crate::port::details::chunk::ChunkMut;
 use crate::port::details::chunk_mut_shared_state::ChunkMutSharedState;
 use crate::{
-    port::publisher::PublisherSharedState,
-    sample_mut::SampleMut,
-    service::{header::publish_subscribe::Header, marker::Flatbuffer},
+    port::publisher::PublisherSharedState, sample_mut::SampleMut,
+    service::header::publish_subscribe::Header,
 };
 use core::marker::PhantomData;
 use core::{fmt::Debug, mem::MaybeUninit};
-use flatbuffers::{FlatBufferBuilder, WIPOffset};
 use iceoryx2_bb_elementary_traits::{iceoryx_send::IceoryxSend, zero_copy_send::ZeroCopySend};
-use iceoryx2_bb_flatbuffers::ResizableMemory;
-use iceoryx2_cal::shared_memory::ShmPointer;
-
-/// The memory used inside the [`FlatBufferBuilder`].
-pub type FlatbufferMemory<Service> =
-    ResizableMemory<ShmPointer, ChunkMutSharedState<Service, PublisherSharedState<Service>>>;
 
 /// Acquired by a [`crate::port::publisher::Publisher`] via
 ///  * [`crate::port::publisher::Publisher::loan_uninit()`]
@@ -124,7 +116,8 @@ pub struct SampleMutUninit<
 > {
     shared_state: ChunkMutSharedState<Service, PublisherSharedState<Service>>,
     chunk: ChunkMut,
-    flatbuffer_builder: Option<FlatBufferBuilder<'static, FlatbufferMemory<Service>>>,
+    #[cfg(feature = "flatbuffers")]
+    flatbuffer: sample_mut_uninit_flatbuffer::FlatbufferState<Service>,
     _payload: PhantomData<Payload>,
     _user_header: PhantomData<UserHeader>,
 }
@@ -153,75 +146,13 @@ impl<
             })
             .expect("Always returns ok.")
     }
-
-    #[doc(hidden)]
-    pub fn __internal_create_resizable_memory(&self) -> FlatbufferMemory<Service> {
-        self.shared_state.create_resizable_memory(&self.chunk)
-    }
-
-    #[doc(hidden)]
-    pub fn __internal_finish_serialized(&mut self, payload_ptr: *const u8) {
-        let memory_structure = self.shared_state.memory_structure(payload_ptr);
-        self.chunk = memory_structure.chunk;
-
-        let header = unsafe { &mut *self.chunk.header_mut_ptr().cast::<Header>() };
-        header.number_of_elements = memory_structure.payload_size;
-        header.payload_offset = memory_structure.payload_offset;
-    }
 }
 
-impl<Service: crate::service::Service, Payload, UserHeader: ZeroCopySend>
-    SampleMutUninit<Service, Flatbuffer<Payload>, UserHeader>
-{
-    pub(crate) fn new_flatbuffer(
-        publisher_shared_state: &Service::ArcThreadSafetyPolicy<PublisherSharedState<Service>>,
-        chunk: ChunkMut,
-    ) -> Result<Self, LoanError> {
-        let shared_state = ChunkMutSharedState::new(publisher_shared_state, &chunk);
-
-        let mut new_self = Self {
-            flatbuffer_builder: None,
-            shared_state,
-            chunk,
-            _payload: PhantomData,
-            _user_header: PhantomData,
-        };
-
-        new_self.flatbuffer_builder = Some(FlatBufferBuilder::new_in(
-            new_self.__internal_create_resizable_memory(),
-        ));
-
-        Ok(new_self)
-    }
-
-    /// Returns the internal [`FlatBufferBuilder`] that was constructed with the internal iceoryx2
-    /// allocator to enable true zero-copy data transfer.
-    pub fn flatbuffer_builder(
-        &mut self,
-    ) -> &mut FlatBufferBuilder<'static, FlatbufferMemory<Service>> {
-        self.flatbuffer_builder
-            .as_mut()
-            .expect("Flatbuffer builder is set when using Flatbuffer marker.")
-    }
-
-    /// Finalize the Flatbuffer and initialize the sample. After that call the content can no longer be
-    /// modified.
-    pub fn assume_init(
-        mut self,
-        root: WIPOffset<Payload>,
-    ) -> SampleMut<Service, Flatbuffer<Payload>, UserHeader> {
-        self.flatbuffer_builder().finish(root, None);
-        let payload_ptr = self.flatbuffer_builder().finished_data().as_ptr();
-        self.__internal_finish_serialized(payload_ptr);
-
-        SampleMut {
-            shared_state: self.shared_state,
-            chunk: self.chunk,
-            _payload: PhantomData,
-            _user_header: PhantomData,
-        }
-    }
-}
+#[cfg(feature = "flatbuffers")]
+#[path = "sample_mut_uninit_flatbuffer.rs"]
+mod sample_mut_uninit_flatbuffer;
+#[cfg(feature = "flatbuffers")]
+pub use sample_mut_uninit_flatbuffer::FlatbufferMemory;
 
 impl<
     Service: crate::service::Service,
@@ -322,7 +253,9 @@ impl<
         let shared_state = ChunkMutSharedState::new(publisher_shared_state, &chunk);
 
         Ok(Self {
-            flatbuffer_builder: None,
+            #[cfg(feature = "flatbuffers")]
+            #[cfg(feature = "flatbuffers")]
+            flatbuffer: sample_mut_uninit_flatbuffer::FlatbufferState::new(),
             shared_state,
             chunk,
             _payload: PhantomData,

@@ -162,16 +162,24 @@ fn dependency_defines_std_feature(
 
 /// Returns true if the crate propagates the `std` feature to `dependency_name` via its own feature
 /// definition.
+///
+/// Both `dependency/std` and the weak dependency form `dependency?/std` are accepted. The latter
+/// propagates `std` only when the optional dependency is enabled and must therefore count as a
+/// correct propagation.
 fn propagates_std_feature(crate_manifest: &CargoToml, dependency_name: &str) -> bool {
+    let direct = format!("{dependency_name}/std");
+    let weak = format!("{dependency_name}?/std");
+
     crate_manifest
         .features
         .as_ref()
         .and_then(|features| features.get("std"))
         .and_then(|value| value.as_array())
         .is_some_and(|array| {
-            array
-                .iter()
-                .any(|v| v.as_str() == Some(&format!("{dependency_name}/std")))
+            array.iter().any(|v| {
+                v.as_str()
+                    .is_some_and(|feature| feature == direct || feature == weak)
+            })
         })
 }
 

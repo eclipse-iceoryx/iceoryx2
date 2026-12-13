@@ -41,7 +41,7 @@ use crate::{
         port_name::PortName, server::Server,
     },
     prelude::BackpressureStrategy,
-    service::{self, marker::Flatbuffer},
+    service::{self},
 };
 use alloc::format;
 use core::fmt::Debug;
@@ -49,6 +49,10 @@ use iceoryx2_bb_elementary::allocation_strategy::AllocationStrategy;
 use iceoryx2_bb_elementary_traits::{iceoryx_send::IceoryxSend, zero_copy_send::ZeroCopySend};
 use iceoryx2_log::{fail, warn};
 use tiny_fn::tiny_fn;
+
+#[cfg(feature = "flatbuffers")]
+#[path = "server_flatbuffer.rs"]
+mod server_flatbuffer;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct LocalServerConfig {
@@ -344,37 +348,6 @@ impl<
     /// acquires more than max slice len in
     /// [`ActiveRequest::loan_slice()`](crate::active_request::ActiveRequest::loan_slice()) or
     /// [`ActiveRequest::loan_slice_uninit()`](crate::active_request::ActiveRequest::loan_slice_uninit()).
-    pub fn allocation_strategy(mut self, value: AllocationStrategy) -> Self {
-        self.config.allocation_strategy = value;
-        self
-    }
-}
-
-impl<
-    Service: service::Service,
-    RequestPayload: Debug + IceoryxSend + ?Sized,
-    RequestHeader: Debug + ZeroCopySend,
-    ResponsePayload,
-    ResponseHeader: Debug + ZeroCopySend,
->
-    PortFactoryServer<
-        '_,
-        Service,
-        RequestPayload,
-        RequestHeader,
-        Flatbuffer<ResponsePayload>,
-        ResponseHeader,
-    >
-{
-    /// Sets the maximum initial reserved memory that the underlying allocator reserves
-    /// for the flatbuffer builder.
-    pub fn initial_reserved_memory(mut self, value: usize) -> Self {
-        self.config.initial_max_slice_len = value;
-        self
-    }
-
-    /// Defines the [`AllocationStrategy`] that is used when the underlying flatbuffer builder
-    /// requires more memory and reallocates.
     pub fn allocation_strategy(mut self, value: AllocationStrategy) -> Self {
         self.config.allocation_strategy = value;
         self

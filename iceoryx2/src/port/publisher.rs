@@ -137,7 +137,7 @@ use crate::port::details::sender::*;
 use crate::port::port_lifetime_tag::PortLifetimeTag;
 use crate::port::port_name::PortName;
 use crate::port::update_connections::{ConnectionFailure, UpdateConnections};
-use crate::prelude::{BackpressureStrategy, Flatbuffer};
+use crate::prelude::BackpressureStrategy;
 use crate::sample_mut::SampleMut;
 use crate::sample_mut_uninit::SampleMutUninit;
 use crate::service::dynamic_config::publish_subscribe::{PublisherDetails, SubscriberDetails};
@@ -152,6 +152,10 @@ use crate::service::{self};
 use super::details::data_segment::{DataSegment, DataSegmentType};
 use super::{LoanError, SendError};
 use crate::identifiers::UniquePublisherId;
+
+#[cfg(feature = "flatbuffers")]
+#[path = "publisher_flatbuffer.rs"]
+mod publisher_flatbuffer;
 
 /// Defines a failure that can occur when a [`Publisher`] is created with
 /// [`crate::service::port_factory::publisher::PortFactoryPublisher`].
@@ -810,20 +814,6 @@ impl<
 ////////////////////////
 // END: typed API
 ////////////////////////
-
-impl<Service: service::Service, Payload: Debug, UserHeader: Default + Debug + ZeroCopySend>
-    Publisher<Service, Flatbuffer<Payload>, UserHeader>
-{
-    /// Acquires a [`SampleMutUninit`] with an integrated flatbuffer builder.
-    pub fn loan_flatbuffer(
-        &self,
-    ) -> Result<SampleMutUninit<Service, Flatbuffer<Payload>, UserHeader>, LoanError> {
-        SampleMutUninit::<Service, Flatbuffer<Payload>, UserHeader>::new_flatbuffer(
-            &self.publisher_shared_state,
-            self.loan_chunk(1)?,
-        )
-    }
-}
 
 ////////////////////////
 // BEGIN: sliced API

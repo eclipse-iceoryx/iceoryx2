@@ -14,7 +14,7 @@ version = { workspace = true }
 workspace = true
 
 [dependencies]
-iceoryx2 = { workspace = true, features = ["std"] }
+iceoryx2 = { workspace = true, features = ["std", "flatbuffers"] }
 iceoryx2-bb-flatbuffers-dev-support = { workspace = true }
 iceoryx2-bb-loggers = { workspace = true, features = ["std", "console"] }
 iceoryx2-bb-posix = { workspace = true, features = ["std"] }
