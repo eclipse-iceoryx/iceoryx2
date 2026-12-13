@@ -190,6 +190,7 @@ pub struct SimulationClockState {
     global_generation_counter: AtomicU64,
     name_generator_counter: AtomicU64,
     time_controller_owner: AtomicU64,
+    whatever: u64,
 }
 
 #[derive(Debug)]
@@ -291,6 +292,7 @@ impl<E: Event, S: DynamicStorageFamily + Debug> SimulationClockBuilder<E, S> {
                 .timeout(self.timeout)
                 .initializer(
                     |state: &mut MaybeUninit<SimulationClockState>, allocator: &mut BumpAllocator| {
+                        static WHATEVER: AtomicU64 = AtomicU64::new(0);
                         state.write(SimulationClockState {
                             creation_time: self.config.creation_time,
                             nanoseconds_since_creation: AtomicU64::new(0),
@@ -302,6 +304,7 @@ impl<E: Event, S: DynamicStorageFamily + Debug> SimulationClockBuilder<E, S> {
                             global_generation_counter: AtomicU64::new(1),
                             name_generator_counter: AtomicU64::new(0),
                             time_controller_owner: AtomicU64::new(OwnerId::EMPTY.value()),
+                            whatever: WHATEVER.fetch_add(1, Ordering::Relaxed)
                         });
                         let state = unsafe { state.assume_init_mut() };
 
@@ -422,6 +425,7 @@ impl<E: Event, S: DynamicStorageFamily + Debug> ClockListenerSchedule for Simula
             generation_counters: &state.generation_counters,
             index_list: &state.index_list,
         };
+
         Ok(ScheduleOnHandle::Guard(Box::new(guard)))
     }
 }

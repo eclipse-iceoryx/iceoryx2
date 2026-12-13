@@ -75,7 +75,7 @@ instantiate_conformance_tests_with_module!(
     iceoryx2_cal::event::NamedPipeBitSet,
     iceoryx2_cal::clock::testable_simulation_clock::TestableSimulationClock<
         iceoryx2_cal::event::NamedPipeBitSet,
-        iceoryx2_cal::dynamic_storage::process_local::ProcessLocalDynamicStorageFamily,
+        iceoryx2_cal::dynamic_storage::posix_shared_memory::PosixShmDynamicStorageFamily,
     >
 );
 
@@ -142,6 +142,6 @@ instantiate_conformance_tests_with_module!(
     iceoryx2_cal::event::NamedPipeCountingBitSet,
     iceoryx2_cal::clock::testable_simulation_clock::TestableSimulationClock<
         iceoryx2_cal::event::NamedPipeCountingBitSet,
-        iceoryx2_cal::dynamic_storage::process_local::ProcessLocalDynamicStorageFamily,
+        iceoryx2_cal::dynamic_storage::posix_shared_memory::PosixShmDynamicStorageFamily,
     >
 );

@@ -470,11 +470,13 @@ pub mod event_trait {
 
     #[conformance_test]
     pub fn timed_wait_does_block_for_at_least_timeout<Sut: Event, C: Clock<Sut> + 'static>() {
+        let _watchdog = Watchdog::new_with_timeout(Duration::from_secs(1));
+        let clock_name = generate_file_path().file_name();
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
         let clock_config = generate_isolated_config::<C::Configuration>();
         let clock = Arc::new(
-            C::Builder::new(&name)
+            C::Builder::new(&clock_name)
                 .config(&clock_config)
                 .event_config(&config)
                 .open_clock()
