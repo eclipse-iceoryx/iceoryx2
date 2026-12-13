@@ -109,24 +109,19 @@ pub const PTHREAD_PRIO_NONE: int = crate::internal::PTHREAD_PRIO_NONE as _;
 pub const PTHREAD_PRIO_INHERIT: int = crate::internal::PTHREAD_PRIO_INHERIT as _;
 pub const PTHREAD_PRIO_PROTECT: int = crate::internal::PTHREAD_PRIO_PROTECT as _;
 
-pub const RLIMIT_CPU: __rlim_t = 0;
-pub const RLIMIT_FSIZE: __rlim_t = 1;
-pub const RLIMIT_DATA: __rlim_t = 2;
-pub const RLIMIT_STACK: __rlim_t = 3;
-pub const RLIMIT_CORE: __rlim_t = 4;
-pub const RLIMIT_RSS: __rlim_t = 5;
-pub const RLIMIT_NPROC: __rlim_t = 6;
-pub const RLIMIT_NOFILE: __rlim_t = 7;
-pub const RLIMIT_MEMLOCK: __rlim_t = 8;
-pub const RLIMIT_AS: __rlim_t = 9;
-pub const RLIMIT_LOCKS: __rlim_t = 10;
-pub const RLIMIT_SIGPENDING: __rlim_t = 11;
-pub const RLIMIT_MSGQUEUE: __rlim_t = 12;
-pub const RLIMIT_NICE: __rlim_t = 13;
-pub const RLIMIT_RTPRIO: __rlim_t = 14;
-pub const RLIMIT_RTTIME: __rlim_t = 15;
-pub const RLIMIT_NLIMITS: __rlim_t = 16;
-pub const RLIMIT_INFINITY: __rlim_t = __rlim_t::MAX;
+pub const RLIMIT_CPU: __rlim_t = crate::internal::RLIMIT_CPU as _;
+pub const RLIMIT_FSIZE: __rlim_t = crate::internal::RLIMIT_FSIZE as _;
+pub const RLIMIT_DATA: __rlim_t = crate::internal::RLIMIT_DATA as _;
+pub const RLIMIT_STACK: __rlim_t = crate::internal::RLIMIT_STACK as _;
+pub const RLIMIT_CORE: __rlim_t = crate::internal::RLIMIT_CORE as _;
+pub const RLIMIT_NOFILE: __rlim_t = crate::internal::RLIMIT_NOFILE as _;
+pub const RLIMIT_AS: __rlim_t = crate::internal::RLIMIT_AS as _;
+pub const RLIMIT_RSS: __rlim_t = crate::internal::RLIMIT_RSS as _;
+pub const RLIMIT_MEMLOCK: __rlim_t = crate::internal::RLIMIT_MEMLOCK as _;
+pub const RLIMIT_NPROC: __rlim_t = crate::internal::RLIMIT_NPROC as _;
+pub const RLIMIT_NLIMITS: __rlim_t = crate::internal::RLIM_NLIMITS as _;
+// _RLIM64_INFINITY is ((_Uint64t)-3) in <sys/resource.h>, a cast that bindgen cannot evaluate
+pub const RLIMIT_INFINITY: __rlim_t = __rlim_t::MAX - 2;
 
 pub const SCHED_OTHER: int = crate::internal::SCHED_OTHER as _;
 pub const SCHED_FIFO: int = crate::internal::SCHED_FIFO as _;
