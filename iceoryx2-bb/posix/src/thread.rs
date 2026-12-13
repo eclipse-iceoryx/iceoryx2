@@ -286,16 +286,15 @@ pub struct ThreadBuilder {
 /// Default stack size of a new thread: the soft stack limit of the process,
 /// but at least 8mb.
 ///
-/// A soft limit of `RLIM_INFINITY` ("unlimited") cannot be used as stack size:
-/// `pthread_create` then fails with `EAGAIN`. "Unlimited" is the default on QNX
-/// (where `RLIM_INFINITY` is `u64::MAX - 2` on 64-bit targets) and on Linux after
-/// `ulimit -s unlimited` (`u64::MAX`). Every value that is at least half of the
-/// address space is therefore treated as "unlimited" and the 8mb default is used.
+/// A soft limit of `RLIMIT_INFINITY` ("unlimited") cannot be used as stack
+/// size: `pthread_create` then fails with `EAGAIN`. POSIX has no limit for the largest possible thread stack (`sysconf`
+/// only provides `PTHREAD_STACK_MIN`), so the 8mb default is used instead, as
+/// glibc does with its fixed default when the limit is "unlimited". "Unlimited"
+/// is the default on QNX and is set on Linux with `ulimit -s unlimited`.
 fn default_stack_size(soft_limit: u64) -> u64 {
     const DEFAULT_STACK_SIZE: u64 = 1024 * 1024 * 8;
-    const UNLIMITED_THRESHOLD: u64 = (usize::MAX / 2) as u64;
 
-    if soft_limit >= UNLIMITED_THRESHOLD {
+    if soft_limit == posix::RLIMIT_INFINITY as _ {
         DEFAULT_STACK_SIZE
     } else {
         soft_limit.max(DEFAULT_STACK_SIZE)
