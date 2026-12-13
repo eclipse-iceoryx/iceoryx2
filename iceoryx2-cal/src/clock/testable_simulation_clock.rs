@@ -210,13 +210,16 @@ where
                                                 .open_or_create_time_controller(OwnerId::EMPTY)
                                                 .expect("time controller created"),
                                         );
-                                        current_config_generation = config.generation_counter;
 
-                                        // clean up time controller resource
-                                        unsafe {
-                                            <S::Storage<SimulationClockState> as NamedConceptMgmt>::remove_cfg(&name, &storage_config)
-                                                .unwrap();
+                                        if current_config_generation != 0 {
+                                            // clean up time controller resource
+                                            unsafe {
+                                                <S::Storage<SimulationClockState> as NamedConceptMgmt>::remove_cfg(&name, &storage_config)
+                                                    .unwrap();
+                                            }
                                         }
+
+                                        current_config_generation = config.generation_counter;
                                         current_config = config;
                                     }
 
