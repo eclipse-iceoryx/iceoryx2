@@ -143,10 +143,11 @@ where
     fn open_clock(self) -> Result<TestableSimulationClock<E, S>, ClockBuilderOpenClockError> {
         static IS_TIME_CONTROLLER_THREAD_STARTED: AtomicBool = AtomicBool::new(false);
         static CONFIG_STATE: SpinLock<ConfigState> = SpinLock::new(ConfigState::new());
-        CONFIG_STATE
-            .lock()
-            .unwrap()
-            .update::<S, E>(&self.name, &self.config, &self.event_config);
+
+        // we create a config lock guard here and hold on to it, to entangle high concurrency
+        // opening of dynamic storages that lead, for whatever reason, on windows to a stack overflow
+        let mut config_guard = CONFIG_STATE.lock().unwrap();
+        config_guard.update::<S, E>(&self.name, &self.config, &self.event_config);
 
         let clock = self
             .builder
@@ -177,12 +178,16 @@ where
                                 let mut time_controller = None;
 
                                 while TIME_CONTROLLER_THREAD.keep_running.load(Ordering::SeqCst) {
+
+                                    // we create a config lock guard here and hold on to it, to entangle high concurrency
+                                    // opening of dynamic storages that lead, for whatever reason, on windows to a stack overflow
+                                    let config_guard = CONFIG_STATE.lock().unwrap();
                                     // The time controller thread may run for several tests, but clocks will
                                     // be newly created with every new test. We need to check if the configuration
                                     // have changed; otherwise the clock and the time controller work on
                                     // different clock states.
                                     if current_config_generation
-                                        != CONFIG_STATE.lock().unwrap().generation_counter()
+                                        != config_guard.generation_counter()
                                     {
                                         let storage_config =
                                             <S::Storage<SimulationClockState> as NamedConceptMgmt>::Configuration::default()
@@ -191,7 +196,7 @@ where
                                                 .path_hint(&current_config.time_controller_path_hint);
                                         let name = current_config.name;
 
-                                        let config = CONFIG_STATE.lock().unwrap().clone();
+                                        let config = config_guard.clone();
                                         let time_controller_config =
                                             TimeControllerConfig::<S>::default()
                                                 .prefix(&config.time_controller_prefix)
@@ -222,6 +227,7 @@ where
                                         current_config_generation = config.generation_counter;
                                         current_config = config;
                                     }
+                                    drop(config_guard);
 
                                     nanosleep(duration).expect("successful nanosleep");
                                     if let Some(t) = &time_controller {
