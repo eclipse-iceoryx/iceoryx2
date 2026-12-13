@@ -26,7 +26,7 @@ use crate::{
         DynamicStorage, DynamicStorageBuilder, DynamicStorageCreateError, DynamicStorageFamily,
         DynamicStorageOpenError, DynamicStorageOpenOrCreateError,
     },
-    event::{Event, EventId, ListenerWaitError, Notifier, UnixDatagramShmCountingBitSet},
+    event::{Event, ListenerWaitError, Notifier, UnixDatagramShmCountingBitSet},
     named_concept::{NamedConceptBuilder, NamedConceptConfiguration, NamedConceptMgmt},
 };
 use alloc::boxed::Box;
@@ -197,6 +197,7 @@ pub struct SimulationClockBuilder<E: Event, S: DynamicStorageFamily + Debug> {
     name: FileName,
     config: TimeControllerConfig<S>,
     event_config: E::Configuration,
+    timeout: Duration,
     _event: PhantomData<E>,
 }
 
@@ -210,6 +211,7 @@ where
             name: *name,
             config: TimeControllerConfig::default(),
             event_config: E::Configuration::default(),
+            timeout: Duration::ZERO,
             _event: PhantomData,
         }
     }
@@ -259,6 +261,16 @@ where
 }
 
 impl<E: Event, S: DynamicStorageFamily + Debug> SimulationClockBuilder<E, S> {
+    /// The timeout defines how long the [`SimulationClockBuilder`] should wait for
+    /// [`DynamicStorageBuilder::create()`] to finalize the initialization of the
+    /// [`SimulationClockState`] storage. This is required when the storage is created
+    /// and initialized concurrently from another process.
+    /// By default it is set to [`Duration::ZERO`].
+    pub fn timeout(mut self, value: Duration) -> Self {
+        self.timeout = value;
+        self
+    }
+
     fn open_or_create_clock_state_storage(
         &self,
     ) -> Result<S::Storage<SimulationClockState>, DynamicStorageOpenOrCreateError> {
@@ -276,6 +288,7 @@ impl<E: Event, S: DynamicStorageFamily + Debug> SimulationClockBuilder<E, S> {
                         + RelocatableVec::<AtomicU64>::const_memory_size(capacity)
                         + UniqueIndexSet::const_memory_size(capacity),
                 )
+                .timeout(self.timeout)
                 .initializer(
                     |state: &mut MaybeUninit<SimulationClockState>, allocator: &mut BumpAllocator| {
                         state.write(SimulationClockState {
@@ -365,9 +378,8 @@ impl<E: Event, S: DynamicStorageFamily + Debug> ClockListenerSchedule for Simula
             let notifier = fail!(from self, when create_notifier::<E>(listener_name, &self.event_config, self, msg),
                         with ClockListenerScheduleError::NotificationFailed,
                         "{msg} since the timeout has already expired and the notifier could not be created.");
-            fail!(from self, when notifier.notify(EventId::new(0)),
-                        with ClockListenerScheduleError::NotificationFailed,
-                        "{msg} since the timeout has already expired but notifying the listener failed.");
+            fail!(from self, when notifier.wake_up(), with ClockListenerScheduleError::NotificationFailed,
+                "{msg} since the timeout has already expired but notifying the listener failed.");
             return Ok(ScheduleOnHandle::TranslatedTimeout(Timeout::By(
                 Duration::ZERO,
             )));
@@ -396,9 +408,8 @@ impl<E: Event, S: DynamicStorageFamily + Debug> ClockListenerSchedule for Simula
                 let notifier = fail!(from self, when create_notifier::<E>(listener_name, &self.event_config, self, msg),
                             with ClockListenerScheduleError::NotificationFailed,
                             "{msg} since the timeout has already expired and the notifier could not be created.");
-                fail!(from self, when notifier.notify(EventId::new(0)),
-                            with ClockListenerScheduleError::NotificationFailed,
-                            "{msg} since the timeout has already expired but notifying the listener failed.");
+                fail!(from self, when notifier.wake_up(), with ClockListenerScheduleError::NotificationFailed,
+                    "{msg} since the timeout has already expired but notifying the listener failed.");
             }
             return Ok(ScheduleOnHandle::TranslatedTimeout(Timeout::By(
                 Duration::ZERO,
@@ -822,7 +833,6 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeController for SimulationTim
             if counter == 0 {
                 continue;
             }
-
             let timepoint = state.scheduled_timepoints[i].read();
             if state.generation_counters[i].load(Ordering::SeqCst) != counter {
                 // guard deregistered trigger
@@ -846,8 +856,7 @@ impl<E: Event, S: DynamicStorageFamily + Debug> TimeController for SimulationTim
                     when create_notifier::<E>(&trigger_name, &self.event_config, self, msg),
                     with TimeControllerAdvanceError::NotificationFailed,
                     "{msg} because a notifier could not be created.");
-                fail!(from self, when notifier.notify(EventId::new(0)),
-                    with TimeControllerAdvanceError::NotificationFailed,
+                fail!(from self, when notifier.wake_up(), with TimeControllerAdvanceError::NotificationFailed,
                     "{msg} because a scheduled notification failed.");
             }
         }

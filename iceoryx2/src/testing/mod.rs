@@ -14,6 +14,7 @@ use core::fmt::Debug;
 
 use alloc::sync::Arc;
 use iceoryx2_bb_elementary_traits::zero_copy_send::ZeroCopySend;
+use iceoryx2_cal::clock::simulation_clock::SimulationClockState;
 
 use crate::identifiers::{UniqueListenerId, UniqueNodeId, UniqueServiceId};
 use crate::name_generator::internal::NameGeneratorResources;
@@ -46,6 +47,8 @@ use iceoryx2_cal::event::NamedConceptMgmt;
 use iceoryx2_cal::named_concept::{NamedConceptDoesExistError, NamedConceptRemoveError};
 use iceoryx2_cal::static_storage::StaticStorageCreateError;
 
+pub mod ipc_testable_simulated_clock;
+
 pub fn dynamic_config_storage_config<Service: crate::service::Service>(
     global_config: &Config,
 ) -> <Service::DynamicStorage<DynamicConfig<Service::Bag>> as NamedConceptMgmt>::Configuration {
@@ -62,6 +65,12 @@ pub fn clock_config<Service: crate::service::Service>(
     global_config: &Config,
 ) -> <Service::Clock as Clock<Service::Event>>::Configuration {
     crate::service::config_scheme::clock_config::<Service>(global_config)
+}
+
+pub fn simulation_clock_state_config<Service: crate::service::Service>(
+    global_config: &Config,
+) -> <Service::DynamicStorage<SimulationClockState> as NamedConceptMgmt>::Configuration {
+    crate::service::config_scheme::simulation_clock_state_config::<Service>(global_config)
 }
 
 pub fn connection_config<Service: crate::service::Service>(
@@ -400,6 +409,9 @@ pub unsafe fn remove_all_resources<S: crate::service::Service>(global_config: &C
 
     let c = blackboard_data_config::<S>(global_config);
     unsafe { remove_all_concept_resources::<S::BlackboardPayload>(&c) };
+
+    let c = simulation_clock_state_config::<S>(global_config);
+    unsafe { remove_all_concept_resources::<S::DynamicStorage<SimulationClockState>>(&c) };
 
     remove_all_node_resource_directories(global_config);
 }

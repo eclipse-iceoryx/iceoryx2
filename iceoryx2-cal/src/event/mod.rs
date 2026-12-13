@@ -150,6 +150,7 @@ pub trait Notifier<E: EventState>: NamedConcept + Debug + Abandonable + Send {
     fn max_event_count(&self) -> u64;
     fn event_id_max(&self) -> EventId;
     fn notify(&self, event_id: EventId) -> Result<(), NotifierNotifyError>;
+    fn wake_up(&self) -> Result<(), NotifierNotifyError>;
 }
 
 pub trait NotifierBuilder<T: Event>: NamedConceptBuilder<T> + Debug {
