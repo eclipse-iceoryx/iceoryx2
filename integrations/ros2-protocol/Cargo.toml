@@ -50,7 +50,7 @@ zenoh = { version = "1.10.2", default-features = false, features = [
     "transport_vsock",
     "transport_ws",
 ] }
-zenoh-ext = { version = "1.9.0", default-features = false, features = ["unstable"] }
+zenoh-ext = { version = "1.10.2", default-features = false, features = ["unstable"] }
 
 [profile.dev]
 panic = "abort"
