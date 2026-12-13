@@ -53,6 +53,7 @@ fn number_of_allocations_in<F: FnOnce()>(f: F) -> usize {
 
 #[tests(Ipc, IpcThreadsafe)]
 mod loan_allocation {
+    #[cfg(feature = "flatbuffers")]
     use iceoryx2::port::LoanError;
     use iceoryx2::prelude::*;
     use iceoryx2::testing::*;
@@ -64,11 +65,16 @@ mod loan_allocation {
     type IpcThreadsafe = ipc_threadsafe::Service;
 
     const SLICE_LEN: usize = 8;
-    const PAYLOAD: [u64; SLICE_LEN] = [0, 1, 2, 3, 4, 5, 6, 7];
-    const MAX_LOANS: usize = 1;
-    const MAX_CLIENTS: usize = 1;
-    const MAX_ACTIVE_REQUESTS: usize = 1;
-    const CHUNKS_A_CLIENT_BORROWS: usize = MAX_LOANS + 2 * MAX_ACTIVE_REQUESTS;
+    #[cfg(feature = "flatbuffers")]
+    mod flatbuffer {
+        use super::SLICE_LEN;
+
+        pub(super) const PAYLOAD: [u64; SLICE_LEN] = [0, 1, 2, 3, 4, 5, 6, 7];
+        pub(super) const MAX_LOANS: usize = 1;
+        pub(super) const MAX_CLIENTS: usize = 1;
+        pub(super) const MAX_ACTIVE_REQUESTS: usize = 1;
+        pub(super) const CHUNKS_A_CLIENT_BORROWS: usize = MAX_LOANS + 2 * MAX_ACTIVE_REQUESTS;
+    }
 
     fn create_node<S: Service>() -> Node<S> {
         let config = generate_isolated_config();
@@ -163,6 +169,7 @@ mod loan_allocation {
         assert_that!(allocations, eq 0);
     }
 
+    #[cfg(feature = "flatbuffers")]
     #[test]
     pub fn sample_chunk_returns_once_after_its_last_holder_is_dropped<S: Service>() {
         let node = create_node::<S>();
@@ -174,7 +181,7 @@ mod loan_allocation {
         let publisher = service
             .publisher_builder()
             .initial_max_slice_len(SLICE_LEN)
-            .max_loaned_samples(MAX_LOANS)
+            .max_loaned_samples(flatbuffer::MAX_LOANS)
             .create()
             .unwrap();
         let subscriber = service.subscriber_builder().create().unwrap();
@@ -193,7 +200,7 @@ mod loan_allocation {
         let sample = publisher.loan_slice_uninit(SLICE_LEN).unwrap();
         let memory = sample.__internal_create_resizable_memory();
         sample.write_from_fn(|n| n as u64).send().unwrap();
-        assert_that!(*subscriber.receive().unwrap().unwrap(), eq PAYLOAD);
+        assert_that!(*subscriber.receive().unwrap().unwrap(), eq flatbuffer::PAYLOAD);
         assert_that!(publisher.loan_slice_uninit(SLICE_LEN).err(), eq Some(LoanError::ExceedsMaxLoans));
         drop(memory);
 
@@ -201,14 +208,15 @@ mod loan_allocation {
         assert_that!(publisher.loan_slice_uninit(SLICE_LEN).err(), eq Some(LoanError::ExceedsMaxLoans));
     }
 
+    #[cfg(feature = "flatbuffers")]
     #[test]
     pub fn request_chunk_returns_once_after_its_last_holder_is_dropped<S: Service>() {
         let node = create_node::<S>();
         let service = node
             .service_builder(&generate_service_name())
             .request_response::<[u64], u64>()
-            .max_loaned_requests(MAX_LOANS)
-            .max_active_requests_per_client(MAX_ACTIVE_REQUESTS)
+            .max_loaned_requests(flatbuffer::MAX_LOANS)
+            .max_active_requests_per_client(flatbuffer::MAX_ACTIVE_REQUESTS)
             .create()
             .unwrap();
         let client = service
@@ -225,10 +233,10 @@ mod loan_allocation {
         let request = client.loan_slice_uninit(SLICE_LEN).unwrap();
         let memory = request.__internal_create_resizable_memory();
         let pending_response = request.write_from_fn(|n| n as u64).send().unwrap();
-        assert_that!(*server.receive().unwrap().unwrap(), eq PAYLOAD);
+        assert_that!(*server.receive().unwrap().unwrap(), eq flatbuffer::PAYLOAD);
         drop(pending_response);
 
-        let memories: Vec<_> = (1..CHUNKS_A_CLIENT_BORROWS)
+        let memories: Vec<_> = (1..flatbuffer::CHUNKS_A_CLIENT_BORROWS)
             .map(|_| {
                 let request = client.loan_slice_uninit(SLICE_LEN).unwrap();
                 request.__internal_create_resizable_memory()
@@ -244,21 +252,22 @@ mod loan_allocation {
         drop(memories);
     }
 
+    #[cfg(feature = "flatbuffers")]
     #[test]
     pub fn response_chunk_returns_once_after_its_last_holder_is_dropped<S: Service>() {
         let node = create_node::<S>();
         let service = node
             .service_builder(&generate_service_name())
             .request_response::<u64, [u64]>()
-            .max_clients(MAX_CLIENTS)
-            .max_active_requests_per_client(MAX_ACTIVE_REQUESTS)
+            .max_clients(flatbuffer::MAX_CLIENTS)
+            .max_active_requests_per_client(flatbuffer::MAX_ACTIVE_REQUESTS)
             .create()
             .unwrap();
         let client = service.client_builder().create().unwrap();
         let server = service
             .server_builder()
             .initial_max_slice_len(SLICE_LEN)
-            .max_loaned_responses_per_request(MAX_LOANS)
+            .max_loaned_responses_per_request(flatbuffer::MAX_LOANS)
             .create()
             .unwrap();
         let pending_response = client.send_copy(0).unwrap();
@@ -271,7 +280,7 @@ mod loan_allocation {
         let response = active_request.loan_slice_uninit(SLICE_LEN).unwrap();
         let memory = response.__internal_create_resizable_memory();
         response.write_from_fn(|n| n as u64).send().unwrap();
-        assert_that!(*pending_response.receive().unwrap().unwrap(), eq PAYLOAD);
+        assert_that!(*pending_response.receive().unwrap().unwrap(), eq flatbuffer::PAYLOAD);
         assert_that!(active_request.loan_slice_uninit(SLICE_LEN).err(), eq Some(LoanError::ExceedsMaxLoans));
         drop(memory);
         drop(active_request);

@@ -10,46 +10,53 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+use crate::node::SharedNode;
+use crate::service::resource::{RemoveStaleResourcesError, ServiceResource};
+use crate::service::{self};
 use iceoryx2_bb_concurrency::atomic::{AtomicBool, Ordering};
 use iceoryx2_bb_elementary_traits::testing::abandonable::Abandonable;
-use iceoryx2_bb_system_types::file_name::FileName;
 use iceoryx2_bb_system_types::path::Path;
-use iceoryx2_cal::{event::NamedConceptMgmt, static_storage::StaticStorage};
-use iceoryx2_log::{fail, warn};
-
-use crate::{
-    node::SharedNode,
-    service::{
-        self,
-        builder::{ServiceCreateError, ServiceOpenError},
-        resource::{
-            ServiceResource,
-            flatbuffer_schema_source::FlatbufferSchemaCompatibilityCheck,
-            type_definition::{TypeDefinition, TypeDefinitionStorage},
-        },
-        static_config::message_type_details::TypeDetail,
-    },
+use iceoryx2_cal::event::NamedConceptMgmt;
+use iceoryx2_log::warn;
+#[cfg(feature = "flatbuffers")]
+use {
+    crate::service::resource::flatbuffer_schema_source::FlatbufferSchemaCompatibilityCheck,
+    crate::service::resource::type_definition::TypeDefinition,
+    iceoryx2_bb_system_types::file_name::FileName,
 };
 
+#[cfg(feature = "flatbuffers")]
+#[path = "request_response_flatbuffer.rs"]
+mod request_response_flatbuffer;
+
+#[cfg(feature = "flatbuffers")]
 pub(crate) const REQUEST_TYPE_DEFINITION: FileName =
     unsafe { FileName::new_unchecked_const(b"request") };
+#[cfg(feature = "flatbuffers")]
 pub(crate) const RESPONSE_TYPE_DEFINITION: FileName =
     unsafe { FileName::new_unchecked_const(b"response") };
 
 pub struct RequestResponseResourceConfig<ServiceType: service::Service> {
+    #[cfg(feature = "flatbuffers")]
     pub(crate) request_type_definition: Option<TypeDefinition>,
+    #[cfg(feature = "flatbuffers")]
     pub(crate) response_type_definition: Option<TypeDefinition>,
+    #[cfg(feature = "flatbuffers")]
     pub(crate) request_flatbuffer_schema_compatibility_check: FlatbufferSchemaCompatibilityCheck,
+    #[cfg(feature = "flatbuffers")]
     pub(crate) response_flatbuffer_schema_compatibility_check: FlatbufferSchemaCompatibilityCheck,
+    #[cfg_attr(not(feature = "flatbuffers"), allow(dead_code))]
     pub(crate) shared_node: SharedNode<ServiceType>,
 }
 
 #[derive(Debug)]
 pub struct RequestResponseResources<ServiceType: service::Service> {
-    request_type_definition: Option<ServiceType::StaticStorage>,
-    response_type_definition: Option<ServiceType::StaticStorage>,
+    #[cfg(feature = "flatbuffers")]
+    flatbuffer: request_response_flatbuffer::FlatbufferState<ServiceType>,
     path_hint: Option<Path>,
     has_ownership: AtomicBool,
+    #[cfg(not(feature = "flatbuffers"))]
+    _service: core::marker::PhantomData<ServiceType>,
 }
 
 impl<ServiceType: service::Service> Abandonable for RequestResponseResources<ServiceType> {
@@ -57,25 +64,16 @@ impl<ServiceType: service::Service> Abandonable for RequestResponseResources<Ser
         let this = unsafe { this.as_mut() };
         this.has_ownership.store(false, Ordering::Relaxed);
 
-        if let Some(td) = this.request_type_definition.as_mut() {
-            unsafe {
-                ServiceType::StaticStorage::abandon_in_place(core::ptr::NonNull::from_mut(td))
-            };
-        }
-
-        if let Some(td) = this.response_type_definition.as_mut() {
-            unsafe {
-                ServiceType::StaticStorage::abandon_in_place(core::ptr::NonNull::from_mut(td))
-            };
-        }
+        #[cfg(feature = "flatbuffers")]
+        this.flatbuffer.abandon_in_place();
     }
 }
 
 impl<ServiceType: service::Service> Drop for RequestResponseResources<ServiceType> {
     fn drop(&mut self) {
         if let Some(path_hint) = &self.path_hint {
-            drop(self.request_type_definition.take());
-            drop(self.response_type_definition.take());
+            #[cfg(feature = "flatbuffers")]
+            self.flatbuffer.drop_storage();
 
             if self.has_ownership.load(Ordering::Relaxed)
                 && let Err(e) =
@@ -93,42 +91,31 @@ impl<ServiceType: service::Service> ServiceResource for RequestResponseResources
 
     fn acquire_ownership(&self) {
         self.has_ownership.store(true, Ordering::Relaxed);
-        if let Some(s) = &self.request_type_definition {
-            s.acquire_ownership();
-        }
-
-        if let Some(s) = &self.response_type_definition {
-            s.acquire_ownership();
-        }
+        #[cfg(feature = "flatbuffers")]
+        self.flatbuffer.acquire_ownership();
     }
 
     fn create(
         static_config: &service::static_config::StaticConfig,
         resource_config: &Self::Config,
     ) -> Result<Self, service::builder::ServiceCreateError> {
-        let request_storage = Self::create_type_storage(
-            resource_config.request_type_definition.as_ref(),
-            &REQUEST_TYPE_DEFINITION,
-            resource_config.shared_node.config(),
-            static_config,
-        )?;
-        let response_storage = Self::create_type_storage(
-            resource_config.response_type_definition.as_ref(),
-            &RESPONSE_TYPE_DEFINITION,
-            resource_config.shared_node.config(),
-            static_config,
-        )?;
+        #[cfg(feature = "flatbuffers")]
+        let (flatbuffer, path_hint) =
+            request_response_flatbuffer::create(resource_config, static_config)?;
 
-        let mut path_hint = request_storage.as_ref().map(|v| v.path_hint);
-        if path_hint.is_none() {
-            path_hint = response_storage.as_ref().map(|v| v.path_hint);
-        }
+        #[cfg(not(feature = "flatbuffers"))]
+        let path_hint: Option<Path> = {
+            let _ = (static_config, resource_config);
+            None
+        };
 
         Ok(Self {
-            request_type_definition: request_storage.map(|v| v.storage),
-            response_type_definition: response_storage.map(|v| v.storage),
+            #[cfg(feature = "flatbuffers")]
+            flatbuffer,
             path_hint,
             has_ownership: AtomicBool::new(false),
+            #[cfg(not(feature = "flatbuffers"))]
+            _service: core::marker::PhantomData,
         })
     }
 
@@ -136,132 +123,48 @@ impl<ServiceType: service::Service> ServiceResource for RequestResponseResources
         static_config: &service::static_config::StaticConfig,
         resource_config: &Self::Config,
     ) -> Result<Self, service::builder::ServiceOpenError> {
-        let request_storage = Self::open_type_storage(
-            resource_config.request_type_definition.as_ref(),
-            &static_config
-                .request_response()
-                .request_message_type_details()
-                .payload,
-            &REQUEST_TYPE_DEFINITION,
-            resource_config.shared_node.config(),
-            static_config,
-            resource_config.request_flatbuffer_schema_compatibility_check,
-        )?;
-        let response_storage = Self::open_type_storage(
-            resource_config.response_type_definition.as_ref(),
-            &static_config
-                .request_response()
-                .response_message_type_details()
-                .payload,
-            &RESPONSE_TYPE_DEFINITION,
-            resource_config.shared_node.config(),
-            static_config,
-            resource_config.response_flatbuffer_schema_compatibility_check,
-        )?;
+        #[cfg(feature = "flatbuffers")]
+        let (flatbuffer, path_hint) =
+            request_response_flatbuffer::open(resource_config, static_config)?;
 
-        let mut path_hint = request_storage.as_ref().map(|v| v.path_hint);
-        if path_hint.is_none() {
-            path_hint = response_storage.as_ref().map(|v| v.path_hint);
-        }
+        #[cfg(not(feature = "flatbuffers"))]
+        let path_hint: Option<Path> = {
+            let _ = (static_config, resource_config);
+            None
+        };
 
         Ok(Self {
-            request_type_definition: request_storage.map(|v| v.storage),
-            response_type_definition: response_storage.map(|v| v.storage),
+            #[cfg(feature = "flatbuffers")]
+            flatbuffer,
             path_hint,
             has_ownership: AtomicBool::new(false),
+            #[cfg(not(feature = "flatbuffers"))]
+            _service: core::marker::PhantomData,
         })
     }
 
     unsafe fn remove_stale_resources(
         config: &crate::config::Config,
         static_config: &service::static_config::StaticConfig,
-    ) -> Result<(), super::RemoveStaleResourcesError> {
-        let origin = "RequestResponseResources::remove_stale_resources()";
-        let msg = "Failed to remove the stale request response resource";
-        if let Err(e) = TypeDefinitionStorage::<ServiceType>::remove_stale(
-            &REQUEST_TYPE_DEFINITION,
-            config,
-            static_config,
-        ) {
-            fail!(from origin,
-                with e,
-                "{msg} since the request type definition storage could not be removed. [{e:?}]");
-        }
+    ) -> Result<(), RemoveStaleResourcesError> {
+        #[cfg(feature = "flatbuffers")]
+        request_response_flatbuffer::remove_stale_resources::<ServiceType>(config, static_config)?;
 
-        if let Err(e) = TypeDefinitionStorage::<ServiceType>::remove_stale(
-            &RESPONSE_TYPE_DEFINITION,
-            config,
-            static_config,
-        ) {
-            fail!(from origin,
-                with e,
-                "{msg} since the response type definition storage could not be removed. [{e:?}]");
-        }
-
-        if let Err(e) =
-            TypeDefinitionStorage::<ServiceType>::remove_resource_directory(config, static_config)
-        {
-            fail!(from origin,
-                with e,
-                "{msg} since the resource directory could not be removed. [{e:?}]");
-        }
+        #[cfg(not(feature = "flatbuffers"))]
+        let _ = (config, static_config);
 
         Ok(())
     }
 }
 
 impl<ServiceType: service::Service> RequestResponseResources<ServiceType> {
-    fn create_type_storage(
-        type_definition: Option<&TypeDefinition>,
-        name: &FileName,
-        config: &crate::config::Config,
-        static_config: &crate::service::static_config::StaticConfig,
-    ) -> Result<Option<TypeDefinitionStorage<ServiceType>>, ServiceCreateError> {
-        match TypeDefinitionStorage::<ServiceType>::create(
-            type_definition,
-            name,
-            config,
-            static_config,
-        ) {
-            Ok(v) => Ok(v),
-            Err(e) => {
-                fail!(from "RequestResponseResources::create_type_storage()",
-                    with e,
-                    "Unable to create request response resources since the type definition storage {name} could not be created. [{e:?}]");
-            }
-        }
-    }
-
-    fn open_type_storage(
-        type_definition: Option<&TypeDefinition>,
-        expected_paylod: &TypeDetail,
-        name: &FileName,
-        config: &crate::config::Config,
-        static_config: &crate::service::static_config::StaticConfig,
-        flatbuffer_schema_compatibility_check: FlatbufferSchemaCompatibilityCheck,
-    ) -> Result<Option<TypeDefinitionStorage<ServiceType>>, ServiceOpenError> {
-        match TypeDefinitionStorage::<ServiceType>::open_and_verify(
-            type_definition,
-            expected_paylod,
-            name,
-            config,
-            static_config,
-            flatbuffer_schema_compatibility_check,
-        ) {
-            Ok(v) => Ok(v),
-            Err(e) => {
-                fail!(from "RequestResponseResources::open_type_storage()",
-                    with e,
-                    "Unable to open request response resources since the type definition storage {name} could not be opened. [{e:?}]");
-            }
-        }
-    }
-
+    #[cfg(feature = "flatbuffers")]
     pub fn request_type_definition(&self) -> Option<&ServiceType::StaticStorage> {
-        self.request_type_definition.as_ref()
+        self.flatbuffer.request_type_definition()
     }
 
+    #[cfg(feature = "flatbuffers")]
     pub fn response_type_definition(&self) -> Option<&ServiceType::StaticStorage> {
-        self.response_type_definition.as_ref()
+        self.flatbuffer.response_type_definition()
     }
 }

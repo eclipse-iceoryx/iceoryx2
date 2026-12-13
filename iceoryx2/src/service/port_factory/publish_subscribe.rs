@@ -42,7 +42,6 @@
 extern crate alloc;
 use alloc::sync::Arc;
 use iceoryx2_bb_elementary_traits::iceoryx_send::IceoryxSend;
-use iceoryx2_cal::static_storage::StaticStorage;
 
 use super::nodes;
 use super::{publisher::PortFactoryPublisher, subscriber::PortFactorySubscriber};
@@ -59,6 +58,10 @@ use iceoryx2_bb_elementary::CallbackProgression;
 use iceoryx2_bb_elementary_traits::testing::abandonable::Abandonable;
 use iceoryx2_bb_elementary_traits::zero_copy_send::ZeroCopySend;
 use iceoryx2_cal::dynamic_storage::DynamicStorage;
+
+#[cfg(feature = "flatbuffers")]
+#[path = "publish_subscribe_flatbuffer.rs"]
+mod publish_subscribe_flatbuffer;
 
 /// The factory for
 /// [`MessagingPattern::PublishSubscribe`](crate::service::messaging_pattern::MessagingPattern::PublishSubscribe).
@@ -212,14 +215,5 @@ impl<
     /// ```
     pub fn publisher_builder(&self) -> PortFactoryPublisher<'_, Service, Payload, UserHeader> {
         PortFactoryPublisher::new(self)
-    }
-
-    /// Returns the [`StaticStorageView`](iceoryx2_cal::static_storage::StaticStorageView) that contains the type definition.
-    /// If the [`Service`](crate::service::Service) has no type definition it return [`None`].
-    pub fn type_definition(&self) -> Option<&<Service::StaticStorage as StaticStorage>::View> {
-        self.service
-            .additional_resource()
-            .type_definition()
-            .map(|v| v.view())
     }
 }

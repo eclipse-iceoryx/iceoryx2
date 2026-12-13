@@ -13,10 +13,13 @@
 extern crate alloc;
 
 pub mod blackboard;
+#[cfg(feature = "flatbuffers")]
 pub(crate) mod flatbuffer_schema_source;
 pub mod publish_subscribe;
 pub mod request_response;
+#[cfg(feature = "flatbuffers")]
 pub(crate) mod type_definition;
+pub(crate) mod type_definition_error;
 
 use core::fmt::Debug;
 use core::ptr::NonNull;
