@@ -19,7 +19,12 @@
 mod adapter;
 pub mod codec;
 mod endpoint_description;
+pub mod endpoints;
 mod graph;
+mod mapping;
+mod translator;
 
 pub use adapter::{Config, CreationError, ListError, OpenError, RmwZenohAdapter};
 pub use endpoint_description::{EndpointDescription, EndpointName, EndpointSettings, MessageType};
+pub use mapping::PrefixMapping;
+pub use translator::{EmptyHeader, MirroredHeader, PassthroughTranslator, TranslationError};

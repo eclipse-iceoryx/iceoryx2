@@ -10,20 +10,32 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+use core::time::Duration;
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
 use iceoryx2_bb_elementary::generation::{Generation, GenerationCounter};
 use iceoryx2_link_adapter::{Adapter, EndpointTypes, UnsupportedEndpoints};
+use iceoryx2_link_backend::{Reactive, WakeHandle};
 use iceoryx2_log::{fail, origin, warn};
 use zenoh::liveliness::LivelinessToken;
 use zenoh::pubsub::Subscriber;
-use zenoh::sample::{Sample, SampleKind};
+use zenoh::qos::CongestionControl;
+use zenoh::sample::{Locality, Sample, SampleKind};
 use zenoh::{Session, Wait};
+use zenoh_ext::{
+    AdvancedPublisherBuilderExt, AdvancedSubscriberBuilderExt, CacheConfig, HistoryConfig,
+    MissDetectionConfig, RecoveryConfig,
+};
 
-use crate::codec::{EntityKind, NodeInfo, Token, TypeName, liveliness_subscription_key};
+use crate::codec::{
+    Durability, EntityKind, Gid, History, NodeInfo, Reliability, Token, TopicInfo, TypeName,
+    liveliness_subscription_key, topic_key,
+};
 use crate::endpoint_description::{
     EndpointDescription, EndpointName, EndpointSettings, MessageType,
 };
+use crate::endpoints;
 use crate::graph::{Endpoint, Graph};
 
 const DOMAIN_ID_VARIABLE: &str = "ROS_DOMAIN_ID";
@@ -36,6 +48,9 @@ const DEFAULT_NODE_NAME: &str = "iceoryx2_link_gateway";
 const NODE_ID: &str = "0";
 const NODE_ENTITY_ID: &str = "0";
 const NODE_ENCLAVE: &str = "/";
+const FIRST_ENTITY_ID: usize = 1;
+const SAMPLE_MISS_HEARTBEAT: Duration = Duration::from_millis(500);
+const HISTORY_QUERY_TIMEOUT: Duration = Duration::from_millis(u64::MAX);
 const INTERNAL_TOPICS: [&str; 2] = ["/rosout", "/parameter_events"];
 const INTERNAL_SERVICE_TYPES: [&str; 2] =
     ["rcl_interfaces/srv/", "type_description_interfaces/srv/"];
@@ -72,6 +87,10 @@ impl core::error::Error for ListError {}
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub enum OpenError {
     UnsupportedPattern,
+    TypeName,
+    Publisher,
+    Subscriber,
+    Token,
 }
 
 impl core::fmt::Display for OpenError {
@@ -126,8 +145,11 @@ impl Config {
 
 /// An [`Adapter`] to a ROS 2 graph on `rmw_zenoh_cpp`.
 pub struct RmwZenohAdapter {
-    graph: Arc<Mutex<Graph>>,
+    wake: Arc<Mutex<Option<WakeHandle>>>,
+    pub(crate) graph: Arc<Mutex<Graph>>,
     generation: Arc<GenerationCounter>,
+    node: Token,
+    next_entity_id: usize,
     _node_token: LivelinessToken,
     _subscriber: Subscriber<()>,
     session: Session,
@@ -159,6 +181,7 @@ impl RmwZenohAdapter {
             "Failed to open the zenoh session"
         );
 
+        let wake = Arc::new(Mutex::new(None));
         let graph = Arc::new(Mutex::new(Graph::default()));
         let generation = Arc::new(GenerationCounter::new());
         let subscriber = fail!(
@@ -168,6 +191,7 @@ impl RmwZenohAdapter {
                 .declare_subscriber(liveliness_subscription_key(config.domain_id))
                 .history(true)
                 .callback({
+                    let wake = wake.clone();
                     let graph = graph.clone();
                     let generation = generation.clone();
                     move |sample: Sample| {
@@ -193,6 +217,7 @@ impl RmwZenohAdapter {
                         drop(graph);
                         if changed {
                             generation.advance();
+                            signal(&wake);
                         }
                     }
                 })
@@ -222,8 +247,11 @@ impl RmwZenohAdapter {
         );
 
         Ok(Self {
+            wake,
             graph,
             generation,
+            node,
+            next_entity_id: FIRST_ENTITY_ID,
             _node_token: node_token,
             _subscriber: subscriber,
             session,
@@ -271,7 +299,7 @@ impl Adapter for RmwZenohAdapter {
     type OpenError = OpenError;
     type EndpointSettings = EndpointSettings;
     type EndpointTypes = EndpointTypes<MessageType>;
-    type PublishSubscribeEndpoints = UnsupportedEndpoints;
+    type PublishSubscribeEndpoints = endpoints::PublishSubscribeEndpoints;
     type RequestResponseEndpoints = UnsupportedEndpoints;
     type EventEndpoints = UnsupportedEndpoints;
 
@@ -347,9 +375,136 @@ impl Adapter for RmwZenohAdapter {
 
     fn publish_subscribe(
         &mut self,
-        _description: &EndpointDescription,
+        description: &EndpointDescription,
     ) -> Result<Self::PublishSubscribeEndpoints, Self::OpenError> {
-        Err(OpenError::UnsupportedPattern)
+        let origin = origin!("RmwZenohAdapter::publish_subscribe");
+
+        let (EndpointName::Topic(topic), EndpointTypes::PublishSubscribe(types)) =
+            (&description.settings.name, &description.types)
+        else {
+            fail!(
+                from origin,
+                with OpenError::UnsupportedPattern,
+                "'{}' is not a publish-subscribe topic", description.settings.name
+            );
+        };
+        let type_name = fail!(
+            from origin,
+            when TypeName::from_ros(&types.type_name),
+            with OpenError::TypeName,
+            "'{}' is not a ROS 2 type name", types.type_name
+        );
+
+        let qos = description.settings.qos;
+        let info = TopicInfo {
+            name: topic.clone(),
+            type_name: type_name.rmw(),
+            type_hash: types.type_hash.clone(),
+            qos,
+        };
+        let key = topic_key(self.node.node.domain_id, &info);
+        let congestion_control = match (qos.reliability, qos.history) {
+            (Reliability::Reliable, History::KeepAll) => CongestionControl::Block,
+            _ => CongestionControl::Drop,
+        };
+        let reliability = match qos.reliability {
+            Reliability::Reliable => zenoh::qos::Reliability::Reliable,
+            _ => zenoh::qos::Reliability::BestEffort,
+        };
+
+        let mut publisher = self
+            .session
+            .declare_publisher(key.clone())
+            .congestion_control(congestion_control)
+            .reliability(reliability)
+            .advanced();
+        let queue = Arc::new(Mutex::new(VecDeque::new()));
+        let mut subscriber = self
+            .session
+            .declare_subscriber(key)
+            .advanced()
+            .callback({
+                let queue = Arc::clone(&queue);
+                let wake = Arc::clone(&self.wake);
+                move |sample| {
+                    if let Ok(mut queue) = queue.lock() {
+                        if qos.history != History::KeepAll && queue.len() >= qos.depth {
+                            queue.pop_front();
+                        }
+                        queue.push_back(sample);
+                    }
+                    signal(&wake);
+                }
+            })
+            .allowed_origin(Locality::Remote);
+        if qos.durability == Durability::TransientLocal {
+            publisher = publisher
+                .publisher_detection()
+                .cache(CacheConfig::default().max_samples(qos.depth));
+            subscriber = subscriber
+                .subscriber_detection()
+                .query_timeout(HISTORY_QUERY_TIMEOUT)
+                .history(
+                    HistoryConfig::default()
+                        .detect_late_publishers()
+                        .max_samples(qos.depth),
+                );
+            if qos.reliability == Reliability::Reliable {
+                publisher = publisher.sample_miss_detection(
+                    MissDetectionConfig::default().sporadic_heartbeat(SAMPLE_MISS_HEARTBEAT),
+                );
+                subscriber = subscriber.recovery(RecoveryConfig::default().heartbeat());
+            }
+        }
+        let publisher = fail!(
+            from origin,
+            when publisher.wait(),
+            with OpenError::Publisher,
+            "Failed to declare the publisher on topic '{}'", topic
+        );
+        let subscriber = fail!(
+            from origin,
+            when subscriber.wait(),
+            with OpenError::Subscriber,
+            "Failed to declare the subscriber on topic '{}'", topic
+        );
+
+        let publisher_token = Token {
+            entity_id: self.next_entity_id.to_string(),
+            kind: EntityKind::Publisher,
+            topic: Some(info.clone()),
+            ..self.node.clone()
+        };
+        self.next_entity_id += 1;
+        let subscription_token = Token {
+            entity_id: self.next_entity_id.to_string(),
+            kind: EntityKind::Subscription,
+            topic: Some(info),
+            ..self.node.clone()
+        };
+        self.next_entity_id += 1;
+        let gid = Gid::from_token_key(&publisher_token.key());
+        let publisher_token = fail!(
+            from origin,
+            when self.session.liveliness().declare_token(publisher_token.key()).wait(),
+            with OpenError::Token,
+            "Failed to declare the liveliness token of the publisher on topic '{}'", topic
+        );
+        let subscription_token = fail!(
+            from origin,
+            when self.session.liveliness().declare_token(subscription_token.key()).wait(),
+            with OpenError::Token,
+            "Failed to declare the liveliness token of the subscription on topic '{}'", topic
+        );
+
+        Ok(endpoints::PublishSubscribeEndpoints::new(
+            publisher,
+            subscriber,
+            queue,
+            gid,
+            publisher_token,
+            subscription_token,
+        ))
     }
 
     fn request_response(
@@ -364,6 +519,29 @@ impl Adapter for RmwZenohAdapter {
         _description: &EndpointDescription,
     ) -> Result<Self::EventEndpoints, Self::OpenError> {
         Err(OpenError::UnsupportedPattern)
+    }
+}
+
+/// Signals the attached wake, if any. Called from a zenoh thread.
+fn signal(wake: &Mutex<Option<WakeHandle>>) {
+    if let Ok(wake) = wake.lock()
+        && let Some(wake) = wake.as_ref()
+    {
+        wake.signal();
+    }
+}
+
+impl Reactive for RmwZenohAdapter {
+    fn attach(&mut self, wake: WakeHandle) {
+        let origin = origin!("RmwZenohAdapter::attach");
+
+        match self.wake.lock() {
+            Ok(mut attached) => *attached = Some(wake),
+            Err(_) => warn!(
+                from origin,
+                "The wake handle mutex is poisoned, the link cannot be woken by the adapter"
+            ),
+        }
     }
 }
 

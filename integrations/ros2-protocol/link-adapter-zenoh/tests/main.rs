@@ -11,5 +11,6 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 mod discovery_tests;
+mod rmw_zenoh_adapter_tests;
 
 iceoryx2_bb_testing::test_harness!();

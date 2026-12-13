@@ -76,6 +76,14 @@ impl Graph {
         }
         (topics, services)
     }
+
+    pub(crate) fn type_hash(&self, type_name: &str) -> Option<&str> {
+        self.entities
+            .values()
+            .filter_map(|token| token.topic.as_ref())
+            .find(|topic| topic.type_name == type_name)
+            .map(|topic| topic.type_hash.as_str())
+    }
 }
 
 #[cfg(test)]
