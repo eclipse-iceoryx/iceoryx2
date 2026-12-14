@@ -514,6 +514,29 @@ mod tests {
     }
 
     #[test]
+    fn a_refused_entry_is_offered_again_when_the_remotes_change() {
+        const SERVICE: &str = "state/refused";
+        const OTHER_SERVICE: &str = "state/refused/other";
+
+        let mut sut = Sut::default();
+        let service = description(SERVICE);
+        let other = description(OTHER_SERVICE);
+        update_from_locals(&mut sut, FIRST_GENERATION, &[(FIRST_CREATION, &service)]);
+        resolve_to(&mut sut, Resolution::Refused(FakeRefusal));
+        update_from_remotes(
+            &mut sut,
+            FIRST_GENERATION,
+            &[(FIRST_REMOTE, remote(&other))],
+        );
+
+        let offered = resolve_to(&mut sut, Resolution::OutOfScope);
+
+        let mut expected = alloc::vec![service.hash(), other.hash()];
+        expected.sort();
+        assert_that!(offered, eq expected);
+    }
+
+    #[test]
     fn a_local_service_equal_to_the_imported_mirror_is_not_an_applications() {
         const SERVICE: &str = "state/mirror/own";
 

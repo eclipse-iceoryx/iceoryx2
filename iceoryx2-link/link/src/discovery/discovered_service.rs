@@ -54,7 +54,8 @@ pub(crate) struct DiscoveredService<RemoteId, RemoteDescription, Refusal> {
     pub(super) local: Option<LocalObservation>,
     pub(super) remotes: BTreeMap<RemoteId, RemoteObservation<RemoteDescription>>,
     pub(super) resolution: Resolution<RemoteDescription, Refusal>,
-    /// Whether a side changed since the resolution was decided.
+    /// Whether a side changed since the resolution was decided, for a
+    /// refused service also the opposing side as a whole.
     pub(super) stale: bool,
     /// The epoch the resolution was decided in.
     pub(super) resolved: Epoch,
