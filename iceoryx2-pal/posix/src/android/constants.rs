@@ -119,12 +119,6 @@ pub const RLIMIT_NPROC: __rlim_t = libc::RLIMIT_NPROC as _;
 pub const RLIMIT_NOFILE: __rlim_t = libc::RLIMIT_NOFILE as _;
 pub const RLIMIT_MEMLOCK: __rlim_t = libc::RLIMIT_MEMLOCK as _;
 pub const RLIMIT_AS: __rlim_t = libc::RLIMIT_AS as _;
-pub const RLIMIT_LOCKS: __rlim_t = libc::RLIMIT_LOCKS as _;
-pub const RLIMIT_SIGPENDING: __rlim_t = libc::RLIMIT_SIGPENDING as _;
-pub const RLIMIT_MSGQUEUE: __rlim_t = libc::RLIMIT_MSGQUEUE as _;
-pub const RLIMIT_NICE: __rlim_t = libc::RLIMIT_NICE as _;
-pub const RLIMIT_RTPRIO: __rlim_t = libc::RLIMIT_RTPRIO as _;
-pub const RLIMIT_RTTIME: __rlim_t = 15; // from toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/asm-generic/resource.h
 pub const RLIMIT_NLIMITS: __rlim_t = 16; // from toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/asm-generic/resource.h
 pub const RLIMIT_INFINITY: __rlim_t = __rlim_t::MAX;
 
