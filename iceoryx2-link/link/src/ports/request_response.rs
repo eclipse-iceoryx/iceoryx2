@@ -319,7 +319,7 @@ impl<S: Service, RemoteId: Ord + Clone + core::fmt::Display> RequestResponsePort
         };
 
         let mut sent = 0;
-        loop {
+        while remote_requests.len() < client.max_active_requests() {
             let outcome = fail!(
                 from origin,
                 when ingest(UnloanedSample::new(&types.request, &mut loan)),

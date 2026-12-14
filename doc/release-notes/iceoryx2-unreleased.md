@@ -85,6 +85,7 @@
 * [#2302](https://github.com/eclipse-iceoryx/iceoryx2/issues/2302) Remove a service only once when several processes close it at the same time
 * [#2321](https://github.com/eclipse-iceoryx/iceoryx2/issues/2321) Release Windows permission-conversion security descriptors and SDDL buffers after use; retain owner SID strings until copying completes
 * [#2341](https://github.com/eclipse-iceoryx/iceoryx2/issues/2341) Fix deadlock when trying to open a dynamic storage of size == 0
+* [#2347](https://github.com/eclipse-iceoryx/iceoryx2/issues/2347) Keep the requests of remote clients in the link adapter while the link client is at its active request limit instead of losing them
 
 ### Refactoring
 
