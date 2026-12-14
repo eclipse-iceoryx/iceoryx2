@@ -68,6 +68,7 @@ iceoryx2-tests-common = { workspace = true, features = ["std"] }
 iceoryx2-bb-loggers = { workspace = true, features = ["std"] }
 iceoryx2-bb-testing = { workspace = true, features = ["std"] }
 iceoryx2-bb-testing-macros = { workspace = true }
+libc = { workspace = true }
 
 [[test]]
 name = "iceoryx2-tests"
@@ -77,4 +78,9 @@ harness = false
 [[test]]
 name = "iceoryx2-loan-allocation-tests"
 path = "tests/loan_allocation_tests.rs"
+harness = false
+
+[[test]]
+name = "iceoryx2-service-drop-kill-tests"
+path = "tests/service_drop_kill_tests.rs"
 harness = false
