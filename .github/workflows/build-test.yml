@@ -559,7 +559,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04]
         toolchain: [stable]
-        bazel-version: ["7.5.0", "8.5.1"]
+        bazel-version: ["7.5.0", "8.9.0", "9.3.3"]
         feature-flatbuffers: ["", "--//:feature_flatbuffers=on"]
     timeout-minutes: 60
     runs-on: ${{ matrix.os }}
@@ -604,7 +604,7 @@ jobs:
           bazel build //... --verbose_failures
 
       - name: Check for changed files after CI run
-        if: ${{ matrix.bazel-version == '7.5.0' }}
+        if: ${{ matrix.bazel-version == '8.9.0' }}
         uses: ./.github/actions/check-repo-changes
 
   cxx-vocabulary-types:
