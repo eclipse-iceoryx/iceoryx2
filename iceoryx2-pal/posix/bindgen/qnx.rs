@@ -55,11 +55,13 @@ pub fn configure_builder(builder: bindgen::Builder) -> bindgen::Builder {
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap();
     let mut target_env = std::env::var("CARGO_CFG_TARGET_ENV").unwrap();
 
-    // Rust names QNX 8.0 targets 'target_os = "qnx"' (for example
-    // 'aarch64-unknown-qnx' and 'x86_64-pc-qnx') with an empty 'target_env',
-    // while the older 'nto' targets carry the version in 'target_env'
+    // The QNX 7.1 targets ('aarch64-unknown-nto-qnx710', 'x86_64-pc-nto-qnx710')
+    // are 'target_os = "nto"' and carry the version in 'target_env' ("nto71"),
+    // as did the older QNX 8.0 'nto-qnx800' targets ("nto80"). Current Rust names
+    // the QNX 8.0 targets 'target_os = "qnx"' ('aarch64-unknown-qnx',
+    // 'x86_64-pc-qnx') with an empty 'target_env'.
     if target_os == "qnx" && target_env.is_empty() {
-        target_env = String::from("nto80");
+        target_env = String::from("qnx80");
     }
 
     let mut builder = builder;
@@ -86,8 +88,8 @@ pub fn configure_builder(builder: bindgen::Builder) -> bindgen::Builder {
             compiler_args.push("-D__GNUC_MINOR__=3");
             compiler_args.push("-D__GNUC_PATCHLEVEL__=0");
         }
-        "nto80" => {
-            let target_triple = if target_os == "qnx" {
+        "nto80" | "qnx80" => {
+            let target_triple = if target_env == "qnx80" {
                 format!("{target_arch}-unknown-nto-800")
             } else {
                 std::env::var("TARGET").unwrap().replace("qnx800", "800")
@@ -101,7 +103,7 @@ pub fn configure_builder(builder: bindgen::Builder) -> bindgen::Builder {
         }
         _ => {
             panic!(
-                "Unsupported QNX target environment: {target_env}. Only nto71 and nto80 are supported.",
+                "Unsupported QNX target environment: {target_env}. Only nto71, nto80 and qnx80 are supported.",
             );
         }
     }
