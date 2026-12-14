@@ -123,12 +123,6 @@ pub const RLIMIT_NPROC: __rlim_t = 6;
 pub const RLIMIT_NOFILE: __rlim_t = 7;
 pub const RLIMIT_MEMLOCK: __rlim_t = 8;
 pub const RLIMIT_AS: __rlim_t = 9;
-pub const RLIMIT_LOCKS: __rlim_t = 10;
-pub const RLIMIT_SIGPENDING: __rlim_t = 11;
-pub const RLIMIT_MSGQUEUE: __rlim_t = 12;
-pub const RLIMIT_NICE: __rlim_t = 13;
-pub const RLIMIT_RTPRIO: __rlim_t = 14;
-pub const RLIMIT_RTTIME: __rlim_t = 15;
 pub const RLIMIT_NLIMITS: __rlim_t = 16;
 pub const RLIMIT_INFINITY: __rlim_t = __rlim_t::MAX;
 
