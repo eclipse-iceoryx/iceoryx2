@@ -142,26 +142,29 @@ impl Allocate<NonNull<u8>> for BumpAllocator {
                 "{} {:?} since the requested size was zero.", msg, layout);
         }
         let start = self.start.as_ptr() as usize;
-        let mut next_free_offset = self
+        let mut current_next_free_offset = self
             .next_free_offset
             .load(core::sync::atomic::Ordering::Relaxed);
 
         loop {
-            let Some((offset, end)) =
-                allocation_bounds(start, self.full_memory_size, next_free_offset, layout)
-            else {
+            let Some((new_aligned_offset, new_next_free_offset)) = allocation_bounds(
+                start,
+                self.full_memory_size,
+                current_next_free_offset,
+                layout,
+            ) else {
                 fail!(from self, with AllocationError::OutOfMemory,
                     "{} {:?} since there is not enough memory available.", msg, layout);
             };
-            aligned_offset = offset;
+            aligned_offset = new_aligned_offset;
             match self.next_free_offset.compare_exchange_weak(
-                next_free_offset,
-                end,
+                current_next_free_offset,
+                new_next_free_offset,
                 core::sync::atomic::Ordering::Relaxed,
                 core::sync::atomic::Ordering::Relaxed,
             ) {
                 Ok(_) => break,
-                Err(v) => next_free_offset = v,
+                Err(v) => current_next_free_offset = v,
             }
         }
 
