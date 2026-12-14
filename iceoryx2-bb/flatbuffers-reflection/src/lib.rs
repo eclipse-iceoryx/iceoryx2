@@ -12,4 +12,12 @@
 
 #![no_std]
 
-pub mod binding;
+#[path = "../binding/reflection_generated.rs"]
+#[allow(clippy::all)]
+#[rustfmt::skip]
+mod reflection_generated;
+
+/// `namespace generated;` (`reflection.fbs` of google/flatbuffers at the crate's tag)
+pub mod generated {
+    pub use super::reflection_generated::reflection::*;
+}
