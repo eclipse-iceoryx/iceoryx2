@@ -231,7 +231,6 @@ where
                                                 .expect("time controller created"),
                                         );
 
-                                        // TODO: cleanup
                                         if current_config_generation != 0 {
                                             // clean up time controller resource
                                             unsafe {
@@ -251,6 +250,17 @@ where
                                     }
                                 }
                                 IS_TIME_CONTROLLER_THREAD_STARTED.store(false, Ordering::SeqCst);
+                                // clean up time controller resource
+                                let old_storage_config =
+                                    <S::Storage<SimulationClockState> as NamedConceptMgmt>::Configuration::default()
+                                        .prefix(&current_config.time_controller_prefix)
+                                        .suffix(&current_config.time_controller_suffix)
+                                        .path_hint(&current_config.time_controller_path_hint);
+                                let old_name = current_config.name;
+                                unsafe {
+                                    <S::Storage<SimulationClockState> as NamedConceptMgmt>::remove_cfg(&old_name, &old_storage_config)
+                                        .unwrap();
+                                }
                             })
                             .expect("successful time controller thread creation"),
                     );
