@@ -21,6 +21,7 @@ use iceoryx2_log::{fail, origin, warn};
 use zenoh::liveliness::LivelinessToken;
 use zenoh::pubsub::Subscriber;
 use zenoh::qos::CongestionControl;
+use zenoh::query::{ConsolidationMode, QueryTarget};
 use zenoh::sample::{Locality, Sample, SampleKind};
 use zenoh::{Session, Wait};
 use zenoh_ext::{
@@ -51,6 +52,7 @@ const NODE_ENCLAVE: &str = "/";
 const FIRST_ENTITY_ID: usize = 1;
 const SAMPLE_MISS_HEARTBEAT: Duration = Duration::from_millis(500);
 const HISTORY_QUERY_TIMEOUT: Duration = Duration::from_millis(u64::MAX);
+const SERVICE_QUERY_TIMEOUT: Duration = Duration::from_millis(600_000);
 const INTERNAL_TOPICS: [&str; 2] = ["/rosout", "/parameter_events"];
 const INTERNAL_SERVICE_TYPES: [&str; 2] =
     ["rcl_interfaces/srv/", "type_description_interfaces/srv/"];
@@ -90,6 +92,8 @@ pub enum OpenError {
     TypeName,
     Publisher,
     Subscriber,
+    Queryable,
+    Querier,
     Token,
 }
 
@@ -300,7 +304,7 @@ impl Adapter for RmwZenohAdapter {
     type EndpointSettings = EndpointSettings;
     type EndpointTypes = EndpointTypes<MessageType>;
     type PublishSubscribeEndpoints = endpoints::PublishSubscribeEndpoints;
-    type RequestResponseEndpoints = UnsupportedEndpoints;
+    type RequestResponseEndpoints = endpoints::RequestResponseEndpoints;
     type EventEndpoints = UnsupportedEndpoints;
 
     fn generation(&self) -> Generation {
@@ -346,10 +350,14 @@ impl Adapter for RmwZenohAdapter {
             let Some(type_name) = single_type(origin, name, &endpoint) else {
                 continue;
             };
-            let ros_type_name = type_name.ros();
+            let request = type_name.request();
             if INTERNAL_SERVICE_TYPES
                 .iter()
-                .any(|prefix| ros_type_name.starts_with(prefix))
+                .any(|prefix| request.starts_with(prefix))
+                || TypeName::from_ros(&request)
+                    .ok()
+                    .and_then(|request| request.service())
+                    .is_none()
             {
                 continue;
             }
@@ -360,7 +368,7 @@ impl Adapter for RmwZenohAdapter {
                 },
                 types: EndpointTypes::RequestResponse {
                     request: MessageType {
-                        type_name: type_name.request(),
+                        type_name: request,
                         type_hash: endpoint.info.type_hash.clone(),
                     },
                     response: MessageType {
@@ -509,9 +517,115 @@ impl Adapter for RmwZenohAdapter {
 
     fn request_response(
         &mut self,
-        _description: &EndpointDescription,
+        description: &EndpointDescription,
     ) -> Result<Self::RequestResponseEndpoints, Self::OpenError> {
-        Err(OpenError::UnsupportedPattern)
+        let origin = origin!("RmwZenohAdapter::request_response");
+
+        let (EndpointName::Service(service), EndpointTypes::RequestResponse { request, .. }) =
+            (&description.settings.name, &description.types)
+        else {
+            fail!(
+                from origin,
+                with OpenError::UnsupportedPattern,
+                "'{}' is not a request-response service", description.settings.name
+            );
+        };
+        let Some(type_name) = TypeName::from_ros(&request.type_name)
+            .ok()
+            .and_then(|type_name| type_name.service())
+            .filter(|service| service.request() == request.type_name)
+        else {
+            fail!(
+                from origin,
+                with OpenError::TypeName,
+                "'{}' is not the request type of a ROS 2 service", request.type_name
+            );
+        };
+
+        let qos = description.settings.qos;
+        let info = TopicInfo {
+            name: service.clone(),
+            type_name: type_name.rmw(),
+            type_hash: request.type_hash.clone(),
+            qos,
+        };
+        let key = topic_key(self.node.node.domain_id, &info);
+        let queries = Arc::new(Mutex::new(VecDeque::new()));
+        let queryable = fail!(
+            from origin,
+            when self
+                .session
+                .declare_queryable(key.clone())
+                .complete(true)
+                .callback({
+                    let queries = Arc::clone(&queries);
+                    let wake = Arc::clone(&self.wake);
+                    move |query| {
+                        let mut oldest = None;
+                        if let Ok(mut queries) = queries.lock() {
+                            if qos.history != History::KeepAll && queries.len() >= qos.depth {
+                                oldest = queries.pop_front();
+                            }
+                            queries.push_back(query);
+                        }
+                        drop(oldest);
+                        signal(&wake);
+                    }
+                })
+                .wait(),
+            with OpenError::Queryable,
+            "Failed to declare the queryable on service '{}'", service
+        );
+        let querier = fail!(
+            from origin,
+            when self
+                .session
+                .declare_querier(key)
+                .target(QueryTarget::AllComplete)
+                .consolidation(ConsolidationMode::None)
+                .timeout(SERVICE_QUERY_TIMEOUT)
+                .allowed_destination(Locality::Remote)
+                .wait(),
+            with OpenError::Querier,
+            "Failed to declare the querier on service '{}'", service
+        );
+
+        let server_token = Token {
+            entity_id: self.next_entity_id.to_string(),
+            kind: EntityKind::ServiceServer,
+            topic: Some(info.clone()),
+            ..self.node.clone()
+        };
+        self.next_entity_id += 1;
+        let client_token = Token {
+            entity_id: self.next_entity_id.to_string(),
+            kind: EntityKind::ServiceClient,
+            topic: Some(info),
+            ..self.node.clone()
+        };
+        self.next_entity_id += 1;
+        let gid = Gid::from_token_key(&client_token.key());
+        let server_token = fail!(
+            from origin,
+            when self.session.liveliness().declare_token(server_token.key()).wait(),
+            with OpenError::Token,
+            "Failed to declare the liveliness token of the server on service '{}'", service
+        );
+        let client_token = fail!(
+            from origin,
+            when self.session.liveliness().declare_token(client_token.key()).wait(),
+            with OpenError::Token,
+            "Failed to declare the liveliness token of the client on service '{}'", service
+        );
+
+        Ok(endpoints::RequestResponseEndpoints::new(
+            [server_token, client_token],
+            queryable,
+            querier,
+            queries,
+            Arc::clone(&self.wake),
+            gid,
+        ))
     }
 
     fn event(
@@ -523,7 +637,7 @@ impl Adapter for RmwZenohAdapter {
 }
 
 /// Signals the attached wake, if any. Called from a zenoh thread.
-fn signal(wake: &Mutex<Option<WakeHandle>>) {
+pub(crate) fn signal(wake: &Mutex<Option<WakeHandle>>) {
     if let Ok(wake) = wake.lock()
         && let Some(wake) = wake.as_ref()
     {
