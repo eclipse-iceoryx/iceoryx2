@@ -267,6 +267,45 @@ TEST(AttributeSet, to_owned_works) {
     ASSERT_THAT(attributes_owned[1].value(), Eq(value_2));
 }
 
+TEST(AttributeSet, full_length_key_and_value_are_read_completely) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto key = Attribute::Key();
+    auto value = Attribute::Value();
+    while (key.try_push_back('k')) {
+    }
+    while (value.try_push_back('v')) {
+    }
+
+    auto attribute_specifier = AttributeSpecifier();
+    attribute_specifier.define(key, value).value();
+    auto attributes = attribute_specifier.attributes();
+    auto key_value = attributes.key_value(key, 0);
+
+    ASSERT_THAT(attributes[0].key(), Eq(key));
+    ASSERT_THAT(attributes[0].value(), Eq(value));
+    ASSERT_THAT(key_value.has_value(), Eq(true));
+    ASSERT_THAT(*key_value, Eq(value));
+}
+
+TEST(AttributeVerifier, full_length_key_is_read_completely) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto key = Attribute::Key();
+    while (key.try_push_back('k')) {
+    }
+
+    auto attribute_verifier = AttributeVerifier();
+    attribute_verifier.require_key(key).value();
+    auto attribute_specifier = AttributeSpecifier();
+    auto keys = attribute_verifier.keys();
+    auto result = attribute_verifier.verify_requirements(attribute_specifier.attributes());
+
+    ASSERT_THAT(keys.unchecked_access()[0], Eq(key));
+    ASSERT_THAT(result.has_value(), Eq(false));
+    ASSERT_THAT(result.error(), Eq(key));
+}
+
 // NOLINTEND(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)
 
 } // namespace

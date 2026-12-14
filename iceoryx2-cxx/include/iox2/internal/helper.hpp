@@ -13,8 +13,12 @@
 #ifndef IOX2_SERVICE_INTERNAL_HELPER_HPP
 #define IOX2_SERVICE_INTERNAL_HELPER_HPP
 
+#include <cstddef>
+
 namespace iox2 {
 namespace internal {
+
+constexpr size_t NULL_TERMINATOR_SIZE = 1;
 
 template <typename T>
 struct PlacementDefault {
