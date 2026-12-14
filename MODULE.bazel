@@ -26,7 +26,12 @@ bazel_dep(name = "bazel_features", version = "1.51.0")
 bazel_dep(name = "bazel_skylib", version = "1.9.2")
 
 # NOTE: keep in sync with Iceoryx2GTest.cmake
-bazel_dep(name = "googletest", version = "1.16.0", dev_dependency = True)
+bazel_dep(name = "googletest", version = "1.16.0.bcr.2", dev_dependency = True)
+single_version_override(
+    module_name = "googletest",
+    version = "1.16.0.bcr.2",
+)
+
 
 bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "rules_cc", version = "0.2.22")
