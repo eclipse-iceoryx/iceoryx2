@@ -53,7 +53,7 @@ use iceoryx2_bb_si_units::TimePoint;
 use iceoryx2_bb_system_types::{file_name::FileName, path::Path};
 use iceoryx2_log::{debug, fail};
 
-const DEFAULT_SCHEDULE_CAPACITY: usize = 100;
+pub const DEFAULT_SCHEDULE_CAPACITY: usize = 100;
 
 pub struct Guard<'a> {
     generation_counter: u64,

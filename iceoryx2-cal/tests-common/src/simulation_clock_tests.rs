@@ -679,6 +679,39 @@ fn blocking_sleep_blocks_until_timeout_has_expired() {
 }
 
 #[test]
+fn schedule_capacity_cannot_be_exceeded() {
+    let test = TestFixture::new();
+
+    let clock = Arc::new(
+        SimulationClockBuilder::<E, S>::new(test.name())
+            .config(test.config())
+            .open_clock()
+            .unwrap(),
+    );
+
+    let listener_name = unsafe { FileName::new_unchecked_const(b"hui") };
+    let timeout = Timeout::At(TimePoint::from_nanos(100));
+    let mut handles = Vec::new();
+
+    for _ in 0..DEFAULT_SCHEDULE_CAPACITY {
+        handles.push(clock.schedule_on(timeout, &listener_name));
+    }
+    let handle = clock.schedule_on(timeout, &listener_name);
+    assert_that!(handle, is_err);
+    assert_that!(handle.err().unwrap(), eq ClockListenerScheduleError::ClockScheduleCapacityExceeded);
+
+    drop(handles);
+
+    let mut handles = Vec::new();
+    for _ in 0..DEFAULT_SCHEDULE_CAPACITY {
+        handles.push(clock.schedule(timeout));
+    }
+    let handle = clock.schedule(timeout);
+    assert_that!(handle, is_err);
+    assert_that!(handle.err().unwrap(), eq ClockReactorScheduleError::ClockScheduleCapacityExceeded);
+}
+
+#[test]
 fn concurrent_time_controller_creation_succeeds_once() {
     let test = TestFixture::new();
     let name = test.name();
