@@ -17,6 +17,7 @@ the gateway included, needs no ROS 2 installation.
 | -------------------------------------- | ------------------------------------------------------------------------------------------- |
 | [publish-subscribe](publish_subscribe) | An `iceoryx2` publisher and subscriber exchanging `std_msgs/msg/String` with a ROS 2 topic. |
 | [request-response](request_response)   | An `iceoryx2` client and server calling and serving the ROS 2 service `/add_two_ints`.      |
+| [discovery](discovery)                 | Lists the ROS 2 topics and services the gateway bridges as `iceoryx2` services.             |
 
 ## Setup
 

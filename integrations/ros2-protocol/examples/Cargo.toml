@@ -32,3 +32,7 @@ path = "request_response/client.rs"
 [[example]]
 name = "request_response_server"
 path = "request_response/server.rs"
+
+[[example]]
+name = "discovery"
+path = "discovery/discovery.rs"

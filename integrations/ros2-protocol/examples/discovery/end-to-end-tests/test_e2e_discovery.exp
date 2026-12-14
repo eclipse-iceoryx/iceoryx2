@@ -1,0 +1,78 @@
+#!/usr/bin/expect
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache Software License 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0, or the MIT license
+# which is available at https://opensource.org/licenses/MIT.
+#
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+#### Common Setup
+
+set REPO_ROOT [exec git rev-parse --show-toplevel]
+cd ${REPO_ROOT}
+
+source ${REPO_ROOT}/internal/end-to-end-testing/common.exp
+
+require_env RMW_IMPLEMENTATION "rmw_zenoh_cpp"
+
+#### Test Setup
+
+set timeout 30
+
+exec cargo build --manifest-path integrations/ros2-protocol/Cargo.toml \
+    --bin iox2-link-gateway-rmw_zenoh 2>@1
+exec cargo build --manifest-path integrations/ros2-protocol/Cargo.toml \
+    --example discovery 2>@1
+
+spawn ros2 run demo_nodes_cpp talker
+set id_talker $spawn_id
+drain_output $id_talker
+
+spawn ros2 run demo_nodes_cpp add_two_ints_server
+set id_ros_server $spawn_id
+drain_output $id_ros_server
+
+set env(IOX2_LOG_LEVEL) trace
+spawn cargo run --manifest-path integrations/ros2-protocol/Cargo.toml \
+    --bin iox2-link-gateway-rmw_zenoh -- --monitor
+set id_gateway $spawn_id
+drain_output $id_gateway
+unset env(IOX2_LOG_LEVEL)
+
+expect_outputs_from_any_order $id_gateway {
+    {Opened PublishSubscribe bridge of "ros2://topics/chatter"}
+    {Opened RequestResponse bridge of "ros2://services/add_two_ints"}
+}
+
+#### Test
+
+spawn cargo run --manifest-path integrations/ros2-protocol/Cargo.toml \
+    --example discovery
+set id_discovery $spawn_id
+
+#### Test Assertion
+
+expect_outputs_from_any_order $id_discovery [list \
+    "ros2://topics/chatter\r\n  messaging pattern: PublishSubscribe\r\n  payload type: " \
+    "ros2://services/add_two_ints\r\n  messaging pattern: RequestResponse\r\n  request type: example_interfaces/srv/AddTwoInts_Request\r\n  response type: example_interfaces/srv/AddTwoInts_Response\r\n" \
+]
+expect -i $id_discovery eof
+
+#### Shutdown
+
+send -i $id_ros_server $SIGINT
+expect -i $id_ros_server eof
+
+send -i $id_talker $SIGINT
+expect -i $id_talker eof
+
+send -i $id_gateway $SIGINT
+expect_output_from $id_gateway "Gateway stopped"
+expect -i $id_gateway eof
+
+show_test_passed
