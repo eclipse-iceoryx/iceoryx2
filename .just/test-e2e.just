@@ -174,6 +174,7 @@ _test-e2e-suites:
     sdk                         component-tests   component-tests                                      sdk-component-tests,sdk-c-cxx
     integrations-zenoh          tunnel-cli        integrations/zenoh/link-tunnel-cli                   sdk-cli,sdk-examples,zenoh-tunnel
     integrations-ros2-protocol  gateway-cli       integrations/ros2-protocol/link-gateway-cli-zenoh    sdk-cli,ros2-protocol-gateway
+    integrations-ros2-protocol  examples-rust     integrations/ros2-protocol/examples                  ros2-protocol-gateway
     integrations-ros2           gateway-cli       integrations/ros2/link-gateway-cli                   sdk-cli,ros2-gateway,ros2-examples
     integrations-ros2           examples-rust     integrations/ros2/examples                           ros2-gateway,ros2-examples
     integrations-ros2           examples-colcon   integrations/ros2/colcon/examples                    ros2-colcon-examples

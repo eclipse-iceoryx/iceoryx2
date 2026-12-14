@@ -21,4 +21,6 @@ type, for example `std_msgs/msg/String`.
 
 ## Usage
 
-The [gateway CLI](../link-gateway-cli-zenoh/README.md) runs the adapter.
+The [gateway CLI](../link-gateway-cli-zenoh/README.md) runs the adapter. The
+[examples](../examples/README.md) show `iceoryx2` applications that talk to
+ROS 2 nodes through it.
