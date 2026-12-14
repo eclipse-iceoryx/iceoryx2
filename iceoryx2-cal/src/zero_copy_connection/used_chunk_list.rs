@@ -37,7 +37,9 @@ pub mod details {
 
     const BITS_PER_WORD: usize = u64::BITS as usize;
 
-    /// Supports only a single writer, the modifying methods must not be called concurrently.
+    /// Supports only a single writer since `update_len()` and the bit updates
+    /// are not atomic read-modify-write operations. It implements [`Sync`] only so that it can
+    /// be placed in shared memory, the zero copy `Sender` is `!Sync` and enforces the single writer.
     #[derive(Debug)]
     #[repr(C)]
     pub struct UsedChunkList<PointerType: Pointer<AtomicU64>> {
@@ -163,11 +165,18 @@ pub mod details {
             previous & mask != 0
         }
 
+        // load and store instead of a read-modify-write is fine since the list is only
+        // modified from a single thread
+        fn update_len(&self, len_change: isize) {
+            let len = self.len.load(Ordering::Relaxed) as isize;
+            self.len
+                .store((len + len_change) as usize, Ordering::Relaxed);
+        }
+
         pub fn insert(&self, value: usize) -> bool {
             let was_unused = !self.set(value, true);
             if was_unused {
-                self.len
-                    .store(self.len.load(Ordering::Relaxed) + 1, Ordering::Relaxed);
+                self.update_len(1);
             }
             was_unused
         }
@@ -175,8 +184,7 @@ pub mod details {
         pub fn remove(&self, value: usize) -> bool {
             let was_used = self.set(value, false);
             if was_used {
-                self.len
-                    .store(self.len.load(Ordering::Relaxed) - 1, Ordering::Relaxed);
+                self.update_len(-1);
             }
             was_used
         }
@@ -201,10 +209,7 @@ pub mod details {
                 }
 
                 word.store(0, Ordering::Relaxed);
-                self.len.store(
-                    self.len.load(Ordering::Relaxed) - bits.count_ones() as usize,
-                    Ordering::Relaxed,
-                );
+                self.update_len(-(bits.count_ones() as isize));
                 for bit in 0..BITS_PER_WORD {
                     if bits & (1 << bit) != 0 {
                         callback(i * BITS_PER_WORD + bit);
