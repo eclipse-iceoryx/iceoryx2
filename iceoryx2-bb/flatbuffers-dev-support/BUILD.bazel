@@ -20,7 +20,7 @@ filegroup(
 )
 
 rust_library(
-    name = "iceoryx2-bb-flatbuffers-generated-support-files",
+    name = "iceoryx2-bb-flatbuffers-dev-support",
     srcs = glob([
         "src/**/*.rs",
         "binding/*.rs",
