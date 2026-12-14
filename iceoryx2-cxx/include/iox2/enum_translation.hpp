@@ -3112,6 +3112,10 @@ constexpr auto from<int, iox2::AttributeDefinitionError>(const int value) noexce
     switch (error) {
     case iox2_attribute_definition_error_e_EXCEEDS_MAX_SUPPORTED_ATTRIBUTES:
         return iox2::AttributeDefinitionError::ExceedsMaxSupportedAttributes;
+    case iox2_attribute_definition_error_e_INVALID_KEY:
+        return iox2::AttributeDefinitionError::InvalidKey;
+    case iox2_attribute_definition_error_e_INVALID_VALUE:
+        return iox2::AttributeDefinitionError::InvalidValue;
     }
 
     IOX2_UNREACHABLE();
