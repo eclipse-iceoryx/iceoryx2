@@ -89,6 +89,36 @@ TEST(AttributeVerifier, verify_requirements_returns_key_for_incompatible_setups)
     ASSERT_THAT(result.error(), Eq(missing_key));
 }
 
+TEST(AttributeVerifier, require_with_empty_key_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto attribute_verifier = AttributeVerifier();
+    auto result = attribute_verifier.require(Attribute::Key(), *Attribute::Value::from_utf8("value"));
+
+    ASSERT_THAT(result.has_value(), Eq(false));
+    ASSERT_THAT(result.error(), Eq(AttributeDefinitionError::InvalidKey));
+}
+
+TEST(AttributeVerifier, require_with_empty_value_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto attribute_verifier = AttributeVerifier();
+    auto result = attribute_verifier.require(*Attribute::Key::from_utf8("key"), Attribute::Value());
+
+    ASSERT_THAT(result.has_value(), Eq(false));
+    ASSERT_THAT(result.error(), Eq(AttributeDefinitionError::InvalidValue));
+}
+
+TEST(AttributeVerifier, require_key_with_empty_key_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto attribute_verifier = AttributeVerifier();
+    auto result = attribute_verifier.require_key(Attribute::Key());
+
+    ASSERT_THAT(result.has_value(), Eq(false));
+    ASSERT_THAT(result.error(), Eq(AttributeDefinitionError::InvalidKey));
+}
+
 TEST(AttributeSpecifier, all_defined_attributes_are_set) {
     IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
 
@@ -107,6 +137,26 @@ TEST(AttributeSpecifier, all_defined_attributes_are_set) {
     ASSERT_THAT(attributes[0].value(), Eq(value_1));
     ASSERT_THAT(attributes[1].key(), Eq(key_2));
     ASSERT_THAT(attributes[1].value(), Eq(value_2));
+}
+
+TEST(AttributeSpecifier, define_with_empty_key_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto attribute_specifier = AttributeSpecifier();
+    auto result = attribute_specifier.define(Attribute::Key(), *Attribute::Value::from_utf8("value"));
+
+    ASSERT_THAT(result.has_value(), Eq(false));
+    ASSERT_THAT(result.error(), Eq(AttributeDefinitionError::InvalidKey));
+}
+
+TEST(AttributeSpecifier, define_with_empty_value_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto attribute_specifier = AttributeSpecifier();
+    auto result = attribute_specifier.define(*Attribute::Key::from_utf8("key"), Attribute::Value());
+
+    ASSERT_THAT(result.has_value(), Eq(false));
+    ASSERT_THAT(result.error(), Eq(AttributeDefinitionError::InvalidValue));
 }
 
 TEST(AttributeSet, all_key_values_can_be_listed) {

@@ -87,6 +87,7 @@
 * [#2341](https://github.com/eclipse-iceoryx/iceoryx2/issues/2341) Fix deadlock when trying to open a dynamic storage of size == 0
 * [#2347](https://github.com/eclipse-iceoryx/iceoryx2/issues/2347) Keep the requests of remote clients in the link adapter while the link client is at its active request limit instead of losing them
 * [#2349](https://github.com/eclipse-iceoryx/iceoryx2/issues/2349) Resolve a service the link refused again whenever the opposing side changes, so it is bridged once the backend can resolve it
+* [#2354](https://github.com/eclipse-iceoryx/iceoryx2/issues/2354) Return `InvalidKey` or `InvalidValue` instead of crashing when an empty attribute key or value is defined or required from C or C++
 
 ### Refactoring
 

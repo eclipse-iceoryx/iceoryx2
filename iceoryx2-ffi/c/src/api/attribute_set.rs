@@ -59,6 +59,10 @@ impl IntoCInt for AttributeVerificationError {
 pub enum iox2_attribute_definition_error_e {
     #[CStr = "exceeds max supported attributes"]
     EXCEEDS_MAX_SUPPORTED_ATTRIBUTES = IOX2_OK as isize + 1,
+    #[CStr = "invalid key"]
+    INVALID_KEY,
+    #[CStr = "invalid value"]
+    INVALID_VALUE,
 }
 
 impl IntoCInt for AttributeDefinitionError {
