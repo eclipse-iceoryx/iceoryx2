@@ -24,3 +24,11 @@ path = "publish_subscribe/publisher.rs"
 [[example]]
 name = "publish_subscribe_subscriber"
 path = "publish_subscribe/subscriber.rs"
+
+[[example]]
+name = "request_response_client"
+path = "request_response/client.rs"
+
+[[example]]
+name = "request_response_server"
+path = "request_response/server.rs"
