@@ -616,6 +616,7 @@ dependencies = [
  "iceoryx2-log",
  "iceoryx2-pal-configuration",
  "iceoryx2-tests-common",
+ "libc",
  "serde",
  "tiny-fn",
  "toml 0.9.8",
