@@ -25,6 +25,9 @@ cargo run --manifest-path integrations/ros2-protocol/Cargo.toml \
     --bin iox2-link-gateway-rmw_zenoh -- --help
 ```
 
+The [examples](../examples/README.md) show `iceoryx2` applications that talk to
+ROS 2 nodes through the gateway.
+
 ## End-to-End Tests
 
 The end-to-end tests need a sourced ROS 2 distribution with

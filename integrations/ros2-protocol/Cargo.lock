@@ -1555,6 +1555,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "iceoryx2-integrations-ros2-protocol-examples"
+version = "0.10.999"
+dependencies = [
+ "iceoryx2",
+]
+
+[[package]]
 name = "iceoryx2-integrations-ros2-protocol-link-adapter-zenoh"
 version = "0.10.999"
 dependencies = [

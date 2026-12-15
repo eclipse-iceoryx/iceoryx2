@@ -119,3 +119,4 @@ These types are demonstrated in the complex data types example.
 | ------------- | ------------------------------------------------------------ | ----------------------------------------------------- |
 | ros2 examples | [ROS 2](../integrations/ros2/examples)                       | Shows how to communicate with ROS 2 via a gateway     |
 | ros2 package  | [ROS 2](../integrations/ros2/colcon/examples/src/demo_nodes) | Shows how to build iceoryx2 applications with colcon. |
+| ros2 zenoh    | [ROS 2](../integrations/ros2-protocol/examples)              | Shows how to communicate with ROS 2 on rmw_zenoh      |
