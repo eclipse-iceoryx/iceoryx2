@@ -193,6 +193,51 @@ pub mod internal {
             path
         }
     }
+
+    pub(crate) mod suffix {
+        use iceoryx2_bb_system_types::file_name::FileName;
+
+        /// The suffix of the ports data segment
+        pub(crate) const DATA_SEGMENT: FileName =
+            unsafe { FileName::new_unchecked_const(b".data") };
+        /// The suffix of the static config file
+        pub(crate) const SERVICE_STATIC_CONFIG_STORAGE: FileName =
+            unsafe { FileName::new_unchecked_const(b".service") };
+        /// The suffix of the dynamic config file
+        pub(crate) const SERVICE_DYNAMIC_CONFIG_STORAGE: FileName =
+            unsafe { FileName::new_unchecked_const(b".dynamic") };
+        /// The suffix of a one-to-one connection
+        pub(crate) const CONNECTION: FileName =
+            unsafe { FileName::new_unchecked_const(b".connection") };
+        /// The suffix of an event resource
+        pub(crate) const EVENT: FileName = unsafe { FileName::new_unchecked_const(b".event") };
+        /// The suffix of the blackboard management data segment
+        pub(crate) const BLACKBOARD_MGMT: FileName =
+            unsafe { FileName::new_unchecked_const(b".blackboard_mgmt") };
+        /// The suffix of the blackboard payload data segment
+        pub(crate) const BLACKBOARD_DATA: FileName =
+            unsafe { FileName::new_unchecked_const(b".blackboard_data") };
+        /// The suffix of the type definition file
+        pub(crate) const TYPE_DEFINITION: FileName =
+            unsafe { FileName::new_unchecked_const(b".type_definition") };
+        /// The suffix of the monitor token
+        pub(crate) const NODE_MONITOR: FileName =
+            unsafe { FileName::new_unchecked_const(b".node_monitor") };
+        /// The suffix of the files where the node configuration is stored.
+        pub(crate) const NODE_DETAILS: FileName =
+            unsafe { FileName::new_unchecked_const(b".details") };
+        /// The suffix of the service tags.
+        pub(crate) const NODE_SERVICE_TAG: FileName =
+            unsafe { FileName::new_unchecked_const(b".service_tag") };
+        /// The suffix of the port tags.
+        pub(crate) const NODE_PORT_TAG: FileName =
+            unsafe { FileName::new_unchecked_const(b".port_tag") };
+        /// The suffix of the global management segment.
+        pub(crate) const GLOBAL_MGMT: FileName =
+            unsafe { FileName::new_unchecked_const(b".global_mgmt") };
+        /// The suffix of the clock resource.
+        pub(crate) const CLOCK: FileName = unsafe { FileName::new_unchecked_const(b".clock") };
+    }
 }
 
 #[derive(Debug, Clone, Copy, Eq, Hash, PartialEq)]
@@ -236,22 +281,6 @@ pub struct Service {
     /// provided, iceoryx2 will perform no lookup and the user must explicitly define the path to
     /// the flatbuffer schemas.
     pub flatbuffer_schema_path: Option<Path>,
-    /// The suffix of the ports data segment
-    pub data_segment_suffix: FileName,
-    /// The suffix of the static config file
-    pub static_config_storage_suffix: FileName,
-    /// The suffix of the dynamic config file
-    pub dynamic_config_storage_suffix: FileName,
-    /// The suffix of a one-to-one connection
-    pub connection_suffix: FileName,
-    /// The suffix of a one-to-one connection
-    pub event_connection_suffix: FileName,
-    /// The suffix of the blackboard management data segment
-    pub blackboard_mgmt_suffix: FileName,
-    /// The suffix of the blackboard payload data segment
-    pub blackboard_data_suffix: FileName,
-    /// The suffix of the type definition file
-    pub type_definition_suffix: FileName,
     /// Whenever an existing [`Service`](crate::service::Service) is opened the builder will
     /// scan for dead nodes and clean up the stale resources that might block another process.
     pub cleanup_dead_nodes_on_open: bool,
@@ -261,14 +290,6 @@ impl Default for Service {
     fn default() -> Self {
         Self {
             flatbuffer_schema_path: None,
-            data_segment_suffix: unsafe { FileName::new_unchecked_const(b".data") },
-            static_config_storage_suffix: unsafe { FileName::new_unchecked_const(b".service") },
-            dynamic_config_storage_suffix: unsafe { FileName::new_unchecked_const(b".dynamic") },
-            connection_suffix: unsafe { FileName::new_unchecked_const(b".connection") },
-            event_connection_suffix: unsafe { FileName::new_unchecked_const(b".event") },
-            blackboard_mgmt_suffix: unsafe { FileName::new_unchecked_const(b".blackboard_mgmt") },
-            blackboard_data_suffix: unsafe { FileName::new_unchecked_const(b".blackboard_data") },
-            type_definition_suffix: unsafe { FileName::new_unchecked_const(b".type_definition") },
             cleanup_dead_nodes_on_open: true,
         }
     }
@@ -280,16 +301,6 @@ impl Default for Service {
 #[serde(rename_all = "kebab-case")]
 #[serde(default)]
 pub struct Node {
-    /// The suffix of the monitor token
-    pub monitor_suffix: FileName,
-    /// The suffix of the files where the node configuration is stored.
-    pub static_config_suffix: FileName,
-    /// The suffix of the service tags.
-    pub service_tag_suffix: FileName,
-    /// The suffix of the port tags.
-    pub port_tag_suffix: FileName,
-    /// The suffix of the global management segment.
-    pub global_mgmt_suffix: FileName,
     /// When true, the [`NodeBuilder`](crate::node::NodeBuilder) checks for dead nodes and
     /// cleans up all their stale resources whenever a new [`Node`](crate::node::Node) is
     /// created.
@@ -303,11 +314,6 @@ pub struct Node {
 impl Default for Node {
     fn default() -> Self {
         Self {
-            monitor_suffix: unsafe { FileName::new_unchecked_const(b".node_monitor") },
-            global_mgmt_suffix: unsafe { FileName::new_unchecked_const(b".global_mgmt") },
-            static_config_suffix: unsafe { FileName::new_unchecked_const(b".details") },
-            service_tag_suffix: unsafe { FileName::new_unchecked_const(b".service_tag") },
-            port_tag_suffix: unsafe { FileName::new_unchecked_const(b".port_tag") },
             cleanup_dead_nodes_on_creation: true,
             cleanup_dead_nodes_on_destruction: true,
         }
@@ -327,8 +333,6 @@ pub struct Global {
     pub service: Service,
     /// [`Node`](crate::node::Node) settings
     pub node: Node,
-    /// The suffix of the clock resource.
-    pub clock_suffix: FileName,
     /// Defines the time how long the process will wait until an entity, that shares inter-process
     /// resources with others, is opened or created. This entity could be for instance a service
     pub creation_timeout: Duration,
@@ -342,7 +346,6 @@ impl Default for Global {
             prefix: unsafe { FileName::new_unchecked_const(b"iox2_") },
             #[cfg(not(feature = "std"))]
             prefix: unsafe { FileName::new_unchecked_const(b"iox2_no_std_") },
-            clock_suffix: unsafe { FileName::new_unchecked_const(b".clock") },
             service: Service::default(),
             node: Node::default(),
             creation_timeout: Duration::from_secs(1),

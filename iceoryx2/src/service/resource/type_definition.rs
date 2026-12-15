@@ -295,7 +295,7 @@ impl<S: crate::service::Service> TypeDefinitionStorage<S> {
         (<<S::StaticStorage as iceoryx2_cal::named_concept::NamedConceptMgmt>::Configuration as Default>::default())
             .path_hint(&dir)
             .prefix(&config.global.prefix)
-            .suffix(&config.global.service.type_definition_suffix)
+            .suffix(&crate::config::internal::suffix::TYPE_DEFINITION)
     }
 
     fn service_resource_directory(
