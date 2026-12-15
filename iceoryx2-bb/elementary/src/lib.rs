@@ -19,6 +19,10 @@
 
 extern crate alloc;
 
+// Required for MSVC
+#[cfg(test)]
+extern crate iceoryx2_bb_loggers;
+
 #[macro_use]
 pub mod enum_gen;
 
