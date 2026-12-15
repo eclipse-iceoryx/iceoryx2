@@ -1,0 +1,71 @@
+#!/usr/bin/expect
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache Software License 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0, or the MIT license
+# which is available at https://opensource.org/licenses/MIT.
+#
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+#### Common Setup
+
+set REPO_ROOT [exec git rev-parse --show-toplevel]
+cd ${REPO_ROOT}
+
+source ${REPO_ROOT}/internal/end-to-end-testing/common.exp
+
+require_env RMW_IMPLEMENTATION "rmw_zenoh_cpp"
+
+#### Test Setup
+
+set timeout 30
+
+exec cargo build --manifest-path integrations/ros2-protocol/Cargo.toml \
+    --bin iox2-link-gateway-rmw_zenoh 2>@1
+exec cargo build --manifest-path integrations/ros2-protocol/Cargo.toml \
+    --example server 2>@1
+
+#### Test
+
+set env(IOX2_LOG_LEVEL) trace
+spawn cargo run --manifest-path integrations/ros2-protocol/Cargo.toml \
+    --bin iox2-link-gateway-rmw_zenoh -- --monitor
+set id_gateway $spawn_id
+drain_output $id_gateway
+unset env(IOX2_LOG_LEVEL)
+
+expect_output_from $id_gateway "Gateway started"
+
+spawn cargo run --manifest-path integrations/ros2-protocol/Cargo.toml \
+    --example server
+set id_server $spawn_id
+
+expect_output_from $id_server "SERVER READY"
+
+#### Test Assertion
+
+for {set i 1} {$i <= 10} {incr i} {
+    set a $i
+    set b [expr {2 * $i}]
+    set sum [expr {$a + $b}]
+    spawn ros2 service call /add_two_ints example_interfaces/srv/AddTwoInts "{a: $a, b: $b}"
+    set id_client $spawn_id
+    expect_output_from $id_server "SERVED $i a=$a b=$b sum=$sum\r"
+    expect_output_from $id_client "(sum=$sum)"
+    expect -i $id_client eof
+}
+
+#### Shutdown
+
+send -i $id_server $SIGINT
+expect -i $id_server eof
+
+send -i $id_gateway $SIGINT
+expect_output_from $id_gateway "Gateway stopped"
+expect -i $id_gateway eof
+
+show_test_passed

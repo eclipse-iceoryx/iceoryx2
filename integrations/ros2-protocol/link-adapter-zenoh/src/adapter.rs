@@ -261,6 +261,11 @@ impl RmwZenohAdapter {
             session,
         })
     }
+
+    /// Whether the session is connected to a zenoh router.
+    pub fn is_connected_to_router(&self) -> bool {
+        self.session.info().routers_zid().wait().next().is_some()
+    }
 }
 
 fn is_name_token(token: &str) -> bool {

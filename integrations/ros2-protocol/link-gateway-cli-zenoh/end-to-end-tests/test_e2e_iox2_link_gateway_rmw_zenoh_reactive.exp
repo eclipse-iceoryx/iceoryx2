@@ -1,0 +1,75 @@
+#!/usr/bin/expect
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache Software License 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0, or the MIT license
+# which is available at https://opensource.org/licenses/MIT.
+#
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+#### Common Setup
+
+set REPO_ROOT [exec git rev-parse --show-toplevel]
+cd ${REPO_ROOT}
+
+source ${REPO_ROOT}/internal/end-to-end-testing/common.exp
+
+require_env RMW_IMPLEMENTATION "rmw_zenoh_cpp"
+
+#### Test Setup
+
+set timeout 30
+
+exec cargo build --manifest-path integrations/ros2-protocol/Cargo.toml \
+    --bin iox2-link-gateway-rmw_zenoh 2>@1
+exec cargo build --manifest-path integrations/ros2-protocol/Cargo.toml \
+    --example subscriber 2>@1
+
+#### Test
+
+spawn ros2 run demo_nodes_cpp talker
+set id_talker $spawn_id
+drain_output $id_talker
+expect_output_from $id_talker "Publishing:"
+
+set env(ROS_TYPE) [exec -ignorestderr ros2 topic type /chatter --no-daemon --spin-time 5]
+
+set env(IOX2_LOG_LEVEL) trace
+spawn cargo run --manifest-path integrations/ros2-protocol/Cargo.toml \
+    --bin iox2-link-gateway-rmw_zenoh -- --reactive --monitor
+set id_gateway $spawn_id
+drain_output $id_gateway
+unset env(IOX2_LOG_LEVEL)
+
+expect_output_from $id_gateway "Polling disabled"
+expect_output_from $id_gateway "Reactive"
+expect_output_from $id_gateway "Gateway started"
+expect_output_from $id_gateway "Opened PublishSubscribe bridge of \"ros2://topics/chatter\""
+
+spawn cargo run --manifest-path integrations/ros2-protocol/Cargo.toml \
+    --example subscriber -- 5
+set id_subscriber $spawn_id
+unset env(ROS_TYPE)
+
+expect_output_from $id_subscriber "SUBSCRIBED"
+
+#### Test Assertion
+
+expect_output_from $id_subscriber "RECEIVED 5 DISTINCT 5"
+
+#### Shutdown
+
+expect -i $id_subscriber eof
+
+send -i $id_talker $SIGINT
+expect -i $id_talker eof
+
+send -i $id_gateway $SIGINT
+expect_output_from $id_gateway "Gateway stopped"
+expect -i $id_gateway eof
+
+show_test_passed
