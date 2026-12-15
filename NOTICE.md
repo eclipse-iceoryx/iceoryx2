@@ -45,7 +45,7 @@ FlatBuffers reflection schema
 * Source: `reflection/reflection.fbs` at the tag of the `flatbuffers` crate
   version in use, Copyright 2014 Google Inc.
 
-The Rust bindings in `iceoryx2-bb/flatbuffers-generated/binding/reflection_generated.rs`
+The Rust bindings in `iceoryx2-bb/flatbuffers-reflection/binding/reflection_generated.rs`
 are generated from it with `flatc`.
 
 ## Cryptography

@@ -107,6 +107,7 @@
 * [#1977](https://github.com/eclipse-iceoryx/iceoryx2/issues/1977) Remove the former gateway core in `iceoryx2-gateway/`, superseded by the link crates
 * [#1977](https://github.com/eclipse-iceoryx/iceoryx2/issues/1977) Tidy up implementation of the link's discovery state
 * [#2010](https://github.com/eclipse-iceoryx/iceoryx2/issues/2010) Receive bytes from a tunnel directly into loaned samples
+* [#2211](https://github.com/eclipse-iceoryx/iceoryx2/issues/2211) Split flatbuffers-generated into two crates, one for production and one for tests and examples
 * [#2315](https://github.com/eclipse-iceoryx/iceoryx2/issues/2315) Drain history when publisher is dropped
 * [#2327](https://github.com/eclipse-iceoryx/iceoryx2/issues/2327) Run language binding tests only for built-in service types
 

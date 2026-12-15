@@ -10,7 +10,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-pub use iceoryx2_bb_flatbuffers_generated::binding::reflection::*;
+pub use iceoryx2_bb_flatbuffers_reflection::generated::*;
 
 use iceoryx2_log::fail;
 

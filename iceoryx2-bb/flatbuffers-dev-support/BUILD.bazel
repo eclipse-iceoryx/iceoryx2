@@ -20,18 +20,12 @@ filegroup(
 )
 
 rust_library(
-    name = "iceoryx2-bb-flatbuffers-generated",
+    name = "iceoryx2-bb-flatbuffers-dev-support",
     srcs = glob([
         "src/**/*.rs",
         "binding/*.rs",
     ]),
     compile_data = glob(["schema/*.bfbs"]),
-    crate_features = select({
-        "//:cfg_feature_std": [
-            "std",
-        ],
-        "//conditions:default": [],
-    }),
     deps = [
         "@crate_index//:flatbuffers",
     ],
