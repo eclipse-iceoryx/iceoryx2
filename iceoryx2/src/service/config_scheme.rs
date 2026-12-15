@@ -29,7 +29,9 @@ pub(crate) fn dynamic_config_storage_config<Service: crate::service::Service>(
     <<Service::DynamicStorage<DynamicConfig<Service::Bag>> as NamedConceptMgmt>::Configuration>::default()
         .prefix(&global_config.global.prefix)
         .suffix(&global_config.global.service.dynamic_config_storage_suffix)
-        .path_hint(global_config.global.root_path())
+        .path_hint(&config::internal::dirs::service_dynamic_config_path_hint(
+            global_config,
+        ))
 }
 
 pub(crate) fn static_config_storage_config<Service: crate::service::Service>(
@@ -49,7 +51,9 @@ pub(crate) fn clock_config<Service: crate::service::Service>(
     <<Service::Clock as Clock<Service::Event>>::Configuration>::default()
         .prefix(&global_config.global.prefix)
         .suffix(&global_config.global.clock_suffix)
-        .path_hint(global_config.global.root_path())
+        .path_hint(&config::internal::dirs::clock_resources_path_hint(
+            global_config,
+        ))
 }
 
 pub(crate) fn simulation_clock_state_config<Service: crate::service::Service>(
@@ -58,7 +62,9 @@ pub(crate) fn simulation_clock_state_config<Service: crate::service::Service>(
     <Service::DynamicStorage<SimulationClockState> as NamedConceptMgmt>::Configuration::default()
         .prefix(&global_config.global.prefix)
         .suffix(&global_config.global.clock_suffix)
-        .path_hint(global_config.global.root_path())
+        .path_hint(&config::internal::dirs::clock_resources_path_hint(
+            global_config,
+        ))
 }
 
 pub(crate) fn connection_config<Service: crate::service::Service>(
@@ -67,7 +73,7 @@ pub(crate) fn connection_config<Service: crate::service::Service>(
     <<Service::Connection as NamedConceptMgmt>::Configuration>::default()
         .prefix(&global_config.global.prefix)
         .suffix(&global_config.global.service.connection_suffix)
-        .path_hint(global_config.global.root_path())
+        .path_hint(&config::internal::dirs::connection_path_hint(global_config))
 }
 
 pub(crate) fn event_config<Service: crate::service::Service>(
@@ -76,7 +82,9 @@ pub(crate) fn event_config<Service: crate::service::Service>(
     <<Service::Event as NamedConceptMgmt>::Configuration>::default()
         .prefix(&global_config.global.prefix)
         .suffix(&global_config.global.service.event_connection_suffix)
-        .path_hint(global_config.global.root_path())
+        .path_hint(&config::internal::dirs::event_resources_path_hint(
+            global_config,
+        ))
 }
 
 pub(crate) fn data_segment_config<Service: crate::service::Service>(
@@ -85,7 +93,9 @@ pub(crate) fn data_segment_config<Service: crate::service::Service>(
     <<Service::SharedMemory as NamedConceptMgmt>::Configuration>::default()
         .prefix(&global_config.global.prefix)
         .suffix(&global_config.global.service.data_segment_suffix)
-        .path_hint(global_config.global.root_path())
+        .path_hint(&config::internal::dirs::data_segment_path_hint(
+            global_config,
+        ))
 }
 
 pub(crate) fn resizable_data_segment_config<Service: crate::service::Service>(
@@ -94,7 +104,9 @@ pub(crate) fn resizable_data_segment_config<Service: crate::service::Service>(
     <<Service::ResizableSharedMemory as NamedConceptMgmt>::Configuration>::default()
         .prefix(&global_config.global.prefix)
         .suffix(&global_config.global.service.data_segment_suffix)
-        .path_hint(global_config.global.root_path())
+        .path_hint(&config::internal::dirs::data_segment_path_hint(
+            global_config,
+        ))
 }
 
 pub(crate) fn node_monitoring_config<Service: crate::service::Service>(
@@ -160,7 +172,9 @@ pub(crate) fn blackboard_mgmt_config<
     <<Service::BlackboardMgmt<T> as NamedConceptMgmt>::Configuration>::default()
         .prefix(&global_config.global.prefix)
         .suffix(&global_config.global.service.blackboard_mgmt_suffix)
-        .path_hint(global_config.global.root_path())
+        .path_hint(&config::internal::dirs::blackboard_resources_path_hint(
+            global_config,
+        ))
 }
 
 pub(crate) fn blackboard_data_config<Service: crate::service::Service>(
@@ -169,5 +183,7 @@ pub(crate) fn blackboard_data_config<Service: crate::service::Service>(
     <<Service::BlackboardPayload as NamedConceptMgmt>::Configuration>::default()
         .prefix(&global_config.global.prefix)
         .suffix(&global_config.global.service.blackboard_data_suffix)
-        .path_hint(global_config.global.root_path())
+        .path_hint(&config::internal::dirs::blackboard_resources_path_hint(
+            global_config,
+        ))
 }

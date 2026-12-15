@@ -144,6 +144,54 @@ pub mod internal {
                 .expect("Static service directory is always valid.");
             path
         }
+
+        /// The path hint for the dynamic sevice config.
+        pub fn service_dynamic_config_path_hint(config: &Config) -> Path {
+            let mut path = *config.global.root_path();
+            path.add_path_entry(&SERVICE_DYNAMIC_CONFIG)
+                .expect("Dynamic service directory is always valid.");
+            path
+        }
+
+        /// The path hint for the event resources.
+        pub fn event_resources_path_hint(config: &Config) -> Path {
+            let mut path = *config.global.root_path();
+            path.add_path_entry(&EVENTS)
+                .expect("Event resource directory is always valid.");
+            path
+        }
+
+        /// The path hint for the blackboard resources.
+        pub fn blackboard_resources_path_hint(config: &Config) -> Path {
+            let mut path = *config.global.root_path();
+            path.add_path_entry(&BLACKBOARDS)
+                .expect("Blackboard resource directory is always valid.");
+            path
+        }
+
+        /// The path hint for the publish-subscribe and request-response data segments.
+        pub fn data_segment_path_hint(config: &Config) -> Path {
+            let mut path = *config.global.root_path();
+            path.add_path_entry(&DATA_SEGMENTS)
+                .expect("Data segment resource directory is always valid.");
+            path
+        }
+
+        /// The path hint for the publish-subscribe and request-response connections.
+        pub fn connection_path_hint(config: &Config) -> Path {
+            let mut path = *config.global.root_path();
+            path.add_path_entry(&CONNECTIONS)
+                .expect("Connection directory is always valid.");
+            path
+        }
+
+        /// The path hint for the clock resources.
+        pub fn clock_resources_path_hint(config: &Config) -> Path {
+            let mut path = *config.global.root_path();
+            path.add_path_entry(&CLOCKS)
+                .expect("Clock resource directory is always valid.");
+            path
+        }
     }
 }
 
