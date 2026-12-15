@@ -276,6 +276,13 @@ impl<const CAPACITY: usize> core::convert::TryFrom<&str> for RestrictedFileName<
     }
 }
 
+impl<const CAPACITY: usize> core::str::FromStr for RestrictedFileName<CAPACITY> {
+    type Err = iceoryx2_bb_container::semantic_string::SemanticStringError;
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        Self::new(value.as_bytes())
+    }
+}
+
 impl<const CAPACITY: usize> core::convert::TryFrom<&FileName> for RestrictedFileName<CAPACITY> {
     type Error = iceoryx2_bb_container::semantic_string::SemanticStringError;
 
