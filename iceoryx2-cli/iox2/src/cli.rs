@@ -12,6 +12,7 @@
 
 use clap::Parser;
 
+use iceoryx2_bb_elementary::package_version::PackageVersion;
 use iceoryx2_cli::help_template;
 
 #[derive(Parser, Debug)]
@@ -20,7 +21,7 @@ use iceoryx2_cli::help_template;
     bin_name = "iox2",
     about = "The command-line interface entrypoint to iceoryx2.",
     long_about = None,
-    version = env!("CARGO_PKG_VERSION"),
+    version = PackageVersion::get_str(),
     disable_help_subcommand = true,
     arg_required_else_help = false,
     help_template = help_template().with_external_command_hint().build(),

@@ -49,6 +49,7 @@
 -->
 
 * [#320](https://github.com/eclipse-iceoryx/iceoryx2/issues/320) Fix sending FDs with unix domain sockets
+* [#816](https://github.com/eclipse-iceoryx/iceoryx2/issues/816) Show the iceoryx2 version in `iox2`, `iox2 node`, `iox2 service` and `iox2 link` also when they are built with Bazel
 * [#1181](https://github.com/eclipse-iceoryx/iceoryx2/issues/1181) Fix large shared memory demand for 32-bit Windows applications
 * [#1515](https://github.com/eclipse-iceoryx/iceoryx2/issues/1515) Update dependencies in zenoh: rustls-webpki from 0.103.13 to 0.103.16, webpki-roots and webpki-roots-certs from 1.0.7 to 1.0.10
 * [#1737](https://github.com/eclipse-iceoryx/iceoryx2/issues/1737) Stop printing a Win32 API error when listing shared memory on Windows reaches the last entry
