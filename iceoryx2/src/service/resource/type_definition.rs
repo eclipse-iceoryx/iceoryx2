@@ -303,7 +303,7 @@ impl<S: crate::service::Service> TypeDefinitionStorage<S> {
         static_config: &crate::service::static_config::StaticConfig,
     ) -> Path {
         let origin = "TypeDefinitionStorage::service_resource_directory()";
-        let mut root = config.global.service_dir();
+        let mut root = crate::config::internal::dirs::service_static_config_dir_hint(config);
         let id = fatal_panic!(from origin,
                when Path::new(static_config.unique_service_id().value().to_string().as_bytes()),
                "This should never happen! The service id is always a valid path name.");

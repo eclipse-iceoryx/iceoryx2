@@ -98,33 +98,53 @@ const RELATIVE_CONFIG_FILE_PATH: &[u8] = b"iceoryx2";
 // tick time that is used for IO operations
 pub(crate) const IO_TICK_TIME: Duration = Duration::from_millis(25);
 
-/// The directories relative to the iceoryx2 root path used to store iceoryx2 resources
-pub mod dirs {
-    use iceoryx2_bb_system_types::path::Path;
+#[doc(hidden)]
+pub mod internal {
+    /// The directories relative to the iceoryx2 root path used to store iceoryx2 resources
+    pub mod dirs {
+        use super::super::Config;
+        use iceoryx2_bb_system_types::path::Path;
 
-    /// The directory with all the nodes
-    pub const NODES: Path = unsafe { Path::new_unchecked_const(b"nodes") };
-    /// The directory with all static service config
-    pub const STATIC_SERVICE_CONFIG: Path = unsafe { Path::new_unchecked_const(b"services") };
-    /// The directory with all dynamic service config.
-    /// This will only be used if the underlying storage allows to specify a directory.
-    pub const DYNAMIC_SERVICE_CONFIG: Path =
-        unsafe { Path::new_unchecked_const(b"services/dynamic-config") };
-    /// The directory with the event resources.
-    /// This will only be used if the underlying storage allows to specify a directory.
-    pub const EVENTS: Path = unsafe { Path::new_unchecked_const(b"events") };
-    /// The directory with the blackboard resources.
-    /// This will only be used if the underlying storage allows to specify a directory.
-    pub const BLACKBOARDS: Path = unsafe { Path::new_unchecked_const(b"blackboards") };
-    /// The directory with the data segments of publish-subscribe and request-response.
-    /// This will only be used if the underlying storage allows to specify a directory.
-    pub const DATA_SEGMENTS: Path = unsafe { Path::new_unchecked_const(b"data-segments") };
-    /// The directory with the connections of publish-subscribe and request-response.
-    /// This will only be used if the underlying storage allows to specify a directory.
-    pub const CONNECTIONS: Path = unsafe { Path::new_unchecked_const(b"connections") };
-    /// The directory with the clock resources.
-    /// This will only be used if the underlying storage allows to specify a directory.
-    pub const CLOCKS: Path = unsafe { Path::new_unchecked_const(b"clocks") };
+        /// The directory with all the nodes
+        pub const NODES: Path = unsafe { Path::new_unchecked_const(b"nodes") };
+        /// The directory with all static service config
+        pub const SERVICE_STATIC_CONFIG: Path = unsafe { Path::new_unchecked_const(b"services") };
+        /// The directory with all dynamic service config.
+        /// This will only be used if the underlying storage allows to specify a directory.
+        pub const SERVICE_DYNAMIC_CONFIG: Path =
+            unsafe { Path::new_unchecked_const(b"services/dynamic-config") };
+        /// The directory with the event resources.
+        /// This will only be used if the underlying storage allows to specify a directory.
+        pub const EVENTS: Path = unsafe { Path::new_unchecked_const(b"events") };
+        /// The directory with the blackboard resources.
+        /// This will only be used if the underlying storage allows to specify a directory.
+        pub const BLACKBOARDS: Path = unsafe { Path::new_unchecked_const(b"blackboards") };
+        /// The directory with the data segments of publish-subscribe and request-response.
+        /// This will only be used if the underlying storage allows to specify a directory.
+        pub const DATA_SEGMENTS: Path = unsafe { Path::new_unchecked_const(b"data-segments") };
+        /// The directory with the connections of publish-subscribe and request-response.
+        /// This will only be used if the underlying storage allows to specify a directory.
+        pub const CONNECTIONS: Path = unsafe { Path::new_unchecked_const(b"connections") };
+        /// The directory with the clock resources.
+        /// This will only be used if the underlying storage allows to specify a directory.
+        pub const CLOCKS: Path = unsafe { Path::new_unchecked_const(b"clocks") };
+
+        /// The absolute path to the node directory where all node details are stored
+        pub fn node_dir_hint(config: &Config) -> Path {
+            let mut path = *config.global.root_path();
+            path.add_path_entry(&NODES)
+                .expect("Node directory is always valid.");
+            path
+        }
+
+        /// The absolute path to the service directory where all static service infos are stored
+        pub fn service_static_config_dir_hint(config: &Config) -> Path {
+            let mut path = *config.global.root_path();
+            path.add_path_entry(&SERVICE_STATIC_CONFIG)
+                .expect("Static service directory is always valid.");
+            path
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Eq, Hash, PartialEq)]
@@ -282,22 +302,6 @@ impl Default for Global {
     }
 }
 impl Global {
-    /// The absolute path to the service directory where all static service infos are stored
-    pub fn service_dir(&self) -> Path {
-        let mut path = *self.root_path();
-        path.add_path_entry(&dirs::STATIC_SERVICE_CONFIG)
-            .expect("Service directory is always valid.");
-        path
-    }
-
-    /// The absolute path to the node directory where all node details are stored
-    pub fn node_dir(&self) -> Path {
-        let mut path = *self.root_path();
-        path.add_path_entry(&dirs::NODES)
-            .expect("Node directory is always valid.");
-        path
-    }
-
     /// The path under which all other directories or files will be created
     pub fn root_path(&self) -> &Path {
         &self.root_path

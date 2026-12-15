@@ -941,18 +941,6 @@ impl Global {
     }
 
     #[getter]
-    /// Returns the directory under which service files are stored.
-    pub fn service_dir(&self) -> Path {
-        Path(self.0.lock().global.service_dir())
-    }
-
-    #[getter]
-    /// Returns the directory under which node files are stored.
-    pub fn node_dir(&self) -> Path {
-        Path(self.0.lock().global.node_dir())
-    }
-
-    #[getter]
     /// The path under which all other directories or files will be created
     pub fn root_path(&self) -> Path {
         Path(*self.0.lock().global.root_path())

@@ -361,7 +361,7 @@ unsafe fn remove_all_concept_resources<Concept: NamedConceptMgmt>(config: &Conce
 }
 
 fn remove_all_node_resource_directories(global_config: &Config) {
-    let node_resource_path = global_config.global.node_dir();
+    let node_resource_path = crate::config::internal::dirs::node_dir_hint(global_config);
     let node_resource_dir = Directory::new(&node_resource_path);
     if let Ok(dir) = node_resource_dir {
         for entry in dir.contents().unwrap() {

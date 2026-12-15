@@ -35,12 +35,12 @@ pub(crate) fn dynamic_config_storage_config<Service: crate::service::Service>(
 pub(crate) fn static_config_storage_config<Service: crate::service::Service>(
     global_config: &config::Config,
 ) -> <Service::StaticStorage as NamedConceptMgmt>::Configuration {
-    let path_hint = global_config.global.service_dir();
-
     <<Service::StaticStorage as NamedConceptMgmt>::Configuration>::default()
         .prefix(&global_config.global.prefix)
         .suffix(&global_config.global.service.static_config_storage_suffix)
-        .path_hint(&path_hint)
+        .path_hint(&config::internal::dirs::service_static_config_dir_hint(
+            global_config,
+        ))
 }
 
 pub(crate) fn clock_config<Service: crate::service::Service>(
@@ -103,7 +103,7 @@ pub(crate) fn node_monitoring_config<Service: crate::service::Service>(
     <<Service::Monitoring as NamedConceptMgmt>::Configuration>::default()
         .prefix(&global_config.global.prefix)
         .suffix(&global_config.global.node.monitor_suffix)
-        .path_hint(&global_config.global.node_dir())
+        .path_hint(&config::internal::dirs::node_dir_hint(global_config))
 }
 
 pub(crate) fn node_details_path(
@@ -111,7 +111,8 @@ pub(crate) fn node_details_path(
     node_id: &UniqueNodeId,
 ) -> iceoryx2_bb_system_types::path::Path {
     let origin = "node_details_path";
-    let mut path = global_config.global.node_dir();
+    let mut path = config::internal::dirs::node_dir_hint(global_config);
+
     let details_path = global_config.global.prefix.to_string() + &node_id.to_string();
     let details_path = fatal_panic!(from origin, when FileName::new(details_path.as_bytes()),
                         "The details sub path exceeds the maximum length.");
