@@ -102,12 +102,6 @@ pub(crate) fn describe_schema(config: &Config) -> Vec<Section> {
             name: "Global: Node",
             fields: vec![
                 Field {
-                    key: "global.node.directory",
-                    value_type: "string",
-                    default_value: format!("\"{}\"", config.global.node.directory),
-                    description: "Specifies the path for node-related files under `global.root-path`.",
-                },
-                Field {
                     key: "global.node.monitor-suffix",
                     value_type: "string",
                     default_value: format!("\"{}\"", config.global.node.monitor_suffix),

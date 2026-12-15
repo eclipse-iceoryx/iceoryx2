@@ -493,14 +493,6 @@ Node::Node(iox2_config_h* config)
     : m_config { config } {
 }
 
-auto Node::directory() && -> const char* {
-    return iox2_config_global_node_directory(m_config);
-}
-
-void Node::set_directory(const iox2::bb::Path& value) && {
-    iox2_config_global_node_set_directory(m_config, value.as_string().unchecked_access().c_str());
-}
-
 auto Node::monitor_suffix() && -> const char* {
     return iox2_config_global_node_monitor_suffix(m_config);
 }

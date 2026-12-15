@@ -32,10 +32,6 @@ class Global;
 /// All configurable settings of a [`Node`].
 class Node {
   public:
-    /// The directory in which all node files are stored
-    auto directory() && -> const char*;
-    /// Set the directory in which all node files are stored
-    void set_directory(const iox2::bb::Path& value) &&;
     /// The suffix of the monitor token
     auto monitor_suffix() && -> const char*;
     /// Set the suffix of the monitor token

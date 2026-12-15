@@ -30,18 +30,6 @@ impl Node {
     }
 
     #[getter]
-    /// The directory in which all node files are stored
-    pub fn directory(&self) -> Path {
-        Path(self.0.lock().global.node.directory)
-    }
-
-    #[setter]
-    /// Set the directory in which all node files are stored
-    pub fn set_directory(&mut self, value: &Path) {
-        self.0.lock().global.node.directory = value.0
-    }
-
-    #[getter]
     /// The suffix of the monitor token
     pub fn monitor_suffix(&self) -> FileName {
         FileName(self.0.lock().global.node.monitor_suffix)

@@ -84,13 +84,6 @@ def test_global_service_event_connection_suffix_can_be_set() -> None:
     assert sut.global_cfg.service.event_connection_suffix == path
 
 
-def test_global_node_directory_can_be_set() -> None:
-    sut = iox2.config.default()
-    value = iox2.Path.new("/dir/to/somewher")
-    sut.global_cfg.node.directory = value
-    assert sut.global_cfg.node.directory == value
-
-
 def test_global_node_monitor_suffix_can_be_set() -> None:
     sut = iox2.config.default()
     value = iox2.FileName.new(".suf_le_fix_le")

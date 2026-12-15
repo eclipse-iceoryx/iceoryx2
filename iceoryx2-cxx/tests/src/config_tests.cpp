@@ -265,14 +265,6 @@ TEST(Config, global_service_cleanup_dead_nodes_on_open) {
     ASSERT_THAT(config.global().service().cleanup_dead_nodes_on_open(), Eq(test_value));
 }
 
-TEST(Config, global_node_directory) {
-    const auto test_value = iox2::bb::Path::create("eat/the/carrototier").value();
-    auto config = Config();
-
-    config.global().node().set_directory(test_value);
-    ASSERT_THAT(config.global().node().directory(), StrEq(test_value.as_string().unchecked_access().c_str()));
-}
-
 TEST(Config, global_node_monitor_suffix) {
     const auto test_value = iox2::bb::FileName::create("why_i_am_so_happy_so_happy_oh_so_blurpy").value();
     auto config = Config();

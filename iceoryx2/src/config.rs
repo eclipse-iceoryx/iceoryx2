@@ -216,8 +216,6 @@ impl Default for Service {
 #[serde(rename_all = "kebab-case")]
 #[serde(default)]
 pub struct Node {
-    /// The directory in which all node files are stored
-    pub directory: Path,
     /// The suffix of the monitor token
     pub monitor_suffix: FileName,
     /// The suffix of the files where the node configuration is stored.
@@ -241,7 +239,6 @@ pub struct Node {
 impl Default for Node {
     fn default() -> Self {
         Self {
-            directory: unsafe { Path::new_unchecked_const(b"nodes") },
             monitor_suffix: unsafe { FileName::new_unchecked_const(b".node_monitor") },
             global_mgmt_suffix: unsafe { FileName::new_unchecked_const(b".global_mgmt") },
             static_config_suffix: unsafe { FileName::new_unchecked_const(b".details") },
@@ -300,7 +297,7 @@ impl Global {
     /// The absolute path to the node directory where all node details are stored
     pub fn node_dir(&self) -> Path {
         let mut path = *self.root_path();
-        path.add_path_entry(&self.node.directory)
+        path.add_path_entry(&dirs::NODES)
             .expect("Node directory is always valid.");
         path
     }
