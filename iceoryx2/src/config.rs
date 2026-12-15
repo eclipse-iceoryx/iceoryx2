@@ -99,6 +99,35 @@ const RELATIVE_CONFIG_FILE_PATH: &[u8] = b"iceoryx2";
 // tick time that is used for IO operations
 pub(crate) const IO_TICK_TIME: Duration = Duration::from_millis(25);
 
+/// The directories relative to the iceoryx2 root path used to store iceoryx2 resources
+pub mod dirs {
+    use iceoryx2_bb_system_types::path::Path;
+
+    /// The directory with all the nodes
+    pub const NODES: Path = unsafe { Path::new_unchecked_const(b"nodes") };
+    /// The directory with all static service config
+    pub const STATIC_SERVICE_CONFIG: Path = unsafe { Path::new_unchecked_const(b"services") };
+    /// The directory with all dynamic service config.
+    /// This will only be used if the underlying storage allows to specify a directory.
+    pub const DYNAMIC_SERVICE_CONFIG: Path =
+        unsafe { Path::new_unchecked_const(b"services/dynamic-config") };
+    /// The directory with the event resources.
+    /// This will only be used if the underlying storage allows to specify a directory.
+    pub const EVENTS: Path = unsafe { Path::new_unchecked_const(b"events") };
+    /// The directory with the blackboard resources.
+    /// This will only be used if the underlying storage allows to specify a directory.
+    pub const BLACKBOARDS: Path = unsafe { Path::new_unchecked_const(b"blackboards") };
+    /// The directory with the data segments of publish-subscribe and request-response.
+    /// This will only be used if the underlying storage allows to specify a directory.
+    pub const DATA_SEGMENTS: Path = unsafe { Path::new_unchecked_const(b"data-segments") };
+    /// The directory with the connections of publish-subscribe and request-response.
+    /// This will only be used if the underlying storage allows to specify a directory.
+    pub const CONNECTIONS: Path = unsafe { Path::new_unchecked_const(b"connections") };
+    /// The directory with the clock resources.
+    /// This will only be used if the underlying storage allows to specify a directory.
+    pub const CLOCKS: Path = unsafe { Path::new_unchecked_const(b"clocks") };
+}
+
 #[derive(Debug, Clone, Copy, Eq, Hash, PartialEq)]
 enum ConfigIterationFailure {
     UnableToAcquireCurrentUserDetails,
