@@ -21,6 +21,7 @@ pub mod details {
     use iceoryx2_bb_concurrency::atomic::{AtomicU8, AtomicU64, AtomicUsize};
     use iceoryx2_bb_concurrency::cell::UnsafeCell;
     use iceoryx2_bb_container::vector::relocatable_vec::*;
+    use iceoryx2_bb_elementary::unsyncable_marker::UnsyncableMarker;
     use iceoryx2_bb_elementary_traits::allocator::{Allocate, AllocationError};
     use iceoryx2_bb_elementary_traits::relocatable_container::RelocatableContainer;
     use iceoryx2_bb_lock_free::spsc::{
@@ -591,6 +592,7 @@ pub mod details {
             Ok(Sender {
                 storage,
                 name: self.name,
+                _unsyncable: UnsyncableMarker::default(),
             })
         }
 
@@ -620,6 +622,8 @@ pub mod details {
     pub struct Sender<Storage: DynamicStorage<SharedManagementData>> {
         storage: Storage,
         name: FileName,
+        // !Sync since the used chunk lists support only a single writer
+        _unsyncable: UnsyncableMarker,
     }
 
     impl<Storage: DynamicStorage<SharedManagementData>> Abandonable for Sender<Storage> {
@@ -880,10 +884,16 @@ pub mod details {
 
         unsafe fn acquire_used_offsets<F: FnMut(PointerOffset)>(&self, mut callback: F) {
             for (n, segment_details) in self.storage.get().segment_details.iter().enumerate() {
+                if segment_details.used_chunk_list.is_empty() {
+                    continue;
+                }
+
+                let sample_size = segment_details.sample_size.load(Ordering::Relaxed);
+                let segment_id = self.segment_id_from_index(n);
                 segment_details.used_chunk_list.remove_all(|index| {
                     callback(PointerOffset::from_offset_and_segment_id(
-                        index * segment_details.sample_size.load(Ordering::Relaxed),
-                        self.segment_id_from_index(n),
+                        index * sample_size,
+                        segment_id,
                     ))
                 });
             }
