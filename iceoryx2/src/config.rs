@@ -22,7 +22,6 @@
 //! // create a default config and override some entries
 //! let mut custom_config = Config::default();
 //! custom_config.defaults.publish_subscribe.max_publishers = 5;
-//! custom_config.global.service.directory = Path::new(b"another_service_dir")?;
 //!
 //! let node = NodeBuilder::new()
 //!     .config(&custom_config)
@@ -169,8 +168,6 @@ pub struct Service {
     /// provided, iceoryx2 will perform no lookup and the user must explicitly define the path to
     /// the flatbuffer schemas.
     pub flatbuffer_schema_path: Option<Path>,
-    /// The directory in which all service files are stored
-    pub directory: Path,
     /// The suffix of the ports data segment
     pub data_segment_suffix: FileName,
     /// The suffix of the static config file
@@ -196,7 +193,6 @@ impl Default for Service {
     fn default() -> Self {
         Self {
             flatbuffer_schema_path: None,
-            directory: unsafe { Path::new_unchecked_const(b"services") },
             data_segment_suffix: unsafe { FileName::new_unchecked_const(b".data") },
             static_config_storage_suffix: unsafe { FileName::new_unchecked_const(b".service") },
             dynamic_config_storage_suffix: unsafe { FileName::new_unchecked_const(b".dynamic") },
@@ -289,7 +285,7 @@ impl Global {
     /// The absolute path to the service directory where all static service infos are stored
     pub fn service_dir(&self) -> Path {
         let mut path = *self.root_path();
-        path.add_path_entry(&self.service.directory)
+        path.add_path_entry(&dirs::STATIC_SERVICE_CONFIG)
             .expect("Service directory is always valid.");
         path
     }

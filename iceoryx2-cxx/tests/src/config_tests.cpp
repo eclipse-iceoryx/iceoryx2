@@ -182,14 +182,6 @@ TEST(Config, defaults_publish_subscribe_subscriber_expired_connection_buffer) {
     ASSERT_THAT(config.defaults().publish_subscribe().subscriber_expired_connection_buffer(), Eq(test_value));
 }
 
-TEST(Config, global_service_directory) {
-    const auto test_value = iox2::bb::Path::create("look/there/flies/a/dead/pidgin").value();
-    auto config = Config();
-
-    config.global().service().set_directory(test_value);
-    ASSERT_THAT(config.global().service().directory(), StrEq(test_value.as_string().unchecked_access().c_str()));
-}
-
 TEST(Config, global_service_flatbuffer_schema_path) {
     const auto test_value = iox2::bb::Path::create("strawberry/of/eternal/blissfulness").value();
     auto config = Config();

@@ -425,14 +425,6 @@ void Service::set_flatbuffer_schema_path(bb::Optional<bb::Path> value) && {
     }
 }
 
-auto Service::directory() && -> const char* {
-    return iox2_config_global_service_directory(m_config);
-}
-
-void Service::set_directory(const iox2::bb::Path& value) && {
-    iox2_config_global_service_set_directory(m_config, value.as_string().unchecked_access().c_str());
-}
-
 auto Service::data_segment_suffix() && -> const char* {
     return iox2_config_global_service_data_segment_suffix(m_config);
 }

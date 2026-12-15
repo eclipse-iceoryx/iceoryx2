@@ -157,12 +157,6 @@ pub(crate) fn describe_schema(config: &Config) -> Vec<Section> {
             name: "Global: Service",
             fields: vec![
                 Field {
-                    key: "global.service.directory",
-                    value_type: "string",
-                    default_value: format!("\"{}\"", config.global.service.directory),
-                    description: "Specifies the path for service-related files under `global.root-path`.",
-                },
-                Field {
                     key: "global.service.data-segment-suffix",
                     value_type: "string",
                     default_value: format!("\"{}\"", config.global.service.data_segment_suffix),
@@ -222,7 +216,7 @@ pub(crate) fn describe_schema(config: &Config) -> Vec<Section> {
                 Field {
                     key: "global.service.flatbuffer-schema-path",
                     value_type: "string [optional]",
-                    default_value: format!("\"{}\"", config.global.service.directory),
+                    default_value: format!("\"{:?}\"", config.global.service.flatbuffer_schema_path),
                     description: "A list of directories where iceoryx2 will look for '.fbs' flatbuffer schemas. If no path is provided, iceoryx2 will perform no lookup and the user must explicitly define the path to the flatbuffer schemas.",
                 },
                 Field {

@@ -909,56 +909,6 @@ pub unsafe extern "C" fn iox2_config_global_service_set_flatbuffer_schema_path(
     }
 }
 
-/// Returns the directory in which all service files are stored
-///
-/// # Safety
-///
-/// * `handle` - A valid non-owning [`iox2_config_h_ref`].
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn iox2_config_global_service_directory(
-    handle: iox2_config_h_ref,
-) -> *const c_char {
-    handle.assert_non_null();
-    unsafe {
-        let config = &*handle.as_type();
-        config
-            .value
-            .as_ref()
-            .value
-            .global
-            .service
-            .directory
-            .as_c_str()
-    }
-}
-
-/// Sets the directory in which all service files are stored
-///
-/// Returns: [`iox2_semantic_string_error_e`](crate::api::iox2_semantic_string_error_e) when an
-/// invalid path was provided
-///
-/// # Safety
-///
-/// * `handle` - A valid non-owning [`iox2_config_h_ref`].
-/// * `value` - A valid path
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn iox2_config_global_service_set_directory(
-    handle: iox2_config_h_ref,
-    value: *const c_char,
-) -> c_int {
-    handle.assert_non_null();
-    unsafe {
-        let config = &mut *handle.as_type();
-        match Path::from_c_str(value) {
-            Ok(n) => {
-                config.value.as_mut().value.global.service.directory = n;
-                IOX2_OK as _
-            }
-            Err(e) => e as c_int,
-        }
-    }
-}
-
 /// Returns the suffix of the ports data segment
 ///
 /// # Safety

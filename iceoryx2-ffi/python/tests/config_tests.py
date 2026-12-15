@@ -28,13 +28,6 @@ def test_global_prefix_can_be_set() -> None:
     assert sut.global_cfg.prefix == path
 
 
-def test_global_service_directory_can_be_set() -> None:
-    sut = iox2.config.default()
-    path = iox2.Path.new("/path/to/funky")
-    sut.global_cfg.service.directory = path
-    assert sut.global_cfg.service.directory == path
-
-
 def test_global_creation_timeout_can_be_set() -> None:
     sut = iox2.config.default()
     value = iox2.Duration.from_millis(123)

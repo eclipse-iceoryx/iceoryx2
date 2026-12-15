@@ -148,18 +148,6 @@ impl Service {
     }
 
     #[getter]
-    /// The directory in which all service files are stored
-    pub fn directory(&self) -> Path {
-        Path(self.0.lock().global.service.directory)
-    }
-
-    #[setter]
-    /// Set the directory in which all service files are stored
-    pub fn set_directory(&self, value: &Path) {
-        self.0.lock().global.service.directory = value.0
-    }
-
-    #[getter]
     /// The suffix of the ports data segment
     pub fn data_segment_suffix(&self) -> FileName {
         FileName(self.0.lock().global.service.data_segment_suffix)
