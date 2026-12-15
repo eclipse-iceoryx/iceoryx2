@@ -29,7 +29,9 @@ use iceoryx2_bb_system_types::file_name::FileName;
 use iceoryx2_log::{fail, fatal_panic};
 
 use crate::{
-    clock::simulation_clock::SimulationClockState, event::NamedConceptMgmt,
+    alloc::string::{String, ToString},
+    clock::simulation_clock::SimulationClockState,
+    event::NamedConceptMgmt,
     named_concept::NamedConceptConfiguration,
 };
 use crate::{
