@@ -35,8 +35,8 @@ use windows_sys::Win32::System::Threading::{
 use windows_sys::Win32::{
     Foundation::{
         CloseHandle, DUPLICATE_SAME_ACCESS, DuplicateHandle, ERROR_ACCESS_DENIED,
-        ERROR_ALREADY_EXISTS, ERROR_FILE_NOT_FOUND, FALSE, GENERIC_READ, GENERIC_WRITE, HANDLE,
-        INVALID_HANDLE_VALUE,
+        ERROR_ALREADY_EXISTS, ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_FILES, FALSE, GENERIC_READ,
+        GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE,
     },
     Security::SECURITY_ATTRIBUTES,
     Storage::FileSystem::{
@@ -192,7 +192,8 @@ pub unsafe fn shm_list() -> Vec<[i8; 256]> {
                 }
             }
 
-            let (file_found, _) = win32call! { FindNextFileA(handle, &mut data) };
+            let (file_found, _) =
+                win32call! { FindNextFileA(handle, &mut data), ignore ERROR_NO_MORE_FILES };
             if file_found == FALSE {
                 break;
             }
