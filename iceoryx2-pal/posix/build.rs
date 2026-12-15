@@ -10,11 +10,21 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+// bindgen is used by the build script on the hosts listed at `mod bindgen`
+// below; on any other host this keeps the dependency from being reported unused
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "nto",
+    target_os = "qnx"
+)))]
 use bindgen as _;
 use cc as _;
 
 const ENV_PLATFORM_PATH: &str = "IOX2_CUSTOM_POSIX_PLATFORM_PATH";
-const BINDGEN_PLATFORMS: &[&str] = &["nto"];
+const BINDGEN_PLATFORMS: &[&str] = &["nto", "qnx"];
 const LIBC_PLATFORMS: &[&str] = &["android", "freebsd", "linux", "macos", "vxworks", "windows"];
 
 fn main() {
@@ -37,7 +47,14 @@ fn main() {
     //
     // the target_os check refers for the target compilation which could be
     // a different platform
-    #[cfg(target_os = "nto")]
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "windows",
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "nto",
+        target_os = "qnx"
+    ))]
     if BINDGEN_PLATFORMS.contains(&target_os.as_str()) {
         bindgen::run(target_os.as_str());
     }
@@ -77,5 +94,16 @@ fn configure_platform_binding(target_os: &str) {
 // the cfg guard below refers to native compilation of build.rs and prevents
 // bindgen from being pulled in as a dependency when a (cross-) compilation
 // host does not support it
-#[cfg(target_os = "nto")]
+//
+// NOTE: it lists the HOSTS that can run bindgen, not the targets. QNX targets
+// are cross-compiled from Linux (or Windows) hosts, so those hosts must stay in
+// the list, otherwise the QNX bindings are never generated
+#[cfg(any(
+    target_os = "linux",
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "nto",
+    target_os = "qnx"
+))]
 mod bindgen;

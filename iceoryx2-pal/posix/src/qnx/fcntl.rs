@@ -56,7 +56,7 @@ pub unsafe fn open(pathname: *const c_char, flags: int) -> int {
 mod internal {
     use super::*;
 
-    #[cfg(target_env = "nto80")]
+    #[cfg(any(target_env = "nto80", target_os = "qnx"))]
     pub unsafe fn fchmod(fd: int, mode: mode_t) -> int {
         use crate::posix::constants::S_IFDIR;
         use crate::posix::constants::S_IFMT;
