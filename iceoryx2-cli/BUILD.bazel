@@ -59,6 +59,7 @@ rust_binary(
     deps = [
         ":iceoryx2-cli",
         "//iceoryx2",
+        "//iceoryx2-bb/elementary:iceoryx2-bb-elementary",
         "//iceoryx2-bb/loggers:iceoryx2-bb-loggers",
         "//iceoryx2-bb/print:iceoryx2-bb-print",
         "//iceoryx2-log/log:iceoryx2-log",
@@ -81,6 +82,7 @@ rust_binary(
     deps = [
         ":iceoryx2-cli",
         "//iceoryx2",
+        "//iceoryx2-bb/elementary:iceoryx2-bb-elementary",
         "//iceoryx2-bb/loggers:iceoryx2-bb-loggers",
         "//iceoryx2-log/log:iceoryx2-log",
         "@crate_index//:anyhow",
@@ -156,6 +158,7 @@ rust_binary(
     deps = [
         ":iceoryx2-cli",
         "//iceoryx2",
+        "//iceoryx2-bb/elementary:iceoryx2-bb-elementary",
         "//iceoryx2-bb/loggers:iceoryx2-bb-loggers",
         "//iceoryx2-bb/print:iceoryx2-bb-print",
         "//iceoryx2-log/log:iceoryx2-log",
