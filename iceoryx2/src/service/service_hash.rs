@@ -80,3 +80,11 @@ impl core::convert::TryFrom<&str> for ServiceHash {
         Ok(Self(RestrictedFileName::try_from(value)?))
     }
 }
+
+impl core::str::FromStr for ServiceHash {
+    type Err = <Self as TryFrom<&'static str>>::Error;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        Self::try_from(value)
+    }
+}
