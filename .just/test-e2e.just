@@ -146,6 +146,7 @@ _test-e2e-artifacts:
     sdk-nostd-examples      _test-e2e-build-sdk-nostd-examples      Rust examples of the no_std workspaces
     sdk-cli                 _test-e2e-build-sdk-cli                 iox2 command line tools of the sdk workspace
     sdk-component-tests     _test-e2e-build-sdk-component-tests     Rust component tests of the sdk workspace
+    sdk-integration-tests   _test-e2e-build-sdk-integration-tests   Rust integration test helpers of the sdk workspace
     sdk-c-cxx               _test-e2e-build-sdk-c-cxx               C and C++ bindings, examples and tests of the sdk workspace
     sdk-python              _test-e2e-build-sdk-python              Python bindings of the sdk workspace
     zenoh-tunnel            _test-e2e-build-zenoh-tunnel            Link tunnel of the zenoh workspace
@@ -172,6 +173,7 @@ _test-e2e-suites:
     sdk                         cross-language    examples/cross-language-end-to-end-tests             sdk-examples,sdk-c-cxx,sdk-python
     sdk                         cli               iceoryx2-cli                                         sdk-cli,sdk-examples,zenoh-tunnel
     sdk                         component-tests   component-tests                                      sdk-component-tests,sdk-c-cxx
+    sdk                         integration-tests iceoryx2/integration-tests                           sdk-integration-tests
     integrations-zenoh          tunnel-cli        integrations/zenoh/link-tunnel-cli                   sdk-cli,sdk-examples,zenoh-tunnel
     integrations-ros2-protocol  gateway-cli       integrations/ros2-protocol/link-gateway-cli-zenoh    sdk-cli,ros2-protocol-gateway
     integrations-ros2-protocol  examples-rust     integrations/ros2-protocol/examples                  ros2-protocol-gateway
@@ -462,6 +464,10 @@ _test-e2e-build-sdk-cli:
 [private]
 _test-e2e-build-sdk-component-tests:
     cargo build --bin component-tests_rust
+
+[private]
+_test-e2e-build-sdk-integration-tests:
+    cargo build --locked -p iceoryx2-integration-tests --features std --bin ipc_startup_stress_child
 
 # The C and C++ bindings with their examples and tests.
 [private]
