@@ -95,6 +95,8 @@
 * [#2354](https://github.com/eclipse-iceoryx/iceoryx2/issues/2354) Return `InvalidKey` or `InvalidValue` instead of crashing when an empty attribute key or value is defined or required from C or C++
 * [#2355](https://github.com/eclipse-iceoryx/iceoryx2/issues/2355) Read attribute keys and values of full length completely in the C++ bindings instead of cutting off the last character or reading past the buffer
 
+* [#2338](https://github.com/eclipse-iceoryx/iceoryx2/issues/2338) Publish initialized static service files atomically and return a cleanup error for stale liveness observations
+
 ### Refactoring
 
 <!--

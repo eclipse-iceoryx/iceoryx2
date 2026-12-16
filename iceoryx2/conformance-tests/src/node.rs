@@ -23,7 +23,7 @@ pub mod node {
 
     use iceoryx2::config::Config;
     use iceoryx2::node::{
-        NodeCleanupFailure, NodeCreationFailure, NodeListFailure, NodeState, NodeView,
+        DeadNodeView, NodeCleanupFailure, NodeCreationFailure, NodeListFailure, NodeState, NodeView,
     };
     use iceoryx2::prelude::*;
     use iceoryx2::service::Service;
@@ -141,6 +141,40 @@ pub mod node {
         }
 
         assert_node_presence::<S>(&node_details, test.config());
+    }
+
+    #[conformance_test]
+    pub fn stale_dead_view_does_not_remove_a_live_node<S: Service>() {
+        let test = Test::<S>::new();
+        let node = NodeBuilder::new()
+            .config(test.config())
+            .create::<S>()
+            .unwrap();
+        let mut snapshot = None;
+        Node::<S>::list(test.config(), |state| {
+            match state {
+                NodeState::Alive(alive) if alive.id() == node.id() => {
+                    snapshot = Some((*alive.id(), alive.details().as_ref().unwrap().clone()));
+                }
+                _ => (),
+            }
+            CallbackProgression::Continue
+        })
+        .unwrap();
+
+        // Simulate a stale dead snapshot of the node without changing its live monitor.
+        let (id, details) = snapshot.expect("live node must be listed");
+        assert_that!(
+            DeadNodeView::<S>::__internal_try_remove_stale_resources(id, details),
+            eq Err(NodeCleanupFailure::InternalError)
+        );
+        let mut still_alive = false;
+        Node::<S>::list(test.config(), |state| {
+            still_alive |= matches!(state, NodeState::Alive(alive) if alive.id() == node.id());
+            CallbackProgression::Continue
+        })
+        .unwrap();
+        assert_that!(still_alive, eq true);
     }
 
     #[conformance_test]

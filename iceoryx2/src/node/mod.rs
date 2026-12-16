@@ -802,8 +802,11 @@ impl<Service: service::Service> DeadNodeView<Service> {
                     "{} due to an internal error while acquiring monitoring cleaner.", msg);
             }
             Err(MonitoringCreateCleanerError::InstanceStillAlive) => {
-                fatal_panic!(from self,
-                        "This should never happen! {} since the Node is still alive.", msg);
+                // Monitoring can change between listing a dead node and acquiring
+                // its cleaner, for example during concurrent Windows lock probes.
+                // Never clean a node whose liveness cannot be confirmed.
+                fail!(from self, with NodeCleanupFailure::InternalError,
+                    "{} since the monitor now reports that the node is still alive; skipping cleanup.", msg);
             }
         }
     }
