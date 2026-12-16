@@ -95,6 +95,7 @@
 * [#2349](https://github.com/eclipse-iceoryx/iceoryx2/issues/2349) Resolve a service the link refused again whenever the opposing side changes, so it is bridged once the backend can resolve it
 * [#2354](https://github.com/eclipse-iceoryx/iceoryx2/issues/2354) Return `InvalidKey` or `InvalidValue` instead of crashing when an empty attribute key or value is defined or required from C or C++
 * [#2355](https://github.com/eclipse-iceoryx/iceoryx2/issues/2355) Read attribute keys and values of full length completely in the C++ bindings instead of cutting off the last character or reading past the buffer
+* [#2370](https://github.com/eclipse-iceoryx/iceoryx2/issues/2370) Fix FreeBSD build on aarch64
 
 ### Refactoring
 
