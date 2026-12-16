@@ -51,12 +51,16 @@ impl Allocation for PointerOffset {}
 
 impl PointerOffset {
     /// Creates a new [`PointerOffset`] from the given offset value with the [`SegmentId`] == 0.
+    ///
+    /// The offset must be less than 2^56.
     pub const fn new(offset: usize) -> PointerOffset {
         const SEGMENT_ID: u8 = 0;
         Self::from_offset_and_segment_id(offset, SegmentId::new(SEGMENT_ID))
     }
 
-    /// Creates a new [`PointerOffset`] from an offset and a [`SegmentId`]
+    /// Creates a new [`PointerOffset`] from an offset and a [`SegmentId`].
+    ///
+    /// The offset must be less than 2^56.
     pub const fn from_offset_and_segment_id(offset: usize, segment_id: SegmentId) -> PointerOffset {
         Self(((offset as u64) << (SegmentIdUnderlyingType::BITS)) | segment_id.value() as u64)
     }
@@ -96,5 +100,43 @@ impl Debug for PointerOffset {
             self.offset(),
             self.segment_id()
         )
+    }
+}
+
+#[cfg(kani)]
+mod verification {
+    use super::*;
+
+    // The segment id takes the lowest bits, the offset the remaining ones.
+    const MAX_OFFSET: u64 = u64::MAX >> SegmentIdUnderlyingType::BITS;
+
+    #[kani::proof]
+    #[kani::solver(z3)]
+    fn offset_and_segment_id_are_returned_unchanged() {
+        let offset: usize = kani::any();
+        kani::assume(offset as u64 <= MAX_OFFSET);
+        let segment_id = SegmentId::new(kani::any());
+
+        let pointer_offset = PointerOffset::from_offset_and_segment_id(offset, segment_id);
+        assert!(pointer_offset.offset() == offset);
+        assert!(pointer_offset.segment_id() == segment_id);
+
+        let pointer_offset = PointerOffset::new(offset);
+        assert!(pointer_offset.offset() == offset);
+        assert!(pointer_offset.segment_id() == SegmentId::new(0));
+        kani::cover!(offset as u64 == MAX_OFFSET);
+    }
+
+    #[kani::proof]
+    #[kani::solver(z3)]
+    fn set_segment_id_keeps_the_offset() {
+        // Receivers create it from a raw value, so every u64 is possible.
+        let mut pointer_offset = PointerOffset::from_value(kani::any());
+        let offset = pointer_offset.offset();
+        let segment_id = SegmentId::new(kani::any());
+
+        pointer_offset.set_segment_id(segment_id);
+        assert!(pointer_offset.offset() == offset);
+        assert!(pointer_offset.segment_id() == segment_id);
     }
 }
