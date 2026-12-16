@@ -20,6 +20,7 @@ pub mod event_trait {
     use alloc::collections::btree_set::BTreeSet;
     use alloc::sync::Arc;
     use alloc::{vec, vec::Vec};
+    use core::fmt::Debug;
     use core::time::Duration;
     use iceoryx2_bb_concurrency::atomic::{AtomicU64, AtomicUsize, Ordering};
     use iceoryx2_bb_elementary_traits::testing::abandonable::Abandonable;
@@ -33,6 +34,10 @@ pub mod event_trait {
     use iceoryx2_bb_testing::test_requires;
     use iceoryx2_bb_testing::watchdog::Watchdog;
     use iceoryx2_bb_testing_macros::conformance_test;
+    use iceoryx2_cal::clock::{
+        Clock, ClockBuilder, ClockBuilderOpenClockError, simulation_clock::SimulationClockState,
+    };
+    use iceoryx2_cal::dynamic_storage::DynamicStorageFamily;
     use iceoryx2_cal::event::event_state::EventActivation;
     use iceoryx2_cal::event::{EventId, *};
     use iceoryx2_cal::named_concept::*;
@@ -40,11 +45,85 @@ pub mod event_trait {
 
     const TIMEOUT: Duration = Duration::from_millis(25);
 
+    pub trait ClockFactory<E: Event, C: Clock<E>> {
+        fn new(event_config: &<E as NamedConceptMgmt>::Configuration) -> Self;
+        fn open_clock(&self) -> Result<C, ClockBuilderOpenClockError>;
+    }
+
+    pub struct TestableSimulationClockTests<E: Event, C: Clock<E>, S: DynamicStorageFamily + Debug> {
+        name: FileName,
+        config: C::Configuration,
+        storage_config: <S::Storage<SimulationClockState> as NamedConceptMgmt>::Configuration,
+        event_config: E::Configuration,
+    }
+    impl<E: Event, C: Clock<E>, S: DynamicStorageFamily + Debug> ClockFactory<E, C>
+        for TestableSimulationClockTests<E, C, S>
+    {
+        fn new(event_config: &E::Configuration) -> Self {
+            let name = generate_file_path().file_name();
+            let config = generate_isolated_config::<C::Configuration>();
+            let storage_config =
+                <S::Storage<SimulationClockState> as NamedConceptMgmt>::Configuration::default()
+                    .prefix(config.get_prefix())
+                    .suffix(config.get_suffix())
+                    .path_hint(config.get_path_hint());
+            Self {
+                name,
+                config,
+                storage_config,
+                event_config: event_config.clone(),
+            }
+        }
+        fn open_clock(&self) -> Result<C, ClockBuilderOpenClockError> {
+            C::Builder::new(&self.name)
+                .config(&self.config)
+                .event_config(&self.event_config)
+                .open_clock()
+        }
+    }
+    impl<E: Event, C: Clock<E>, S: DynamicStorageFamily + Debug> Drop
+        for TestableSimulationClockTests<E, C, S>
+    {
+        fn drop(&mut self) {
+            unsafe {
+                <S::Storage<SimulationClockState> as NamedConceptMgmt>::remove_cfg(
+                    &self.name,
+                    &self.storage_config,
+                )
+                .unwrap();
+            }
+        }
+    }
+
+    pub struct PosixClockTest<E: Event, C: Clock<E>> {
+        name: FileName,
+        config: C::Configuration,
+        event_config: E::Configuration,
+    }
+    impl<E: Event, C: Clock<E>> ClockFactory<E, C> for PosixClockTest<E, C> {
+        fn new(event_config: &E::Configuration) -> Self {
+            let name = generate_file_path().file_name();
+            let config = generate_isolated_config::<C::Configuration>();
+            Self {
+                name,
+                config,
+                event_config: event_config.clone(),
+            }
+        }
+        fn open_clock(&self) -> Result<C, ClockBuilderOpenClockError> {
+            C::Builder::new(&self.name)
+                .config(&self.config)
+                .event_config(&self.event_config)
+                .open_clock()
+        }
+    }
+
     #[conformance_test]
-    pub fn create_works<Sut: Event>() {
+    pub fn create_works<Sut: Event, C: Clock<Sut> + 'static, Factory: ClockFactory<Sut, C>>() {
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         let sut_listener = Sut::ListenerBuilder::new(&name)
             .config(&config)
@@ -60,10 +139,15 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn listener_cleans_up_when_out_of_scope<Sut: Event>() {
+    pub fn listener_cleans_up_when_out_of_scope<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         assert_that!(Sut::does_exist_cfg(&name, &config).unwrap(), eq false);
         let sut_listener = Sut::ListenerBuilder::new(&name)
@@ -77,10 +161,15 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn cannot_be_created_twice<Sut: Event>() {
+    pub fn cannot_be_created_twice<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         let _sut = Sut::ListenerBuilder::new(&name)
             .config(&config)
@@ -95,7 +184,11 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn cannot_open_non_existing<Sut: Event>() {
+    pub fn cannot_open_non_existing<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
 
@@ -106,12 +199,17 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn notify_with_same_id_does_not_lead_to_non_blocking_timed_wait<Sut: Event>() {
+    pub fn notify_with_same_id_does_not_lead_to_non_blocking_timed_wait<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
         let _watchdog = Watchdog::new();
         const REPETITIONS: u64 = 8;
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         let sut_listener = Sut::ListenerBuilder::new(&name)
             .config(&config)
@@ -140,6 +238,8 @@ pub mod event_trait {
 
     fn sending_notification_works<
         Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
         F: Fn(&Sut::Listener) -> Result<Option<EventId>, ListenerWaitError>,
     >(
         wait_call: F,
@@ -148,7 +248,8 @@ pub mod event_trait {
         const REPETITIONS: usize = 8;
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         let sut_listener = Sut::ListenerBuilder::new(&name)
             .config(&config)
@@ -167,8 +268,12 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn sending_notification_and_try_wait_works<Sut: Event>() {
-        sending_notification_works::<Sut, _>(|sut| {
+    pub fn sending_notification_and_try_wait_works<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
+        sending_notification_works::<Sut, C, Factory, _>(|sut| {
             let mut event_id = None;
             sut.try_wait(&mut |id| event_id = Some(id.id))?;
             Ok(event_id)
@@ -176,8 +281,12 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn sending_notification_and_timed_wait_works<Sut: Event>() {
-        sending_notification_works::<Sut, _>(|sut| {
+    pub fn sending_notification_and_timed_wait_works<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
+        sending_notification_works::<Sut, C, Factory, _>(|sut| {
             let mut event_id = None;
             sut.timed_wait(&mut |id| event_id = Some(id.id), TIMEOUT)?;
             Ok(event_id)
@@ -185,8 +294,12 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn sending_notification_and_blocking_wait_works<Sut: Event>() {
-        sending_notification_works::<Sut, _>(|sut| {
+    pub fn sending_notification_and_blocking_wait_works<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
+        sending_notification_works::<Sut, C, Factory, _>(|sut| {
             let mut event_id = None;
             sut.blocking_wait(&mut |id| event_id = Some(id.id))?;
             Ok(event_id)
@@ -194,12 +307,17 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn create_notifier_notify_and_drop_works_continuously<Sut: Event>() {
+    pub fn create_notifier_notify_and_drop_works_continuously<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
         let _watchdog = Watchdog::new();
         const REPETITIONS: usize = 8;
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         let sut_listener = Sut::ListenerBuilder::new(&name)
             .config(&config)
@@ -224,6 +342,8 @@ pub mod event_trait {
 
     fn sending_multiple_notifications_before_wait_works<
         Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
         F: Fn(&Sut::Listener) -> Result<Vec<EventActivation>, ListenerWaitError>,
     >(
         wait_call: F,
@@ -231,7 +351,8 @@ pub mod event_trait {
         const REPETITIONS: usize = 8;
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         let sut_listener = Sut::ListenerBuilder::new(&name)
             .config(&config)
@@ -255,8 +376,12 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn sending_multiple_notifications_before_try_wait_works<Sut: Event>() {
-        sending_multiple_notifications_before_wait_works::<Sut, _>(|sut| {
+    pub fn sending_multiple_notifications_before_try_wait_works<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
+        sending_multiple_notifications_before_wait_works::<Sut, C, Factory, _>(|sut| {
             let mut event_ids = vec![];
             sut.try_wait(&mut |id| event_ids.push(id))?;
             Ok(event_ids)
@@ -264,8 +389,12 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn sending_multiple_notifications_before_timed_wait_works<Sut: Event>() {
-        sending_multiple_notifications_before_wait_works::<Sut, _>(|sut| {
+    pub fn sending_multiple_notifications_before_timed_wait_works<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
+        sending_multiple_notifications_before_wait_works::<Sut, C, Factory, _>(|sut| {
             let mut event_ids = vec![];
             sut.timed_wait(&mut |id| event_ids.push(id), TIMEOUT)?;
             Ok(event_ids)
@@ -273,8 +402,12 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn sending_multiple_notifications_before_blocking_wait_works<Sut: Event>() {
-        sending_multiple_notifications_before_wait_works::<Sut, _>(|sut| {
+    pub fn sending_multiple_notifications_before_blocking_wait_works<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
+        sending_multiple_notifications_before_wait_works::<Sut, C, Factory, _>(|sut| {
             let mut event_ids = vec![];
             sut.blocking_wait(&mut |id| event_ids.push(id))?;
             Ok(event_ids)
@@ -283,6 +416,8 @@ pub mod event_trait {
 
     fn sending_multiple_notifications_from_multiple_sources_before_wait_works<
         Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
         F: Fn(&Sut::Listener) -> Result<Vec<EventActivation>, ListenerWaitError>,
     >(
         wait_call: F,
@@ -291,7 +426,8 @@ pub mod event_trait {
         const SOURCES: u64 = 4;
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
         let mut sources = vec![];
 
         let sut_listener = Sut::ListenerBuilder::new(&name)
@@ -328,41 +464,58 @@ pub mod event_trait {
     #[conformance_test]
     pub fn sending_multiple_notifications_from_multiple_sources_before_try_wait_works<
         Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
     >() {
-        sending_multiple_notifications_from_multiple_sources_before_wait_works::<Sut, _>(|sut| {
-            let mut results = vec![];
-            sut.try_wait(&mut |event| results.push(event))?;
-            Ok(results)
-        });
+        sending_multiple_notifications_from_multiple_sources_before_wait_works::<Sut, C, Factory, _>(
+            |sut| {
+                let mut results = vec![];
+                sut.try_wait(&mut |event| results.push(event))?;
+                Ok(results)
+            },
+        );
     }
 
     #[conformance_test]
     pub fn sending_multiple_notifications_from_multiple_sources_before_timed_wait_works<
         Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
     >() {
-        sending_multiple_notifications_from_multiple_sources_before_wait_works::<Sut, _>(|sut| {
-            let mut results = vec![];
-            sut.timed_wait(&mut |event| results.push(event), TIMEOUT)?;
-            Ok(results)
-        });
+        sending_multiple_notifications_from_multiple_sources_before_wait_works::<Sut, C, Factory, _>(
+            |sut| {
+                let mut results = vec![];
+                sut.timed_wait(&mut |event| results.push(event), TIMEOUT)?;
+                Ok(results)
+            },
+        );
     }
 
     #[conformance_test]
     pub fn sending_multiple_notifications_from_multiple_sources_before_blocking_wait_works<
         Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
     >() {
-        sending_multiple_notifications_from_multiple_sources_before_wait_works::<Sut, _>(|sut| {
-            let mut results = vec![];
-            sut.blocking_wait(&mut |event| results.push(event))?;
-            Ok(results)
-        });
+        sending_multiple_notifications_from_multiple_sources_before_wait_works::<Sut, C, Factory, _>(
+            |sut| {
+                let mut results = vec![];
+                sut.blocking_wait(&mut |event| results.push(event))?;
+                Ok(results)
+            },
+        );
     }
 
     #[conformance_test]
-    pub fn try_wait_does_not_block<Sut: Event>() {
+    pub fn try_wait_does_not_block<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         let sut_listener = Sut::ListenerBuilder::new(&name)
             .config(&config)
@@ -378,10 +531,16 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn timed_wait_does_block_for_at_least_timeout<Sut: Event>() {
+    pub fn timed_wait_does_block_for_at_least_timeout<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
+        let _watchdog = Watchdog::new_with_timeout(Duration::from_secs(1));
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         let sut_listener = Sut::ListenerBuilder::new(&name)
             .config(&config)
@@ -400,6 +559,8 @@ pub mod event_trait {
 
     fn wait_blocks_until_notification_arrives<
         Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
         F: FnMut(&mut Vec<EventId>, &Sut::Listener) + Send,
     >(
         mut wait_call: F,
@@ -410,7 +571,8 @@ pub mod event_trait {
         let config = MutexBuilder::new()
             .create(generate_isolated_config::<Sut::Configuration>(), &handle)
             .unwrap();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config.lock().unwrap());
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         let counter = AtomicU64::new(0);
         let counter_old = AtomicU64::new(0);
@@ -449,34 +611,48 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn blocking_wait_blocks_until_notification_arrives<Sut: Event>() {
-        wait_blocks_until_notification_arrives::<Sut, _>(|event_ids, listener: &Sut::Listener| {
-            listener
-                .blocking_wait(&mut |event| {
-                    event_ids.push(event.id);
-                })
-                .unwrap();
-        });
+    pub fn blocking_wait_blocks_until_notification_arrives<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
+        wait_blocks_until_notification_arrives::<Sut, C, Factory, _>(
+            |event_ids, listener: &Sut::Listener| {
+                listener
+                    .blocking_wait(&mut |event| {
+                        event_ids.push(event.id);
+                    })
+                    .unwrap();
+            },
+        );
     }
 
     /// windows sporadically instantly wakes up in a timed receive operation
     #[cfg(not(target_os = "windows"))]
     #[conformance_test]
-    pub fn timed_wait_blocks_until_notification_arrives<Sut: Event>() {
-        wait_blocks_until_notification_arrives::<Sut, _>(|event_ids, listener: &Sut::Listener| {
-            listener
-                .timed_wait(
-                    &mut |event| {
-                        event_ids.push(event.id);
-                    },
-                    TIMEOUT * 1000,
-                )
-                .unwrap();
-        });
+    pub fn timed_wait_blocks_until_notification_arrives<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
+        wait_blocks_until_notification_arrives::<Sut, C, Factory, _>(
+            |event_ids, listener: &Sut::Listener| {
+                listener
+                    .timed_wait(
+                        &mut |event| {
+                            event_ids.push(event.id);
+                        },
+                        TIMEOUT * 1000,
+                    )
+                    .unwrap();
+            },
+        );
     }
 
     fn wait_blocks_until_notification_arrives_after_first_notification_arrived<
         Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
         F: FnMut(&mut Vec<EventId>, &Sut::Listener) + Send,
     >(
         mut wait_call: F,
@@ -487,7 +663,8 @@ pub mod event_trait {
         let config = MutexBuilder::new()
             .create(generate_isolated_config::<Sut::Configuration>(), &handle)
             .unwrap();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config.lock().unwrap());
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         let counter = AtomicU64::new(0);
         let counter_old = AtomicU64::new(0);
@@ -542,8 +719,10 @@ pub mod event_trait {
     #[conformance_test]
     pub fn blocking_wait_blocks_until_notification_arrives_after_first_notification_arrived<
         Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
     >() {
-        wait_blocks_until_notification_arrives_after_first_notification_arrived::<Sut, _>(
+        wait_blocks_until_notification_arrives_after_first_notification_arrived::<Sut, C, Factory, _>(
             |event_ids, listener: &Sut::Listener| {
                 listener
                     .blocking_wait(&mut |event| {
@@ -559,8 +738,10 @@ pub mod event_trait {
     #[conformance_test]
     pub fn timed_wait_blocks_until_notification_arrives_after_first_notification_arrived<
         Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
     >() {
-        wait_blocks_until_notification_arrives_after_first_notification_arrived::<Sut, _>(
+        wait_blocks_until_notification_arrives_after_first_notification_arrived::<Sut, C, Factory, _>(
             |event_ids, listener: &Sut::Listener| {
                 listener
                     .timed_wait(
@@ -575,17 +756,26 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn defaults_for_configuration_are_set_correctly<Sut: Event>() {
+    pub fn defaults_for_configuration_are_set_correctly<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
         let config = <Sut as NamedConceptMgmt>::Configuration::default();
         assert_that!(*config.get_suffix(), eq Sut::default_suffix());
     }
 
     #[conformance_test]
-    pub fn setting_trigger_id_limit_works<Sut: Event>() {
+    pub fn setting_trigger_id_limit_works<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
         const EVENT_ID_MAX: EventId = EventId::new(123);
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         let _sut_listener = Sut::ListenerBuilder::new(&name)
             .event_id_max(EVENT_ID_MAX)
@@ -601,11 +791,16 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn triggering_up_to_trigger_id_max_works<Sut: Event>() {
+    pub fn triggering_up_to_trigger_id_max_works<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
         const EVENT_ID_MAX: EventId = EventId::new(24);
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         let sut_listener = Sut::ListenerBuilder::new(&name)
             .event_id_max(EVENT_ID_MAX)
@@ -641,14 +836,20 @@ pub mod event_trait {
         assert_that!(result, eq 0);
     }
 
-    fn wait_collects_all_triggers<Sut: Event, F: FnMut(&mut Vec<EventId>, &Sut::Listener)>(
+    fn wait_collects_all_triggers<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+        F: FnMut(&mut Vec<EventId>, &Sut::Listener),
+    >(
         mut wait_call: F,
     ) {
         let _watchdog = Watchdog::new();
         const REPETITIONS: usize = 8;
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         let sut_listener = Sut::ListenerBuilder::new(&name)
             .event_id_max(EventId::new(REPETITIONS))
@@ -676,28 +877,45 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn try_wait_collects_all_triggers<Sut: Event>() {
-        wait_collects_all_triggers::<Sut, _>(|v, sut: &Sut::Listener| {
+    pub fn try_wait_collects_all_triggers<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
+        wait_collects_all_triggers::<Sut, C, Factory, _>(|v, sut: &Sut::Listener| {
             sut.try_wait(&mut |id| v.push(id.id)).unwrap();
         });
     }
 
     #[conformance_test]
-    pub fn timed_wait_collects_all_triggers<Sut: Event>() {
-        wait_collects_all_triggers::<Sut, _>(|v, sut: &Sut::Listener| {
+    pub fn timed_wait_collects_all_triggers<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
+        wait_collects_all_triggers::<Sut, C, Factory, _>(|v, sut: &Sut::Listener| {
             sut.timed_wait(&mut |id| v.push(id.id), TIMEOUT * 1000)
                 .unwrap();
         });
     }
 
     #[conformance_test]
-    pub fn blocking_wait_collects_all_triggers<Sut: Event>() {
-        wait_collects_all_triggers::<Sut, _>(|v, sut: &Sut::Listener| {
+    pub fn blocking_wait_collects_all_triggers<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
+        wait_collects_all_triggers::<Sut, C, Factory, _>(|v, sut: &Sut::Listener| {
             sut.blocking_wait(&mut |id| v.push(id.id)).unwrap();
         });
     }
 
-    fn wait_wakes_up_on_notify<Sut: Event, F: FnMut(&mut Vec<EventId>, &Sut::Listener) + Send>(
+    fn wait_wakes_up_on_notify<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+        F: FnMut(&mut Vec<EventId>, &Sut::Listener) + Send,
+    >(
         wait_call: F,
     ) {
         let mut wait_call = wait_call;
@@ -714,7 +932,8 @@ pub mod event_trait {
                 &mutex_handle,
             )
             .unwrap();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config.lock().unwrap());
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         thread_scope(|s| {
             s.thread_builder().spawn(|| {
@@ -748,25 +967,38 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn timed_wait_wakes_up_on_notify<Sut: Event>() {
-        wait_wakes_up_on_notify::<Sut, _>(|v, sut: &Sut::Listener| {
+    pub fn timed_wait_wakes_up_on_notify<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
+        wait_wakes_up_on_notify::<Sut, C, Factory, _>(|v, sut: &Sut::Listener| {
             sut.timed_wait(&mut |id| v.push(id.id), TIMEOUT * 1000)
                 .unwrap();
         });
     }
 
     #[conformance_test]
-    pub fn blocking_wait_wakes_up_on_notify<Sut: Event>() {
-        wait_wakes_up_on_notify::<Sut, _>(|v, sut: &Sut::Listener| {
+    pub fn blocking_wait_wakes_up_on_notify<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
+        wait_wakes_up_on_notify::<Sut, C, Factory, _>(|v, sut: &Sut::Listener| {
             sut.blocking_wait(&mut |id| v.push(id.id)).unwrap();
         });
     }
 
     #[conformance_test]
-    pub fn out_of_scope_listener_shall_not_corrupt_notifier<Sut: Event>() {
+    pub fn out_of_scope_listener_shall_not_corrupt_notifier<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         let sut_listener = Sut::ListenerBuilder::new(&name)
             .config(&config)
@@ -789,12 +1021,17 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn abandoning_listener_keeps_event<Sut: Event>() {
+    pub fn abandoning_listener_keeps_event<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
         test_requires!(Sut::does_support_persistency());
         let _watchdog = Watchdog::new();
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         let sut_listener = Sut::ListenerBuilder::new(&name)
             .config(&config)
@@ -808,11 +1045,16 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn abandoning_notifier_keeps_event<Sut: Event>() {
+    pub fn abandoning_notifier_keeps_event<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
         let _watchdog = Watchdog::new();
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         let _sut_listener = Sut::ListenerBuilder::new(&name)
             .config(&config)
@@ -830,12 +1072,17 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn sending_notification_many_times_never_leads_to_error<Sut: Event>() {
+    pub fn sending_notification_many_times_never_leads_to_error<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
         let _watchdog = Watchdog::new();
         const REPETITIONS: u64 = 4096 * 128;
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         let sut_listener = Sut::ListenerBuilder::new(&name)
             .config(&config)
@@ -858,10 +1105,15 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn notifier_and_listener_return_same_max_event_count<Sut: Event>() {
+    pub fn notifier_and_listener_return_same_max_event_count<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         let sut_listener = Sut::ListenerBuilder::new(&name)
             .config(&config)
@@ -876,11 +1128,16 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn events_are_counted<Sut: Event>() {
+    pub fn events_are_counted<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
         let _watchdog = Watchdog::new();
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         let sut_listener = Sut::ListenerBuilder::new(&name)
             .config(&config)
@@ -903,12 +1160,17 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn many_events_notified_multiple_times_are_counted<Sut: Event>() {
+    pub fn many_events_notified_multiple_times_are_counted<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
         let _watchdog = Watchdog::new();
         const NUMBER_OF_EVENTS: usize = 10;
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         let sut_listener = Sut::ListenerBuilder::new(&name)
             .config(&config)
@@ -937,7 +1199,11 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn concurrent_notifications_from_multiple_notifiers_do_not_lose_events<Sut: Event>() {
+    pub fn concurrent_notifications_from_multiple_notifiers_do_not_lose_events<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
         let _watchdog = Watchdog::new();
 
         let number_of_notifier_threads = (SystemInfo::NumberOfCpuCores.value()).clamp(2, 4);
@@ -946,7 +1212,8 @@ pub mod event_trait {
 
         let name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         let start_barrier_handle = BarrierHandle::new();
         let start_barrier = Arc::new(
@@ -1032,14 +1299,19 @@ pub mod event_trait {
     }
 
     #[conformance_test]
-    pub fn concurrent_ping_pong_does_not_deadlock<Sut: Event>() {
+    pub fn concurrent_ping_pong_does_not_deadlock<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
         let _watchdog = Watchdog::new();
         const ITERATIONS: usize = 10000;
 
         let pong_name = generate_file_path().file_name();
         let ping_name = generate_file_path().file_name();
         let config = generate_isolated_config::<Sut::Configuration>();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         let ping_listener = Sut::ListenerBuilder::new(&ping_name)
             .config(&config)

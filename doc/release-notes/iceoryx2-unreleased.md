@@ -28,6 +28,7 @@
 * [#2094](https://github.com/eclipse-iceoryx/iceoryx2/issues/2094) Add the user trigger to the Python binding
 * [#2094](https://github.com/eclipse-iceoryx/iceoryx2/issues/2094) Add the user trigger examples in Rust, C, C++ and Python
 * [#2098](https://github.com/eclipse-iceoryx/iceoryx2/issues/2098) Close the file descriptor of a dynamic storage once its shared memory is mapped
+* [#2100](https://github.com/eclipse-iceoryx/iceoryx2/issues/2100) Add clock cocnept to abstract the source of time for every time-dependent iceoryx2 operation
 * [#2114](https://github.com/eclipse-iceoryx/iceoryx2/issues/2114) Truncate a loaned slice sample so that only its first elements are sent
 * [#2122](https://github.com/eclipse-iceoryx/iceoryx2/issues/2122) Truncate a loaned slice request or response so that only its first elements are sent
 * [#2149](https://github.com/eclipse-iceoryx/iceoryx2/issues/2149) Optimize memory chunk reference counting
