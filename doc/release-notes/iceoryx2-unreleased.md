@@ -115,6 +115,7 @@
 * [#2315](https://github.com/eclipse-iceoryx/iceoryx2/issues/2315) Drain history when publisher is dropped
 * [#2327](https://github.com/eclipse-iceoryx/iceoryx2/issues/2327) Run language binding tests only for built-in service types
 * [#2334](https://github.com/eclipse-iceoryx/iceoryx2/issues/2334) Avoid the hardware divide in `math::align` for power-of-two alignments
+* [#2357](https://github.com/eclipse-iceoryx/iceoryx2/issues/2357) Create iceoryx2 resources in subfolders of the iceoryx2 root folder if the concept implementation supports it
 
 ### Workflow
 
@@ -271,5 +272,32 @@
 6. The default supported Bazel version is set to 8.9.0 in `.bazelversion` file and the CI is testing against it.
    The modifications for Bazel 7 remain in the Bazel files and `bazel_compatibility` for the module is still set to `>=7.5.0`
    so that users can migrate to the next version.
+
+7. Some of the config parameter are replaced to constants or made private API.
+   This are all the config options to set the `suffix` of the created resources but
+   also the options to set the node and service directory. These are implementation
+   details and do not need to be changed.
+
+   ```rust
+   let config = Config::default();
+   // list of removed options:
+   config.global.node_dir();
+   config.global.service_dir();
+   config.node.directoy;
+   config.node.monitor_suffix;
+   config.node.static_config_suffix;
+   config.node.service_tag_suffix;
+   config.node.port_tag_suffix;
+   config.node.global_mgmt_suffix;
+   config.service.directory;
+   config.service.data_segment_suffix;
+   config.service.static_config_storage_suffix;
+   config.service.dynamic_config_storage_suffix;
+   config.service.connection_suffix;
+   config.service.event_connection_suffix;
+   config.service.blackboard_mgmt_suffix;
+   config.service.blackboard_data_suffix;
+   config.service.type_definition_suffix;
+   ```
 
 <!-- markdownlint-enable MD013 -->
