@@ -10,6 +10,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+use core::str::FromStr;
+
 use iceoryx2::service::service_hash::ServiceHash;
 use iceoryx2_link_carrier::PeerId;
 use zenoh::key_expr::{OwnedKeyExpr, keyexpr};
@@ -41,8 +43,8 @@ pub fn offer(hash: &ServiceHash, fingerprint: &Fingerprint, peer: &PeerId) -> Ow
 pub fn parse_offer(key: &keyexpr) -> Option<(ServiceHash, Fingerprint, PeerId)> {
     let mut segments = key.as_str().rsplit('/');
     let peer = parse_peer(segments.next()?)?;
-    let fingerprint = Fingerprint::try_from(segments.next()?).ok()?;
-    let hash = ServiceHash::try_from(segments.next()?).ok()?;
+    let fingerprint = Fingerprint::from_str(segments.next()?).ok()?;
+    let hash = ServiceHash::from_str(segments.next()?).ok()?;
     Some((hash, fingerprint, peer))
 }
 

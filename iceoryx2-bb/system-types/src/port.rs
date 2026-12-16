@@ -12,6 +12,7 @@
 
 use core::convert::TryFrom;
 use core::fmt::Display;
+use core::str::FromStr;
 
 use iceoryx2_bb_derive_macros::ZeroCopySend;
 use iceoryx2_bb_elementary_traits::zero_copy_send::ZeroCopySend;
@@ -29,6 +30,14 @@ impl TryFrom<&str> for Port {
         let raw_port = fail!(from origin, when value.parse::<u16>(),
             "{msg} \"{value}\" since it does not contain a valid u16 number.");
         Ok(Self(raw_port))
+    }
+}
+
+impl FromStr for Port {
+    type Err = <Self as TryFrom<&'static str>>::Error;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        Self::try_from(value)
     }
 }
 

@@ -10,6 +10,9 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+use core::convert::TryFrom;
+use core::str::FromStr;
+
 use iceoryx2_cal::hash::Hash;
 use iceoryx2_cal::hash::sha1::Sha1;
 use iceoryx2_link_backend::service_description::ServiceDescriptor;
@@ -56,6 +59,14 @@ impl TryFrom<&str> for Fingerprint {
             );
         }
         Ok(Self(value.into()))
+    }
+}
+
+impl FromStr for Fingerprint {
+    type Err = <Self as TryFrom<&'static str>>::Error;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        Self::try_from(value)
     }
 }
 
@@ -117,6 +128,12 @@ mod tests {
 
         assert_that!(Fingerprint::try_from(""), eq Err(InvalidFingerprint));
         assert_that!(Fingerprint::try_from("abc"), eq Err(InvalidFingerprint));
+        assert_that!(Fingerprint::from_str(""), eq Err(InvalidFingerprint));
+        assert_that!(Fingerprint::from_str("abc"), eq Err(InvalidFingerprint));
+        assert_that!(
+            Fingerprint::from_str("g".repeat(SHA1_HEX_LENGTH).as_str()),
+            eq Err(InvalidFingerprint)
+        );
         assert_that!(
             Fingerprint::try_from("g".repeat(SHA1_HEX_LENGTH).as_str()),
             eq Err(InvalidFingerprint)
