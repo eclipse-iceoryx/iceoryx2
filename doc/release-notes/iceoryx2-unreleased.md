@@ -114,6 +114,7 @@
 * [#2211](https://github.com/eclipse-iceoryx/iceoryx2/issues/2211) Split flatbuffers-generated into two crates, one for production and one for tests and examples
 * [#2315](https://github.com/eclipse-iceoryx/iceoryx2/issues/2315) Drain history when publisher is dropped
 * [#2327](https://github.com/eclipse-iceoryx/iceoryx2/issues/2327) Run language binding tests only for built-in service types
+* [#2334](https://github.com/eclipse-iceoryx/iceoryx2/issues/2334) Avoid the hardware divide in `math::align` for power-of-two alignments
 
 ### Workflow
 
