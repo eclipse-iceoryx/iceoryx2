@@ -251,6 +251,10 @@ fn unfinished_staging_file_does_not_reserve_the_public_name() {
 #[test]
 fn publishing_does_not_replace_an_existing_storage() {
     let config = generate_isolated_config::<<Storage as NamedConceptMgmt>::Configuration>();
+    let path = generate_file_path().into();
+    let directory = Directory::create(&path, Permission::OWNER_ALL).unwrap();
+    directory.acquire_ownership();
+    let config = config.path_hint(&path);
     let name = generate_file_path().file_name();
     let _first = Builder::new(&name)
         .config(&config)
@@ -268,4 +272,8 @@ fn publishing_does_not_replace_an_existing_storage() {
     let mut bytes = vec![0; opened.len() as usize];
     opened.read(&mut bytes).unwrap();
     assert_that!(bytes.as_slice(), eq b"winner".as_slice());
+    // Neither a successful publication nor a losing contender should leave a staging file.
+    let entries = directory.contents().unwrap();
+    assert_that!(entries, len 1);
+    assert_that!(*entries[0].name(), eq config.path_for(&name).file_name());
 }
