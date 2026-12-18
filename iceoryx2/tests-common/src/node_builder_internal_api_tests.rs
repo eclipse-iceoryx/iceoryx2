@@ -32,15 +32,12 @@ fn setting_executable_name_works() {
 
     let mut node_found = false;
     Node::<Service>::list(node.config(), |node_state| {
-        match node_state {
-            NodeState::<Service>::Alive(ref view) => {
-                assert_that!(
-                    *view.details().as_ref().unwrap().executable(),
-                    eq(executable_name)
-                );
-                node_found = true;
-            }
-            _ => (),
+        if let NodeState::<Service>::Alive(ref view) = node_state {
+            assert_that!(
+                *view.details().as_ref().unwrap().executable(),
+                eq(executable_name)
+            );
+            node_found = true;
         }
         CallbackProgression::Continue
     })

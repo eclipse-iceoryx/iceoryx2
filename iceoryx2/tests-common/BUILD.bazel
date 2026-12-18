@@ -35,6 +35,7 @@ rust_library(
     ],
     deps = [
         "//iceoryx2",
+        "//iceoryx2/testing:iceoryx2-testing",
         "//iceoryx2-bb/concurrency:iceoryx2-bb-concurrency",
         "//iceoryx2-bb/elementary:iceoryx2-bb-elementary",
         "//iceoryx2-bb/elementary-traits:iceoryx2-bb-elementary-traits",

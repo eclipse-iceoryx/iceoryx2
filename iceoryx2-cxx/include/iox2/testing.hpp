@@ -16,6 +16,7 @@
 #include "iox2/bb/file_name.hpp"
 #include "iox2/bb/file_path.hpp"
 #include "iox2/bb/path.hpp"
+#include "iox2/node.hpp"
 #include "iox2/service_name.hpp"
 
 namespace iox2 {
@@ -37,6 +38,9 @@ auto generate_file_path() -> bb::FilePath;
 
 /// Returns the current test directory path.
 auto test_directory_path() -> bb::Path;
+
+/// Sets the executable name to the NodeBuilder and returns true if successful
+auto set_executable(NodeBuilder& node_builder, const bb::FileName& name) -> bool;
 } // namespace testing
 } // namespace iox2
 
