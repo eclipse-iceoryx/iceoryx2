@@ -260,7 +260,7 @@ _verify-loom workspace extra_args:
 # Kani
 # -----------------------------------------------------------------------------
 
-KANI_CRATES_SDK := "iceoryx2-bb-elementary"
+KANI_CRATES_SDK := "iceoryx2-bb-elementary iceoryx2-cal"
 
 [private]
 _verify-kani workspace extra_args:
