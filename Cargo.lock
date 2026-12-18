@@ -1730,6 +1730,7 @@ dependencies = [
  "iceoryx2-bb-testing",
  "iceoryx2-bb-testing-macros",
  "iceoryx2-cal",
+ "iceoryx2-testing",
 ]
 
 [[package]]
