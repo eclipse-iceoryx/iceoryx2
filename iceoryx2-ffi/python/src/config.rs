@@ -30,78 +30,6 @@ impl Node {
     }
 
     #[getter]
-    /// The directory in which all node files are stored
-    pub fn directory(&self) -> Path {
-        Path(self.0.lock().global.node.directory)
-    }
-
-    #[setter]
-    /// Set the directory in which all node files are stored
-    pub fn set_directory(&mut self, value: &Path) {
-        self.0.lock().global.node.directory = value.0
-    }
-
-    #[getter]
-    /// The suffix of the monitor token
-    pub fn monitor_suffix(&self) -> FileName {
-        FileName(self.0.lock().global.node.monitor_suffix)
-    }
-
-    #[setter]
-    /// Set the suffix of the monitor token
-    pub fn set_monitor_suffix(&mut self, value: &FileName) {
-        self.0.lock().global.node.monitor_suffix = value.0
-    }
-
-    #[getter]
-    /// The suffix of the global management segment.
-    pub fn global_mgmt_suffix(&self) -> FileName {
-        FileName(self.0.lock().global.node.global_mgmt_suffix)
-    }
-
-    #[setter]
-    /// Set the suffix of the files where the node configuration is stored.
-    pub fn set_global_mgmt_suffix(&mut self, value: &FileName) {
-        self.0.lock().global.node.global_mgmt_suffix = value.0
-    }
-
-    #[getter]
-    /// The suffix of the files where the node configuration is stored.
-    pub fn static_config_suffix(&self) -> FileName {
-        FileName(self.0.lock().global.node.static_config_suffix)
-    }
-
-    #[setter]
-    /// Set the suffix of the files where the node configuration is stored.
-    pub fn set_static_config_suffix(&mut self, value: &FileName) {
-        self.0.lock().global.node.static_config_suffix = value.0
-    }
-
-    #[getter]
-    /// The suffix of the service tags.
-    pub fn service_tag_suffix(&self) -> FileName {
-        FileName(self.0.lock().global.node.service_tag_suffix)
-    }
-
-    #[setter]
-    /// Set the suffix of the service tags.
-    pub fn set_service_tag_suffix(&mut self, value: &FileName) {
-        self.0.lock().global.node.service_tag_suffix = value.0
-    }
-
-    #[getter]
-    /// The suffix of the port tags.
-    pub fn port_tag_suffix(&self) -> FileName {
-        FileName(self.0.lock().global.node.port_tag_suffix)
-    }
-
-    #[setter]
-    /// Set the suffix of the port tags.
-    pub fn set_port_tag_suffix(&mut self, value: &FileName) {
-        self.0.lock().global.node.port_tag_suffix = value.0
-    }
-
-    #[getter]
     /// When true, the `NodeBuilder` checks for dead nodes and
     /// cleans up all their stale resources whenever a new `iceoryx2.Node` is
     /// created.
@@ -157,78 +85,6 @@ impl Service {
     /// Set the directory which will be used to lookup flatbuffer schema files.
     pub fn set_flatbuffer_schema_path(&self, value: Option<&Path>) {
         self.0.lock().global.service.flatbuffer_schema_path = value.map(|v| v.0)
-    }
-
-    #[getter]
-    /// The directory in which all service files are stored
-    pub fn directory(&self) -> Path {
-        Path(self.0.lock().global.service.directory)
-    }
-
-    #[setter]
-    /// Set the directory in which all service files are stored
-    pub fn set_directory(&self, value: &Path) {
-        self.0.lock().global.service.directory = value.0
-    }
-
-    #[getter]
-    /// The suffix of the ports data segment
-    pub fn data_segment_suffix(&self) -> FileName {
-        FileName(self.0.lock().global.service.data_segment_suffix)
-    }
-
-    #[setter]
-    /// Set the suffix of the ports data segment
-    pub fn set_data_segment_suffix(&self, value: &FileName) {
-        self.0.lock().global.service.data_segment_suffix = value.0
-    }
-
-    #[getter]
-    /// The suffix of the static config file
-    pub fn static_config_storage_suffix(&self) -> FileName {
-        FileName(self.0.lock().global.service.static_config_storage_suffix)
-    }
-
-    #[setter]
-    /// Set the suffix of the static config file
-    pub fn set_static_config_storage_suffix(&self, value: &FileName) {
-        self.0.lock().global.service.static_config_storage_suffix = value.0
-    }
-
-    #[getter]
-    /// The suffix of the dynamic config file
-    pub fn dynamic_config_storage_suffix(&self) -> FileName {
-        FileName(self.0.lock().global.service.dynamic_config_storage_suffix)
-    }
-
-    #[setter]
-    /// Set the suffix of the dynamic config file
-    pub fn set_dynamic_config_storage_suffix(&self, value: &FileName) {
-        self.0.lock().global.service.dynamic_config_storage_suffix = value.0
-    }
-
-    #[getter]
-    /// The suffix of a one-to-one connection
-    pub fn connection_suffix(&self) -> FileName {
-        FileName(self.0.lock().global.service.connection_suffix)
-    }
-
-    #[setter]
-    /// Set the suffix of a one-to-one connection
-    pub fn set_connection_suffix(&self, value: &FileName) {
-        self.0.lock().global.service.connection_suffix = value.0
-    }
-
-    #[getter]
-    /// The suffix of a one-to-one connection
-    pub fn event_connection_suffix(&self) -> FileName {
-        FileName(self.0.lock().global.service.event_connection_suffix)
-    }
-
-    #[setter]
-    /// Set the suffix of a one-to-one connection
-    pub fn set_event_connection_suffix(&self, value: &FileName) {
-        self.0.lock().global.service.event_connection_suffix = value.0
     }
 
     /// When true, the `ServiceBuilder` will clean up dead nodes when opening an
@@ -962,18 +818,6 @@ impl Global {
     /// Returns the node part of the global configuration
     pub fn node(&self) -> Node {
         Node(self.0.clone())
-    }
-
-    #[getter]
-    /// Returns the directory under which service files are stored.
-    pub fn service_dir(&self) -> Path {
-        Path(self.0.lock().global.service_dir())
-    }
-
-    #[getter]
-    /// Returns the directory under which node files are stored.
-    pub fn node_dir(&self) -> Path {
-        Path(self.0.lock().global.node_dir())
     }
 
     #[getter]
