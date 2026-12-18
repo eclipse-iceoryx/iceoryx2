@@ -194,49 +194,45 @@ pub mod internal {
         }
     }
 
-    pub(crate) mod suffix {
+    /// The suffixes used for the iceoryx2 resources
+    pub mod suffix {
         use iceoryx2_bb_system_types::file_name::FileName;
 
         /// The suffix of the ports data segment
-        pub(crate) const DATA_SEGMENT: FileName =
-            unsafe { FileName::new_unchecked_const(b".data") };
+        pub const DATA_SEGMENT: FileName = unsafe { FileName::new_unchecked_const(b".data") };
         /// The suffix of the static config file
-        pub(crate) const SERVICE_STATIC_CONFIG_STORAGE: FileName =
+        pub const SERVICE_STATIC_CONFIG_STORAGE: FileName =
             unsafe { FileName::new_unchecked_const(b".service") };
         /// The suffix of the dynamic config file
-        pub(crate) const SERVICE_DYNAMIC_CONFIG_STORAGE: FileName =
+        pub const SERVICE_DYNAMIC_CONFIG_STORAGE: FileName =
             unsafe { FileName::new_unchecked_const(b".dynamic") };
         /// The suffix of a one-to-one connection
-        pub(crate) const CONNECTION: FileName =
-            unsafe { FileName::new_unchecked_const(b".connection") };
+        pub const CONNECTION: FileName = unsafe { FileName::new_unchecked_const(b".connection") };
         /// The suffix of an event resource
-        pub(crate) const EVENT: FileName = unsafe { FileName::new_unchecked_const(b".event") };
+        pub const EVENT: FileName = unsafe { FileName::new_unchecked_const(b".event") };
         /// The suffix of the blackboard management data segment
-        pub(crate) const BLACKBOARD_MGMT: FileName =
+        pub const BLACKBOARD_MGMT: FileName =
             unsafe { FileName::new_unchecked_const(b".blackboard_mgmt") };
         /// The suffix of the blackboard payload data segment
-        pub(crate) const BLACKBOARD_DATA: FileName =
+        pub const BLACKBOARD_DATA: FileName =
             unsafe { FileName::new_unchecked_const(b".blackboard_data") };
         /// The suffix of the type definition file
-        pub(crate) const TYPE_DEFINITION: FileName =
+        pub const TYPE_DEFINITION: FileName =
             unsafe { FileName::new_unchecked_const(b".type_definition") };
         /// The suffix of the monitor token
-        pub(crate) const NODE_MONITOR: FileName =
+        pub const NODE_MONITOR: FileName =
             unsafe { FileName::new_unchecked_const(b".node_monitor") };
         /// The suffix of the files where the node configuration is stored.
-        pub(crate) const NODE_DETAILS: FileName =
-            unsafe { FileName::new_unchecked_const(b".details") };
+        pub const NODE_DETAILS: FileName = unsafe { FileName::new_unchecked_const(b".details") };
         /// The suffix of the service tags.
-        pub(crate) const NODE_SERVICE_TAG: FileName =
+        pub const NODE_SERVICE_TAG: FileName =
             unsafe { FileName::new_unchecked_const(b".service_tag") };
         /// The suffix of the port tags.
-        pub(crate) const NODE_PORT_TAG: FileName =
-            unsafe { FileName::new_unchecked_const(b".port_tag") };
+        pub const NODE_PORT_TAG: FileName = unsafe { FileName::new_unchecked_const(b".port_tag") };
         /// The suffix of the global management segment.
-        pub(crate) const GLOBAL_MGMT: FileName =
-            unsafe { FileName::new_unchecked_const(b".global_mgmt") };
+        pub const GLOBAL_MGMT: FileName = unsafe { FileName::new_unchecked_const(b".global_mgmt") };
         /// The suffix of the clock resource.
-        pub(crate) const CLOCK: FileName = unsafe { FileName::new_unchecked_const(b".clock") };
+        pub const CLOCK: FileName = unsafe { FileName::new_unchecked_const(b".clock") };
     }
 }
 
