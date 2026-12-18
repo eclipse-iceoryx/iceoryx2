@@ -359,19 +359,27 @@ pub struct NodeDetails {
 
 impl NodeDetails {
     #[doc(hidden)]
-    pub fn __internal_new(node_name: &Option<NodeName>, config: &Config) -> Self {
-        Self::new(node_name, config)
+    pub fn __internal_new(
+        node_name: &Option<NodeName>,
+        config: &Config,
+        executable: &Option<FileName>,
+    ) -> Self {
+        Self::new(node_name, config, executable)
     }
 
-    fn new(node_name: &Option<NodeName>, config: &Config) -> Self {
+    fn new(node_name: &Option<NodeName>, config: &Config, executable: &Option<FileName>) -> Self {
         let process = Process::from_self();
 
-        let executable = match process.executable() {
-            Ok(n) => n.file_name(),
-            Err(e) => {
-                debug!(from "NodeDetails::new()", "Unable to acquire executable name of the Node's process ({:?}).", e);
-                const FALLBACK_EXEC: &[u8] = b"undefined";
-                unsafe { FileName::new_unchecked(FALLBACK_EXEC) }
+        let executable = if let Some(name) = executable {
+            *name
+        } else {
+            match process.executable() {
+                Ok(n) => n.file_name(),
+                Err(e) => {
+                    debug!(from "NodeDetails::new()", "Unable to acquire executable name of the Node's process ({:?}).", e);
+                    const FALLBACK_EXEC: &[u8] = b"undefined";
+                    unsafe { FileName::new_unchecked(FALLBACK_EXEC) }
+                }
             }
         };
 
@@ -1750,6 +1758,7 @@ impl<Service: service::Service> Node<Service> {
 #[derive(Debug, Default, Clone)]
 pub struct NodeBuilder {
     name: Option<NodeName>,
+    executable: Option<FileName>,
     signal_handling_mode: SignalHandlingMode,
     config: Option<Config>,
 }
@@ -1763,6 +1772,12 @@ impl NodeBuilder {
     /// Sets the [`NodeName`] of the to be created [`Node`].
     pub fn name(mut self, value: &NodeName) -> Self {
         self.name = Some(value.clone());
+        self
+    }
+
+    #[doc(hidden)]
+    pub unsafe fn __internal_set_executable(mut self, value: &FileName) -> Self {
+        self.executable = Some(*value);
         self
     }
 
@@ -1823,7 +1838,7 @@ impl NodeBuilder {
         let monitor_name = fatal_panic!(from self, when FileName::new(node_id.value().to_string().as_bytes()),
                                 "This should never happen! {msg} since the UniqueNodeId is not a valid file name.");
         let (details_storage, details) =
-            self.create_node_details_storage::<Service>(config, &node_id)?;
+            self.create_node_details_storage::<Service>(config, &node_id, &self.executable)?;
         let monitoring_token = self.create_token::<Service>(config, &monitor_name)?;
 
         let state = Arc::new(SharedNodeState {
@@ -1889,9 +1904,11 @@ impl NodeBuilder {
         &self,
         config: &Config,
         node_id: &UniqueNodeId,
+        executable: &Option<FileName>,
     ) -> Result<(Service::StaticStorage, NodeDetails), NodeCreationFailure> {
         let msg = "Unable to create node details storage";
-        let details = NodeDetails::new(&self.name, config);
+
+        let details = NodeDetails::new(&self.name, config, executable);
 
         let details_config = node_details_config::<Service>(&details.config, node_id);
         let serialized_details = match <Service::ConfigSerializer>::serialize(&details) {

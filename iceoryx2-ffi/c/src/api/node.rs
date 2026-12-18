@@ -488,14 +488,14 @@ pub unsafe extern "C" fn iox2_dead_node_blocking_remove_stale_resources(
             iox2_service_type_e::IPC => {
                 DeadNodeView::<crate::IpcService>::__internal_blocking_remove_stale_resources(
                     *node_id,
-                    NodeDetails::__internal_new(&None, &config.value),
+                    NodeDetails::__internal_new(&None, &config.value, &None),
                     timeout,
                 )
             }
             iox2_service_type_e::LOCAL => {
                 DeadNodeView::<crate::LocalService>::__internal_blocking_remove_stale_resources(
                     *node_id,
-                    NodeDetails::__internal_new(&None, &config.value),
+                    NodeDetails::__internal_new(&None, &config.value, &None),
                     timeout,
                 )
             }
@@ -534,13 +534,13 @@ pub unsafe extern "C" fn iox2_dead_node_try_remove_stale_resources(
             iox2_service_type_e::IPC => {
                 DeadNodeView::<crate::IpcService>::__internal_try_remove_stale_resources(
                     *node_id,
-                    NodeDetails::__internal_new(&None, &config.value),
+                    NodeDetails::__internal_new(&None, &config.value, &None),
                 )
             }
             iox2_service_type_e::LOCAL => {
                 DeadNodeView::<crate::LocalService>::__internal_try_remove_stale_resources(
                     *node_id,
-                    NodeDetails::__internal_new(&None, &config.value),
+                    NodeDetails::__internal_new(&None, &config.value, &None),
                 )
             }
         };
