@@ -15,7 +15,7 @@ version = { workspace = true }
 workspace = true
 
 [features]
-default = ["std", "console"]
+default = ["std", "console", "flatbuffers"]
 std = [
   "iceoryx2-log/std",
   "iceoryx2-cal/std",
@@ -23,13 +23,17 @@ std = [
   "iceoryx2-bb-concurrency/std",
   "iceoryx2-bb-container/std",
   "iceoryx2-bb-elementary/std",
-  "iceoryx2-bb-flatbuffers/std",
+  "iceoryx2-bb-flatbuffers?/std",
   "iceoryx2-bb-memory/std",
   "iceoryx2-bb-lock-free/std",
   "iceoryx2-bb-system-types/std",
   "iceoryx2-bb-posix/std",
   "iceoryx2-bb-print/std",
 ]
+# Enables the FlatBuffers support, including the `Flatbuffer` payload marker and
+# all FlatBuffer-specific APIs. When disabled, neither `iceoryx2-bb-flatbuffers`
+# nor the `flatbuffers` crate is pulled in.
+flatbuffers = ["dep:iceoryx2-bb-flatbuffers", "dep:flatbuffers"]
 # Logger backend selection - choose at most one; defaults to console
 console = ["iceoryx2-bb-loggers/console"]
 log = ["iceoryx2-bb-loggers/log"]
@@ -48,7 +52,7 @@ iceoryx2-bb-container = { workspace = true }
 iceoryx2-bb-derive-macros = { workspace = true }
 iceoryx2-bb-elementary = { workspace = true }
 iceoryx2-bb-elementary-traits = { workspace = true }
-iceoryx2-bb-flatbuffers = { workspace = true }
+iceoryx2-bb-flatbuffers = { workspace = true, optional = true }
 iceoryx2-bb-lock-free = { workspace = true }
 iceoryx2-bb-loggers = { workspace = true }
 iceoryx2-bb-memory = { workspace = true }
@@ -58,7 +62,7 @@ iceoryx2-bb-si-units = { workspace = true }
 iceoryx2-bb-system-types = { workspace = true }
 iceoryx2-pal-configuration = { workspace = true }
 
-flatbuffers = { workspace = true }
+flatbuffers = { workspace = true, optional = true }
 serde = { workspace = true }
 toml = { workspace = true }
 tiny-fn = { workspace = true }

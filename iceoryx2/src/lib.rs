@@ -499,6 +499,10 @@
 //!
 //! # Feature Flags
 //!  * `std` - Build for platforms that have `std` support
+//!  * `flatbuffers` - Enables the FlatBuffers support, including the
+//!    [`Flatbuffer`](crate::service::marker::Flatbuffer) payload marker and all
+//!    FlatBuffer-specific APIs. When disabled, the `flatbuffers` dependency is
+//!    not pulled in at all.
 //!  * `dev_permissions` - The permissions of all resources will be set to read, write, execute
 //!    for everyone. This shall not be used in production and is meant to be enabled in a docker
 //!    environment with inconsistent user configuration.

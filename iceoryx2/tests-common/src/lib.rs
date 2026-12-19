@@ -22,7 +22,6 @@ pub mod dev_permissions_tests;
 pub mod node_name_tests;
 pub mod port_name_tests;
 pub mod service_event_thread_safety_tests;
-pub mod service_marker_tests;
 pub mod service_publish_subscribe_thread_safety_tests;
 pub mod service_request_response_thread_safety_tests;
 pub mod service_static_config_tests;

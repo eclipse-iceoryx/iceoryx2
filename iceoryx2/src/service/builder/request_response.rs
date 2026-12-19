@@ -18,9 +18,10 @@ use alloc::format;
 use iceoryx2_bb_elementary::alignment::Alignment;
 use iceoryx2_bb_elementary_traits::iceoryx_send::IceoryxSend;
 use iceoryx2_bb_elementary_traits::zero_copy_send::ZeroCopySend;
-use iceoryx2_bb_flatbuffers::TypeName;
-use iceoryx2_bb_system_types::file_path::FilePath;
 use iceoryx2_log::{fail, fatal_panic, warn};
+#[cfg(feature = "flatbuffers")]
+#[path = "request_response_flatbuffer.rs"]
+mod request_response_flatbuffer;
 
 use crate::identifiers::UniqueServiceId;
 use crate::prelude::{AttributeSpecifier, AttributeVerifier};
@@ -32,13 +33,10 @@ use crate::service::dynamic_config::MessagingPatternSettings;
 use crate::service::dynamic_config::request_response::DynamicConfigSettings;
 use crate::service::port_factory::request_response;
 use crate::service::resource::ServiceResource;
-use crate::service::resource::flatbuffer_schema_source::{
-    FlatbufferSchemaCompatibilityCheck, FlatbufferSchemaSource, ResolveTypeDefinitionError,
-};
 use crate::service::resource::request_response::{
     RequestResponseResourceConfig, RequestResponseResources,
 };
-use crate::service::resource::type_definition::TypeDefinition;
+use crate::service::resource::type_definition_error::ResolveTypeDefinitionError;
 use crate::service::static_config::StaticConfig;
 use crate::service::static_config::message_type_details::TypeDetail;
 use crate::service::static_config::messaging_pattern::MessagingPattern;
@@ -46,7 +44,7 @@ use crate::service::{Service, builder, dynamic_config};
 use crate::service::{header, static_config};
 
 use super::message_type_details::{MessageTypeDetails, TypeVariant};
-use crate::service::marker::{CustomHeaderMarker, CustomPayloadMarker, Flatbuffer};
+use crate::service::marker::{CustomHeaderMarker, CustomPayloadMarker};
 
 /// Errors that can occur when an existing [`MessagingPattern::RequestResponse`] [`Service`] shall
 /// be opened.
@@ -457,12 +455,8 @@ pub struct Builder<
     override_response_payload_type: Option<TypeDetail>,
     override_request_header_type: Option<TypeDetail>,
     override_response_header_type: Option<TypeDetail>,
-    request_flatbuffer_schema_source: FlatbufferSchemaSource,
-    response_flatbuffer_schema_source: FlatbufferSchemaSource,
-    request_flatbuffer_schema_compatibility_check: FlatbufferSchemaCompatibilityCheck,
-    response_flatbuffer_schema_compatibility_check: FlatbufferSchemaCompatibilityCheck,
-    request_type_definition: Option<TypeDefinition>,
-    response_type_definition: Option<TypeDefinition>,
+    #[cfg(feature = "flatbuffers")]
+    flatbuffer: request_response_flatbuffer::FlatbufferState,
     verify: Verify,
 
     _request_payload: PhantomData<RequestPayload>,
@@ -488,14 +482,8 @@ impl<
             override_response_payload_type: self.override_response_payload_type,
             override_request_header_type: self.override_request_header_type,
             override_response_header_type: self.override_response_header_type,
-            request_flatbuffer_schema_source: self.request_flatbuffer_schema_source.clone(),
-            response_flatbuffer_schema_source: self.response_flatbuffer_schema_source.clone(),
-            request_flatbuffer_schema_compatibility_check: self
-                .request_flatbuffer_schema_compatibility_check,
-            response_flatbuffer_schema_compatibility_check: self
-                .response_flatbuffer_schema_compatibility_check,
-            request_type_definition: self.request_type_definition.clone(),
-            response_type_definition: self.response_type_definition.clone(),
+            #[cfg(feature = "flatbuffers")]
+            flatbuffer: self.flatbuffer.clone(),
             verify: self.verify,
             _request_payload: PhantomData,
             _request_header: PhantomData,
@@ -522,18 +510,11 @@ impl<
             override_request_payload_type: None,
             override_response_header_type: None,
             override_response_payload_type: None,
-            request_flatbuffer_schema_source: FlatbufferSchemaSource::Lookup(TypeName::new::<
+            #[cfg(feature = "flatbuffers")]
+            flatbuffer: request_response_flatbuffer::FlatbufferState::new::<
                 RequestPayload,
-            >()),
-            response_flatbuffer_schema_source: FlatbufferSchemaSource::Lookup(TypeName::new::<
                 ResponsePayload,
-            >()),
-            request_flatbuffer_schema_compatibility_check:
-                FlatbufferSchemaCompatibilityCheck::Exact,
-            response_flatbuffer_schema_compatibility_check:
-                FlatbufferSchemaCompatibilityCheck::Exact,
-            request_type_definition: None,
-            response_type_definition: None,
+            >(),
             verify: Verify::default(),
             _request_payload: PhantomData,
             _request_header: PhantomData,
@@ -932,12 +913,18 @@ impl<
                 RequestResponseResources::create(
                     service_config,
                     &RequestResponseResourceConfig::<ServiceType> {
-                        request_type_definition: self.request_type_definition.clone(),
-                        response_type_definition: self.response_type_definition.clone(),
+                        #[cfg(feature = "flatbuffers")]
+                        request_type_definition: self.flatbuffer.request_type_definition.clone(),
+                        #[cfg(feature = "flatbuffers")]
+                        response_type_definition: self.flatbuffer.response_type_definition.clone(),
+                        #[cfg(feature = "flatbuffers")]
                         request_flatbuffer_schema_compatibility_check: self
-                            .request_flatbuffer_schema_compatibility_check,
+                            .flatbuffer
+                            .request_schema_compatibility_check,
+                        #[cfg(feature = "flatbuffers")]
                         response_flatbuffer_schema_compatibility_check: self
-                            .response_flatbuffer_schema_compatibility_check,
+                            .flatbuffer
+                            .response_schema_compatibility_check,
                         shared_node: self.base.shared_node.clone(),
                     },
                 )
@@ -979,12 +966,18 @@ impl<
                 RequestResponseResources::open(
                     service_config,
                     &RequestResponseResourceConfig::<ServiceType> {
-                        request_type_definition: self.request_type_definition.clone(),
-                        response_type_definition: self.response_type_definition.clone(),
+                        #[cfg(feature = "flatbuffers")]
+                        request_type_definition: self.flatbuffer.request_type_definition.clone(),
+                        #[cfg(feature = "flatbuffers")]
+                        response_type_definition: self.flatbuffer.response_type_definition.clone(),
+                        #[cfg(feature = "flatbuffers")]
                         request_flatbuffer_schema_compatibility_check: self
-                            .request_flatbuffer_schema_compatibility_check,
+                            .flatbuffer
+                            .request_schema_compatibility_check,
+                        #[cfg(feature = "flatbuffers")]
                         response_flatbuffer_schema_compatibility_check: self
-                            .response_flatbuffer_schema_compatibility_check,
+                            .flatbuffer
+                            .response_schema_compatibility_check,
                         shared_node: self.base.shared_node.clone(),
                     },
                 )
@@ -1031,8 +1024,8 @@ impl<
 > Builder<RequestPayload, RequestHeader, ResponsePayload, ResponseHeader, ServiceType>
 {
     fn prepare_message_type_details(&mut self) -> Result<(), ResolveTypeDefinitionError> {
+        #[cfg(feature = "flatbuffers")]
         let origin = format!("{self:?}");
-        let node_config = self.base.shared_node.config();
         let static_config = self.base.service_config.request_response_mut();
         let request_details = &mut static_config.request_message_type_details;
         let response_details = &mut static_config.response_message_type_details;
@@ -1052,27 +1045,13 @@ impl<
         response_details.override_payload_type(self.override_response_payload_type);
         response_details.override_user_header_type(self.override_response_header_type);
 
-        self.request_type_definition = fail!(from origin,
-            when self.request_flatbuffer_schema_source.try_create_type_definition(&request_details.payload, node_config),
-            to ResolveTypeDefinitionError,
-            "Unable to record the message type details since the schema of the request could not be loaded.");
-        // The bindings state `iox2::Flatbuffer` through the override since their
-        // payload type carries no name. The root type is read from the schema and
-        // added here.
-        if let Some(type_definition) = &self.request_type_definition {
-            request_details.payload.type_name = type_definition.type_name;
-        }
-
-        self.response_type_definition = fail!(from origin,
-            when self.response_flatbuffer_schema_source.try_create_type_definition(&response_details.payload, node_config),
-            to ResolveTypeDefinitionError,
-            "Unable to record the message type details since the schema of the response could not be loaded.");
-        // The bindings state `iox2::Flatbuffer` through the override since their
-        // payload type carries no name. The root type is read from the schema and
-        // added here.
-        if let Some(type_definition) = &self.response_type_definition {
-            response_details.payload.type_name = type_definition.type_name;
-        }
+        #[cfg(feature = "flatbuffers")]
+        self.flatbuffer.prepare_message_type_details(
+            request_details,
+            response_details,
+            self.base.shared_node.config(),
+            &origin,
+        )?;
 
         request_details
             .payload
@@ -1207,8 +1186,8 @@ impl<
 > Builder<[RequestPayload], RequestHeader, ResponsePayload, ResponseHeader, ServiceType>
 {
     fn prepare_message_type_details(&mut self) -> Result<(), ResolveTypeDefinitionError> {
+        #[cfg(feature = "flatbuffers")]
         let origin = format!("{self:?}");
-        let node_config = self.base.shared_node.config();
         let static_config = self.base.service_config.request_response_mut();
         let request_details = &mut static_config.request_message_type_details;
         let response_details = &mut static_config.response_message_type_details;
@@ -1228,27 +1207,13 @@ impl<
         response_details.override_payload_type(self.override_response_payload_type);
         response_details.override_user_header_type(self.override_response_header_type);
 
-        self.request_type_definition = fail!(from origin,
-            when self.request_flatbuffer_schema_source.try_create_type_definition(&request_details.payload, node_config),
-            to ResolveTypeDefinitionError,
-            "Unable to record the message type details since the schema of the request could not be loaded.");
-        // The bindings state `iox2::Flatbuffer` through the override since their
-        // payload type carries no name. The root type is read from the schema and
-        // added here.
-        if let Some(type_definition) = &self.request_type_definition {
-            request_details.payload.type_name = type_definition.type_name;
-        }
-
-        self.response_type_definition = fail!(from origin,
-            when self.response_flatbuffer_schema_source.try_create_type_definition(&response_details.payload, node_config),
-            to ResolveTypeDefinitionError,
-            "Unable to record the message type details since the schema of the response could not be loaded.");
-        // The bindings state `iox2::Flatbuffer` through the override since their
-        // payload type carries no name. The root type is read from the schema and
-        // added here.
-        if let Some(type_definition) = &self.response_type_definition {
-            response_details.payload.type_name = type_definition.type_name;
-        }
+        #[cfg(feature = "flatbuffers")]
+        self.flatbuffer.prepare_message_type_details(
+            request_details,
+            response_details,
+            self.base.shared_node.config(),
+            &origin,
+        )?;
 
         request_details
             .payload
@@ -1382,8 +1347,8 @@ impl<
 > Builder<[RequestPayload], RequestHeader, [ResponsePayload], ResponseHeader, ServiceType>
 {
     fn prepare_message_type_details(&mut self) -> Result<(), ResolveTypeDefinitionError> {
+        #[cfg(feature = "flatbuffers")]
         let origin = format!("{self:?}");
-        let node_config = self.base.shared_node.config();
         let static_config = self.base.service_config.request_response_mut();
         let request_details = &mut static_config.request_message_type_details;
         let response_details = &mut static_config.response_message_type_details;
@@ -1403,27 +1368,13 @@ impl<
         response_details.override_payload_type(self.override_response_payload_type);
         response_details.override_user_header_type(self.override_response_header_type);
 
-        self.request_type_definition = fail!(from origin,
-            when self.request_flatbuffer_schema_source.try_create_type_definition(&request_details.payload, node_config),
-            to ResolveTypeDefinitionError,
-            "Unable to record the message type details since the schema of the request could not be loaded.");
-        // The bindings state `iox2::Flatbuffer` through the override since their
-        // payload type carries no name. The root type is read from the schema and
-        // added here.
-        if let Some(type_definition) = &self.request_type_definition {
-            request_details.payload.type_name = type_definition.type_name;
-        }
-
-        self.response_type_definition = fail!(from origin,
-            when self.response_flatbuffer_schema_source.try_create_type_definition(&response_details.payload, node_config),
-            to ResolveTypeDefinitionError,
-            "Unable to record the message type details since the schema of the response could not be loaded.");
-        // The bindings state `iox2::Flatbuffer` through the override since their
-        // payload type carries no name. The root type is read from the schema and
-        // added here.
-        if let Some(type_definition) = &self.response_type_definition {
-            response_details.payload.type_name = type_definition.type_name;
-        }
+        #[cfg(feature = "flatbuffers")]
+        self.flatbuffer.prepare_message_type_details(
+            request_details,
+            response_details,
+            self.base.shared_node.config(),
+            &origin,
+        )?;
 
         request_details
             .payload
@@ -1563,8 +1514,8 @@ impl<
 > Builder<RequestPayload, RequestHeader, [ResponsePayload], ResponseHeader, ServiceType>
 {
     fn prepare_message_type_details(&mut self) -> Result<(), ResolveTypeDefinitionError> {
+        #[cfg(feature = "flatbuffers")]
         let origin = format!("{self:?}");
-        let node_config = self.base.shared_node.config();
         let static_config = self.base.service_config.request_response_mut();
         let request_details = &mut static_config.request_message_type_details;
         let response_details = &mut static_config.response_message_type_details;
@@ -1584,27 +1535,13 @@ impl<
         response_details.override_payload_type(self.override_response_payload_type);
         response_details.override_user_header_type(self.override_response_header_type);
 
-        self.request_type_definition = fail!(from origin,
-            when self.request_flatbuffer_schema_source.try_create_type_definition(&request_details.payload, node_config),
-            to ResolveTypeDefinitionError,
-            "Unable to record the message type details since the schema of the request could not be loaded.");
-        // The bindings state `iox2::Flatbuffer` through the override since their
-        // payload type carries no name. The root type is read from the schema and
-        // added here.
-        if let Some(type_definition) = &self.request_type_definition {
-            request_details.payload.type_name = type_definition.type_name;
-        }
-
-        self.response_type_definition = fail!(from origin,
-            when self.response_flatbuffer_schema_source.try_create_type_definition(&response_details.payload, node_config),
-            to ResolveTypeDefinitionError,
-            "Unable to record the message type details since the schema of the response could not be loaded.");
-        // The bindings state `iox2::Flatbuffer` through the override since their
-        // payload type carries no name. The root type is read from the schema and
-        // added here.
-        if let Some(type_definition) = &self.response_type_definition {
-            response_details.payload.type_name = type_definition.type_name;
-        }
+        #[cfg(feature = "flatbuffers")]
+        self.flatbuffer.prepare_message_type_details(
+            request_details,
+            response_details,
+            self.base.shared_node.config(),
+            &origin,
+        )?;
 
         request_details
             .payload
@@ -1743,68 +1680,6 @@ impl<
     >
 {
     #[doc(hidden)]
-    pub fn __internal_request_type_definition_name_hint(mut self, value: &TypeName) -> Self {
-        if let FlatbufferSchemaSource::Lookup(type_name) =
-            &mut self.request_flatbuffer_schema_source
-        {
-            *type_name = *value;
-        }
-        self
-    }
-
-    #[doc(hidden)]
-    pub unsafe fn __internal_request_flatbuffer_schema_path(mut self, path: &FilePath) -> Self {
-        self.request_flatbuffer_schema_source = FlatbufferSchemaSource::File(*path);
-        self
-    }
-
-    #[doc(hidden)]
-    pub unsafe fn __internal_request_flatbuffer_schema(mut self, schema: &[u8]) -> Self {
-        self.request_flatbuffer_schema_source = FlatbufferSchemaSource::Bytes(schema.into());
-        self
-    }
-
-    #[doc(hidden)]
-    pub fn __internal_response_type_definition_name_hint(mut self, value: &TypeName) -> Self {
-        if let FlatbufferSchemaSource::Lookup(type_name) =
-            &mut self.response_flatbuffer_schema_source
-        {
-            *type_name = *value;
-        }
-        self
-    }
-
-    #[doc(hidden)]
-    pub unsafe fn __internal_response_flatbuffer_schema_path(mut self, path: &FilePath) -> Self {
-        self.response_flatbuffer_schema_source = FlatbufferSchemaSource::File(*path);
-        self
-    }
-
-    #[doc(hidden)]
-    pub unsafe fn __internal_response_flatbuffer_schema(mut self, schema: &[u8]) -> Self {
-        self.response_flatbuffer_schema_source = FlatbufferSchemaSource::Bytes(schema.into());
-        self
-    }
-
-    #[doc(hidden)]
-    pub unsafe fn __internal_request_flatbuffer_schema_compatibility_check(
-        mut self,
-        compatibility_check: FlatbufferSchemaCompatibilityCheck,
-    ) -> Self {
-        self.request_flatbuffer_schema_compatibility_check = compatibility_check;
-        self
-    }
-
-    #[doc(hidden)]
-    pub unsafe fn __internal_response_flatbuffer_schema_compatibility_check(
-        mut self,
-        compatibility_check: FlatbufferSchemaCompatibilityCheck,
-    ) -> Self {
-        self.response_flatbuffer_schema_compatibility_check = compatibility_check;
-        self
-    }
-
-    #[doc(hidden)]
     pub unsafe fn __internal_set_request_payload_type_details(
         mut self,
         value: &TypeDetail,
@@ -1841,68 +1716,6 @@ impl<
         value: &TypeDetail,
     ) -> Self {
         self.override_response_header_type = Some(*value);
-        self
-    }
-}
-
-impl<
-    RequestPayload: Debug,
-    RequestHeader: Debug + ZeroCopySend,
-    ResponsePayload: Debug + IceoryxSend + ?Sized,
-    ResponseHeader: Debug + ZeroCopySend,
-    ServiceType: Service,
-> Builder<Flatbuffer<RequestPayload>, RequestHeader, ResponsePayload, ResponseHeader, ServiceType>
-{
-    /// Sets the path to the request type flatbuffer schema file. If this is not explicitly defined, iceoryx2
-    /// will try to find the best fitting schema file in the configured flatbuffer schema paths
-    /// defined in the config.
-    pub fn request_flatbuffer_schema_path(mut self, path: &FilePath) -> Self {
-        self.request_flatbuffer_schema_source = FlatbufferSchemaSource::File(*path);
-        self
-    }
-
-    /// Sets the type of the flatbuffer schema compatibility check
-    ///
-    /// # SAFETY
-    ///
-    /// Setting the check to a value other than `Exact` requires the user to ensure that
-    /// the Flatbuffer schema is compatible with the one used to create the service
-    pub unsafe fn request_flatbuffer_schema_compatibility_check(
-        mut self,
-        compatibility_check: FlatbufferSchemaCompatibilityCheck,
-    ) -> Self {
-        self.request_flatbuffer_schema_compatibility_check = compatibility_check;
-        self
-    }
-}
-
-impl<
-    RequestPayload: Debug + IceoryxSend + ?Sized,
-    RequestHeader: Debug + ZeroCopySend,
-    ResponsePayload: Debug,
-    ResponseHeader: Debug + ZeroCopySend,
-    ServiceType: Service,
-> Builder<RequestPayload, RequestHeader, Flatbuffer<ResponsePayload>, ResponseHeader, ServiceType>
-{
-    /// Sets the path to the response type flatbuffer schema file. If this is not explicitly defined, iceoryx2
-    /// will try to find the best fitting schema file in the configured flatbuffer schema paths
-    /// defined in the config.
-    pub fn response_flatbuffer_schema_path(mut self, path: &FilePath) -> Self {
-        self.response_flatbuffer_schema_source = FlatbufferSchemaSource::File(*path);
-        self
-    }
-
-    /// Sets the type of the flatbuffer schema compatibility check
-    ///
-    /// # SAFETY
-    ///
-    /// Setting the check to a value other than `Exact` requires the user to ensure that
-    /// the Flatbuffer schema is compatible with the one used to create the service
-    pub unsafe fn response_flatbuffer_schema_compatibility_check(
-        mut self,
-        compatibility_check: FlatbufferSchemaCompatibilityCheck,
-    ) -> Self {
-        self.response_flatbuffer_schema_compatibility_check = compatibility_check;
         self
     }
 }

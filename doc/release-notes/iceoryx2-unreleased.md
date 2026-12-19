@@ -36,6 +36,7 @@
 * [#2184](https://github.com/eclipse-iceoryx/iceoryx2/issues/2184) Add option to override the service types for the language bindings with a custom implementation
 * [#2191](https://github.com/eclipse-iceoryx/iceoryx2/issues/2191) Optimize sending samples and reclaiming the samples of a disconnected receiver
 * [#2209](https://github.com/eclipse-iceoryx/iceoryx2/issues/2209) Record flatbuffer root type in the type name of flatbuffer payloads
+* [#2212](https://github.com/eclipse-iceoryx/iceoryx2/issues/2212) Gate the FlatBuffers support and the additional `flatbuffers` dependency behind the `flatbuffers` feature
 * [#2226](https://github.com/eclipse-iceoryx/iceoryx2/issues/2226) Add overlays to the flatbuffer translator of the ROS 2 gateway to translate between messages and tables of different structure
 * [#2271](https://github.com/eclipse-iceoryx/iceoryx2/issues/2271) Implement `AtomicCopy` for `RelocatableOption`
 * [#2272](https://github.com/eclipse-iceoryx/iceoryx2/issues/2272) Add a link adapter and gateway for ROS 2 systems on rmw_zenoh
