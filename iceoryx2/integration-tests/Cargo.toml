@@ -1,0 +1,39 @@
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache Software License 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0, or the MIT license
+# which is available at https://opensource.org/licenses/MIT.
+#
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+[package]
+name = "iceoryx2-integration-tests"
+description = "iceoryx2: End-to-end integration test helpers"
+edition = { workspace = true }
+license = { workspace = true }
+repository = { workspace = true }
+rust-version = { workspace = true }
+version = { workspace = true }
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+default = []
+std = ["dep:iceoryx2", "dep:serde_json"]
+
+[dependencies]
+iceoryx2 = { workspace = true, features = ["std"], optional = true }
+serde_json = { workspace = true, optional = true }
+
+[[bin]]
+name = "ipc_startup_stress_child"
+path = "ipc_startup_stress/child.rs"
+required-features = ["std"]
+test = false
+bench = false
