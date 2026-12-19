@@ -8,6 +8,8 @@
 
 ### Features
 
+* Support Android named shared memory through file-backed mappings in an explicitly configured private directory (`IOX2_ANDROID_SHM_DIRECTORY`).
+
 <!--
     NOTE: Add new entries sorted by issue number to minimize the possibility of
     conflicts when merging.
