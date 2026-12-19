@@ -49,6 +49,7 @@
     conflicts when merging.
 -->
 
+* [#233](https://github.com/eclipse-iceoryx/iceoryx2/issues/233) Give the shared C library on macOS the install name `@rpath/libiceoryx2_ffi_c.dylib` so that an installed copy no longer depends on the build directory
 * [#320](https://github.com/eclipse-iceoryx/iceoryx2/issues/320) Fix sending FDs with unix domain sockets
 * [#816](https://github.com/eclipse-iceoryx/iceoryx2/issues/816) Show the iceoryx2 version in `iox2`, `iox2 node`, `iox2 service` and `iox2 link` also when they are built with Bazel
 * [#1181](https://github.com/eclipse-iceoryx/iceoryx2/issues/1181) Fix large shared memory demand for 32-bit Windows applications
