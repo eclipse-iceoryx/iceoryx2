@@ -18,9 +18,9 @@ pub mod service_request_response {
     use alloc::collections::BTreeSet;
     use alloc::{vec, vec::Vec};
 
-    use iceoryx2::port::LoanError;
     use iceoryx2::port::client::{Client, RequestSendError};
     use iceoryx2::port::server::Server;
+    use iceoryx2::port::{BackpressureAction, LoanError, SendError};
     use iceoryx2::prelude::{PortFactory, *};
     use iceoryx2::service::header::payload_header::PayloadHeader;
     use iceoryx2::service::marker::{CustomHeaderMarker, CustomPayloadMarker};
@@ -2142,5 +2142,178 @@ pub mod service_request_response {
                 drop(active_request);
             }
         }
+    }
+
+    #[conformance_test]
+    pub fn refused_response_loan_can_be_retried_without_blocking_ingress<Sut: Service>() {
+        // Precondition: a single response queue slot and one loan per active request.
+        let test = Test::<Sut>::new();
+        let node = test.create_node();
+        let service = node
+            .service_builder(&generate_service_name())
+            .request_response::<u64, [u8]>()
+            .response_user_header::<u64>()
+            .max_response_buffer_size(1)
+            .enable_safe_overflow_for_responses(false)
+            .enable_fire_and_forget_requests(false)
+            .create()
+            .unwrap();
+        let server = service
+            .server_builder()
+            .initial_max_slice_len(4)
+            .max_loaned_responses_per_request(1)
+            .backpressure_strategy(BackpressureStrategy::DiscardData)
+            .set_backpressure_handler(|_| BackpressureAction::DiscardDataAndFail)
+            .create()
+            .unwrap();
+        let first = service.client_builder().create().unwrap();
+        let second = service.client_builder().create().unwrap();
+        let pending = first.send_copy(7).unwrap();
+        let active = server.receive().unwrap().unwrap();
+        let mut failures = Vec::new();
+        let mut same_storage = Vec::new();
+        let mut limits = Vec::new();
+        let mut requests = Vec::new();
+        let mut other_replies = Vec::new();
+        let mut replies = Vec::new();
+        let mut headers = Vec::new();
+
+        // Test: refuse each loan twice, serve another client, then drain and retry.
+        for round in 0..2 {
+            active
+                .loan_slice_uninit(4)
+                .unwrap()
+                .write_from_slice(&[round, 1, 2, 3])
+                .send()
+                .unwrap();
+            let mut response = active
+                .loan_slice_uninit(4)
+                .unwrap()
+                .write_from_slice(&[round, 5, 6, 7]);
+            *response.user_header_mut() = 77 + u64::from(round);
+            let before = response.payload().as_ptr();
+            for _ in 0..2 {
+                let failure = response.send_with_returned_loan().unwrap_err();
+                failures.push(failure.error);
+                same_storage.push(core::ptr::eq(before, failure.response.payload().as_ptr()));
+                headers.push(*failure.response.user_header());
+                limits.push(active.loan_slice_uninit(4).unwrap_err());
+                response = failure.response;
+            }
+            let other = second.send_copy(9 + u64::from(round)).unwrap();
+            let other_active = server.receive().unwrap().unwrap();
+            requests.push(*other_active.payload());
+            other_active
+                .loan_slice_uninit(4)
+                .unwrap()
+                .write_from_slice(&[round, 9, 10, 11])
+                .send()
+                .unwrap();
+            let other_reply = other.receive().unwrap().unwrap();
+            other_replies.push(other_reply.payload().to_vec());
+            let queued = pending.receive().unwrap().unwrap();
+            replies.push(queued.payload().to_vec());
+            drop(queued);
+            response.send_with_returned_loan().unwrap();
+            let retried = pending.receive().unwrap().unwrap();
+            replies.push(retried.payload().to_vec());
+            headers.push(*retried.user_header());
+        }
+
+        // Postcondition: the same storage survives refusal and unrelated RPCs finish.
+        assert_that!(failures, eq vec![SendError::UnableToDeliver; 4]);
+        assert_that!(same_storage, eq vec![true; 4]);
+        assert_that!(limits, eq vec![LoanError::ExceedsMaxLoans; 4]);
+        assert_that!(requests, eq vec![9, 10]);
+        assert_that!(other_replies, eq vec![vec![0, 9, 10, 11], vec![1, 9, 10, 11]]);
+        assert_that!(replies, eq vec![vec![0, 1, 2, 3], vec![0, 5, 6, 7], vec![1, 1, 2, 3], vec![1, 5, 6, 7]]);
+        assert_that!(headers, eq vec![77, 77, 77, 78, 78, 78]);
+    }
+
+    #[conformance_test]
+    pub fn dropping_refused_response_loan_and_legacy_send_restore_loan_limit<Sut: Service>() {
+        // Precondition: a full response queue and a single mutable loan slot.
+        let test = Test::<Sut>::new();
+        let node = test.create_node();
+        let service = node
+            .service_builder(&generate_service_name())
+            .request_response::<u64, u64>()
+            .max_response_buffer_size(1)
+            .enable_safe_overflow_for_responses(false)
+            .create()
+            .unwrap();
+        let server = service
+            .server_builder()
+            .max_loaned_responses_per_request(1)
+            .backpressure_strategy(BackpressureStrategy::DiscardData)
+            .set_backpressure_handler(|_| BackpressureAction::DiscardDataAndFail)
+            .create()
+            .unwrap();
+        let client = service.client_builder().create().unwrap();
+        let pending = client.send_copy(0).unwrap();
+        let active = server.receive().unwrap().unwrap();
+        active.send_copy(42).unwrap();
+
+        // Test: drop a refused loan, then refuse a legacy send and borrow again.
+        let failure = active
+            .loan()
+            .unwrap()
+            .send_with_returned_loan()
+            .unwrap_err();
+        let refusal = failure.error;
+        let retained_limit = active.loan().unwrap_err();
+        drop(failure);
+        let legacy = active.loan().unwrap().send();
+        let mut replacement = active.loan().unwrap();
+        *replacement.payload_mut() = 52;
+        let queued = *pending.receive().unwrap().unwrap().payload();
+        replacement.send_with_returned_loan().unwrap();
+        let retried = *pending.receive().unwrap().unwrap().payload();
+
+        // Postcondition: dropping either failure frees the slot and delivery recovers.
+        assert_that!(refusal, eq SendError::UnableToDeliver);
+        assert_that!(retained_limit, eq LoanError::ExceedsMaxLoans);
+        assert_that!(legacy, eq Err(SendError::UnableToDeliver));
+        assert_that!(queued, eq 42);
+        assert_that!(retried, eq 52);
+    }
+
+    #[conformance_test]
+    pub fn returned_response_loan_obeys_discard_without_failure_strategy<Sut: Service>() {
+        // Precondition: a full queue using the existing discard-without-error policy.
+        let test = Test::<Sut>::new();
+        let node = test.create_node();
+        let service = node
+            .service_builder(&generate_service_name())
+            .request_response::<u64, u64>()
+            .max_response_buffer_size(1)
+            .enable_safe_overflow_for_responses(false)
+            .create()
+            .unwrap();
+        let server = service
+            .server_builder()
+            .max_loaned_responses_per_request(1)
+            .backpressure_strategy(BackpressureStrategy::DiscardData)
+            .create()
+            .unwrap();
+        let client = service.client_builder().create().unwrap();
+        let pending = client.send_copy(0).unwrap();
+        let active = server.receive().unwrap().unwrap();
+        active.send_copy(42).unwrap();
+
+        // Test: discard a response through the new API and then send another loan.
+        let discarded = active.loan().unwrap().send_with_returned_loan();
+        let queued = *pending.receive().unwrap().unwrap().payload();
+        let absent = pending.receive().unwrap().is_none();
+        let mut replacement = active.loan().unwrap();
+        *replacement.payload_mut() = 52;
+        replacement.send_with_returned_loan().unwrap();
+        let delivered = *pending.receive().unwrap().unwrap().payload();
+
+        // Postcondition: existing discard semantics and loan-slot recovery are retained.
+        assert_that!(discarded, is_ok);
+        assert_that!(queued, eq 42);
+        assert_that!(absent, eq true);
+        assert_that!(delivered, eq 52);
     }
 }

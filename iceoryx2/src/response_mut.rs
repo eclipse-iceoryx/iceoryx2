@@ -87,6 +87,18 @@ pub struct ResponseMut<
     pub(crate) _response_header: PhantomData<ResponseHeader>,
 }
 
+/// A failed response send and its original loan.
+///
+/// Dropping this error releases the loan. Retrying must respect the port's
+/// delivery semantics and distinguish queue refusal from connection failures.
+#[derive(Debug)]
+pub struct ResponseSendFailure<T> {
+    /// The original response, with its payload and allocation unchanged.
+    pub response: T,
+    /// The failure returned by the send attempt.
+    pub error: SendError,
+}
+
 unsafe impl<
     Service: crate::service::Service,
     ResponsePayload: Debug + IceoryxSend + ?Sized,
@@ -301,7 +313,50 @@ impl<
     /// # }
     /// ```
     pub fn send(self) -> Result<(), SendError> {
-        self.shared_state.call(|s| {
+        self.send_with_returned_loan()
+            .map_err(|failure| failure.error)
+    }
+
+    /// Send the response, returning its original loan when the attempt fails.
+    ///
+    /// This obeys the configured backpressure strategy. Configure immediate
+    /// failure on a full receiver queue to retry outside the shared port lock;
+    /// a retrying backpressure handler still holds that lock while it waits.
+    /// A caller may inspect or drop the returned response without copying or
+    /// rebuilding its payload. Connection errors must not be treated as a
+    /// queue refusal or blindly retried.
+    ///
+    /// ```
+    /// use iceoryx2::{port::{BackpressureAction, SendError}, prelude::*};
+    /// # fn main() -> Result<(), Box<dyn core::error::Error>> {
+    /// # let node = NodeBuilder::new().create::<ipc::Service>()?;
+    /// # let service = node.service_builder(&"ReturnedResponseLoanExample".try_into()?)
+    /// #     .request_response::<u64, u64>()
+    /// #     .max_response_buffer_size(1)
+    /// #     .enable_safe_overflow_for_responses(false)
+    /// #     .create()?;
+    /// let server = service.server_builder()
+    ///     .backpressure_strategy(BackpressureStrategy::DiscardData)
+    ///     .set_backpressure_handler(|_| BackpressureAction::DiscardDataAndFail)
+    ///     .create()?;
+    /// # let client = service.client_builder().create()?;
+    /// # let pending_response = client.send_copy(0)?;
+    /// # let active_request = server.receive()?.unwrap();
+    /// # active_request.send_copy(123)?;
+    /// let mut response = active_request.loan()?;
+    /// *response.payload_mut() = 456;
+    ///
+    /// let failure = response.send_with_returned_loan().expect_err("the queue is full");
+    /// assert_eq!(failure.error, SendError::UnableToDeliver);
+    /// // The caller can process other requests before retrying this same loan.
+    /// # drop(pending_response.receive()?.unwrap());
+    /// failure.response.send_with_returned_loan().expect("the queue has space");
+    /// # assert_eq!(*pending_response.receive()?.unwrap().payload(), 456);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn send_with_returned_loan(self) -> Result<(), ResponseSendFailure<Self>> {
+        let result = self.shared_state.call(|s| {
             let msg = "Unable to send response";
             fail!(from self, when s.update_connections(),
                 "{} since the connections could not be updated.", msg);
@@ -315,7 +370,14 @@ impl<
             }
 
             Ok(())
-        })
+        });
+        match result {
+            Ok(()) => Ok(()),
+            Err(error) => Err(ResponseSendFailure {
+                response: self,
+                error,
+            }),
+        }
     }
 }
 
