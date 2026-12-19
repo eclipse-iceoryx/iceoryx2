@@ -28,9 +28,8 @@ use iceoryx2_bb_system_types::file_name::FileName;
 use iceoryx2_bb_system_types::file_path::FilePath;
 use iceoryx2_bb_testing::assert_that;
 use iceoryx2_bb_testing_macros::test;
-#[cfg(feature = "dev_permissions")]
-use iceoryx2_cal::static_storage::StaticStorageCreateError;
 use iceoryx2_cal::static_storage::file::*;
+use iceoryx2_cal::static_storage::{StaticStorageCreateError, StaticStorageOpenError};
 use iceoryx2_cal::testing::*;
 
 #[test]
@@ -209,4 +208,72 @@ fn create_fails_when_the_file_cannot_be_created_in_a_read_only_directory() {
 
     assert_that!(result, is_err);
     assert_that!(result.err().unwrap(), eq StaticStorageCreateError::InitializationNotYetFinalized);
+}
+
+#[test]
+fn unfinished_staging_file_does_not_reserve_the_public_name() {
+    let config = generate_isolated_config::<<Storage as NamedConceptMgmt>::Configuration>();
+    let name = generate_file_path().file_name();
+    let staging_config = config
+        .clone()
+        .suffix(&FileName::new(b".creation_tmp").unwrap());
+
+    // Model an unfinished staging file in the same directory and keep its
+    // ownership guard so the fixture is removed even if an assertion fails.
+    let staging = Builder::new(&name)
+        .config(&staging_config)
+        .create_locked()
+        .unwrap();
+
+    assert_that!(File::does_exist(&staging_config.path_for(&name)).unwrap(), eq true);
+    assert_that!(Storage::list_cfg(&config).unwrap(), len 0);
+    assert_that!(
+        Builder::new(&name).config(&config).open(Duration::ZERO).unwrap_err(),
+        eq StaticStorageOpenError::DoesNotExist
+    );
+
+    let _storage = Builder::new(&name)
+        .config(&config)
+        .create(b"complete configuration")
+        .unwrap();
+    let opened = Builder::new(&name)
+        .config(&config)
+        .has_ownership(false)
+        .open(Duration::ZERO)
+        .unwrap();
+    let mut bytes = vec![0; opened.len() as usize];
+    opened.read(&mut bytes).unwrap();
+    assert_that!(bytes.as_slice(), eq b"complete configuration".as_slice());
+    assert_that!(File::does_exist(&staging_config.path_for(&name)).unwrap(), eq true);
+    drop(staging);
+}
+
+#[test]
+fn publishing_does_not_replace_an_existing_storage() {
+    let config = generate_isolated_config::<<Storage as NamedConceptMgmt>::Configuration>();
+    let path = generate_file_path().into();
+    let directory = Directory::create(&path, Permission::OWNER_ALL).unwrap();
+    directory.acquire_ownership();
+    let config = config.path_hint(&path);
+    let name = generate_file_path().file_name();
+    let _first = Builder::new(&name)
+        .config(&config)
+        .create(b"winner")
+        .unwrap();
+    assert_that!(
+        Builder::new(&name).config(&config).create(b"loser").unwrap_err(),
+        eq StaticStorageCreateError::AlreadyExists
+    );
+    let opened = Builder::new(&name)
+        .config(&config)
+        .has_ownership(false)
+        .open(Duration::ZERO)
+        .unwrap();
+    let mut bytes = vec![0; opened.len() as usize];
+    opened.read(&mut bytes).unwrap();
+    assert_that!(bytes.as_slice(), eq b"winner".as_slice());
+    // Neither a successful publication nor a losing contender should leave a staging file.
+    let entries = directory.contents().unwrap();
+    assert_that!(entries, len 1);
+    assert_that!(*entries[0].name(), eq config.path_for(&name).file_name());
 }

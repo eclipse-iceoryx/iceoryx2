@@ -954,8 +954,28 @@ impl File {
         }
     }
 
-    /// Deletes a file. Returns true if the file existed and was removed and false if the
-    /// file did not exist.
+    /// Publishes a fully initialized file at a new name without replacing a
+    /// destination that another creator has already published. Both paths must
+    /// reside on the same file system. On success, the source name is removed
+    /// (or may remain as a harmless staging link if its removal fails on POSIX).
+    pub fn publish(source: &FilePath, destination: &FilePath) -> Result<(), FileCreationError> {
+        let origin = "File::publish()";
+        let msg = "Unable to publish";
+        if unsafe { posix::rename_noreplace(source.as_c_str(), destination.as_c_str()) } == 0 {
+            return Ok(());
+        }
+
+        handle_errno!(FileCreationError, from origin,
+            Errno::EEXIST => (FileAlreadyExists, "{} \"{}\" at \"{}\" since the destination already exists.", msg, source, destination),
+            Errno::EACCES => (InsufficientPermissions, "{} \"{}\" at \"{}\" due to insufficient permissions.", msg, source, destination),
+            Errno::EPERM => (InsufficientPermissions, "{} \"{}\" at \"{}\" due to insufficient permissions.", msg, source, destination),
+            Errno::EINTR => (Interrupt, "{} \"{}\" at \"{}\" since an interrupt signal was received.", msg, source, destination),
+            Errno::ENOSPC => (NoSpaceLeft, "{} \"{}\" at \"{}\" since there is no space left.", msg, source, destination),
+            v => (UnknownError(v as i32), "{} \"{}\" at \"{}\" due to an unknown error ({v}).", msg, source, destination)
+        );
+    }
+
+    /// Deletes a file. Returns true if the file existed and was removed and false if it did not.
     pub fn remove(path: &FilePath) -> Result<bool, FileRemoveError> {
         let origin = "File::remove()";
         let msg = "Unable to remove file";

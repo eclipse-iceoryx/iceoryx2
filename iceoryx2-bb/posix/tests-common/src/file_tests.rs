@@ -18,10 +18,14 @@ use iceoryx2_bb_elementary_traits::plain_old_data_without_padding::PlainOldDataW
 use iceoryx2_bb_elementary_traits::testing::abandonable::Abandonable;
 use iceoryx2_bb_elementary_traits::zero_copy_send::ZeroCopySend;
 use iceoryx2_bb_elementary_traits::zeroable::Zeroable;
+#[cfg(target_os = "linux")]
+use iceoryx2_bb_posix::directory::Directory;
 use iceoryx2_bb_posix::file::*;
 use iceoryx2_bb_posix::file_descriptor::*;
 use iceoryx2_bb_posix::testing::create_test_directory;
 use iceoryx2_bb_posix::testing::generate_file_path;
+#[cfg(target_os = "linux")]
+use iceoryx2_bb_posix::user::User;
 use iceoryx2_bb_system_types::file_path::FilePath;
 use iceoryx2_bb_testing::assert_that;
 use iceoryx2_bb_testing::test_requires;
@@ -77,6 +81,92 @@ pub fn opening_non_existing_file_fails() {
 
     assert_that!(result, is_err);
     assert_that!(result.err().unwrap(), eq FileOpenError::FileDoesNotExist);
+}
+
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[test]
+pub fn publishing_a_missing_source_reports_enoent_without_creating_destination() {
+    let source = TestFixture::new();
+    let destination = TestFixture::new();
+
+    assert_that!(
+        File::publish(source.file(), destination.file()),
+        eq Err(FileCreationError::UnknownError(Errno::ENOENT as i32))
+    );
+    assert_that!(File::does_exist(destination.file()).unwrap(), eq false);
+}
+
+#[cfg(all(target_os = "windows", feature = "std"))]
+#[test]
+pub fn publication_can_be_retried_after_the_source_handle_closes() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    const PAYLOAD: &[u8] = b"publication retry";
+    let source = TestFixture::new();
+    let destination = TestFixture::new();
+    {
+        let mut file = source.create_file(source.file());
+        assert_that!(file.write(PAYLOAD).unwrap(), eq PAYLOAD.len() as u64);
+    }
+
+    // Without delete sharing, Windows cannot rename the file while this handle is open.
+    let handle = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(source.file().as_str())
+        .unwrap();
+    let failed = File::publish(source.file(), destination.file());
+    drop(handle);
+
+    assert_that!(failed, is_err);
+    assert_that!(File::does_exist(source.file()).unwrap(), eq true);
+    assert_that!(File::does_exist(destination.file()).unwrap(), eq false);
+
+    File::publish(source.file(), destination.file()).unwrap();
+    assert_that!(File::does_exist(source.file()).unwrap(), eq false);
+    let published = destination.open_file(destination.file());
+    let mut bytes = [0; PAYLOAD.len()];
+    assert_that!(published.read(&mut bytes).unwrap(), eq PAYLOAD.len() as u64);
+    assert_that!(bytes.as_slice(), eq PAYLOAD);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+pub fn publishing_into_a_read_only_directory_leaves_the_source_intact() {
+    if User::from_self().unwrap().uid().value() == 0 {
+        return;
+    }
+
+    let source = TestFixture::new();
+    let _file = source.create_file(source.file());
+    let read_only_path = generate_file_path().into();
+    let mut directory = Directory::create(&read_only_path, Permission::OWNER_READ_EXEC).unwrap();
+    directory.acquire_ownership();
+    let destination =
+        FilePath::from_path_and_file(&read_only_path, &source.file().file_name()).unwrap();
+
+    let result = File::publish(source.file(), &destination);
+    directory.set_permission(Permission::OWNER_ALL).unwrap();
+
+    assert_that!(result, eq Err(FileCreationError::InsufficientPermissions));
+    assert_that!(File::does_exist(source.file()).unwrap(), eq true);
+    assert_that!(File::does_exist(&destination).unwrap(), eq false);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+pub fn publishing_a_directory_is_rejected_without_creating_destination() {
+    let source = generate_file_path();
+    let directory = Directory::create(&source.into(), Permission::OWNER_ALL).unwrap();
+    directory.acquire_ownership();
+    let destination = TestFixture::new();
+
+    assert_that!(
+        File::publish(&source, destination.file()),
+        eq Err(FileCreationError::InsufficientPermissions)
+    );
+    assert_that!(Directory::does_exist(directory.path()).unwrap(), eq true);
+    assert_that!(File::does_exist(destination.file()).unwrap(), eq false);
 }
 
 #[test]
