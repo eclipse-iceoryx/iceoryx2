@@ -179,7 +179,6 @@ use iceoryx2_bb_posix::mutex::MutexBuilder;
 use iceoryx2_bb_posix::mutex::MutexHandle;
 use iceoryx2_bb_posix::mutex::MutexType;
 use iceoryx2_bb_posix::process::Process;
-use iceoryx2_bb_posix::process::ProcessId;
 use iceoryx2_bb_posix::signal::SignalHandler;
 use iceoryx2_bb_si_units::TimePoint;
 use iceoryx2_bb_system_types::file_name::FileName;
@@ -352,7 +351,6 @@ enum NodeReadPortTagsFailure {
 pub struct NodeDetails {
     iceoryx2_version: PackageVersion,
     executable: FileName,
-    process: ProcessId,
     name: NodeName,
     config: Config,
 }
@@ -377,7 +375,6 @@ impl NodeDetails {
         Self {
             iceoryx2_version: PackageVersion::get(),
             executable,
-            process: process.id(),
             name: if let Some(name) = node_name {
                 name.clone()
             } else {
@@ -395,11 +392,6 @@ impl NodeDetails {
     /// Returns the executable [`FileName`] of the [`Node`]s owner process.
     pub fn executable(&self) -> &FileName {
         &self.executable
-    }
-
-    /// Returns the [`ProcessId`] of the [`Node`]s owner process.
-    pub fn process_id(&self) -> ProcessId {
-        self.process
     }
 
     /// Returns the [`NodeName`]. Multiple [`Node`]s are allowed to have the same [`NodeName`], it
