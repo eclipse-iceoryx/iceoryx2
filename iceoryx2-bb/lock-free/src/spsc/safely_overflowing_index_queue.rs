@@ -150,7 +150,11 @@ pub mod details {
 
     impl SafelyOverflowingIndexQueue<OwningPointer<AtomicU64>> {
         pub fn new(capacity: usize) -> Self {
-            let mut data_ptr = OwningPointer::<AtomicU64>::new_with_alloc(capacity + 1);
+            let Ok(mut data_ptr) = OwningPointer::<AtomicU64>::new_with_alloc(capacity + 1) else {
+                fatal_panic!(
+                    "Error while obtaining the OwningPointer in SafelyOverflowingIndexQueue."
+                );
+            };
 
             for i in 0..capacity + 1 {
                 unsafe { data_ptr.as_mut_ptr().add(i).write(AtomicU64::new(0)) };

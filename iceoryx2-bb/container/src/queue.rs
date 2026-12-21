@@ -157,8 +157,11 @@ unsafe impl<T: Send, Ptr: PointerFamily> Send for MetaQueue<T, Ptr> {}
 impl<T> Queue<T> {
     /// Creates a new [`Queue`] with the provided capacity
     pub fn new(capacity: usize) -> Self {
+        let Ok(data_ptr) = OwningPointer::<MaybeUninit<T>>::new_with_alloc(capacity) else {
+            fatal_panic!("Error while obtaining the OwningPointer in Queue.");
+        };
         Self {
-            data_ptr: OwningPointer::<MaybeUninit<T>>::new_with_alloc(capacity),
+            data_ptr,
             start: 0,
             len: 0,
             capacity,

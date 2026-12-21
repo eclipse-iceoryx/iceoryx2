@@ -136,7 +136,10 @@ pub mod details {
 
     impl IndexQueue<OwningPointer<UnsafeCell<u64>>> {
         pub fn new(capacity: usize) -> Self {
-            let mut data_ptr = OwningPointer::<UnsafeCell<u64>>::new_with_alloc(capacity);
+            let Ok(mut data_ptr) = OwningPointer::<UnsafeCell<u64>>::new_with_alloc(capacity)
+            else {
+                fatal_panic!("Error while obtaining the OwningPointer in IndexQueue.");
+            };
 
             for i in 0..capacity {
                 unsafe { data_ptr.as_mut_ptr().add(i).write(UnsafeCell::new(0)) };

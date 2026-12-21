@@ -110,7 +110,11 @@ pub mod details {
         /// ```
         pub fn new(capacity: usize) -> Self {
             let array_capacity = Self::array_capacity(capacity);
-            let mut data_ptr = OwningPointer::<BitsetElement>::new_with_alloc(array_capacity);
+
+            let Ok(mut data_ptr) = OwningPointer::<BitsetElement>::new_with_alloc(array_capacity)
+            else {
+                fatal_panic!("Error while obtaining the OwningPointer in BitSet.");
+            };
 
             for i in 0..array_capacity {
                 unsafe { data_ptr.as_mut_ptr().add(i).write(BitsetElement::new(0)) };

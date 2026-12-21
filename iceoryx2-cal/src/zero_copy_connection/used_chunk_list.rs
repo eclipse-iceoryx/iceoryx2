@@ -59,7 +59,10 @@ pub mod details {
     impl UsedChunkList<OwningPointer<AtomicU64>> {
         pub fn new(capacity: usize) -> Self {
             let number_of_words = capacity.div_ceil(BITS_PER_WORD);
-            let mut data_ptr = OwningPointer::<AtomicU64>::new_with_alloc(number_of_words);
+            let Ok(mut data_ptr) = OwningPointer::<AtomicU64>::new_with_alloc(number_of_words)
+            else {
+                fatal_panic!("Error while obtaining the OwningPointer in UsedChunkList.");
+            };
 
             for i in 0..number_of_words {
                 unsafe { data_ptr.as_mut_ptr().add(i).write(AtomicU64::new(0)) };

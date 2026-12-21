@@ -136,7 +136,9 @@ pub mod details {
         /// let bitset = CountingBitSet::new(123);
         /// ```
         pub fn new(capacity: usize) -> Self {
-            let mut data_ptr = OwningPointer::<AtomicBaseType>::new_with_alloc(capacity);
+            let Ok(mut data_ptr) = OwningPointer::<AtomicBaseType>::new_with_alloc(capacity) else {
+                fatal_panic!("Error while obtaining the OwningPointer in CountingBitSet.");
+            };
 
             for i in 0..capacity {
                 unsafe { data_ptr.as_mut_ptr().add(i).write(AtomicBaseType::new(0)) };

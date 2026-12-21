@@ -14,8 +14,8 @@
 # Verify Recipes
 # =============================================================================
 
-[private]
 [no-exit-message]
+[private]
 _parse-verify-args *flags:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -26,7 +26,7 @@ _parse-verify-args *flags:
     HAS_NOSTD="false"
     EXTRA_ARGS=""
 
-    set -- {{flags}}
+    set -- {{ flags }}
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --)         shift; EXTRA_ARGS="$*";            break ;;
@@ -55,8 +55,8 @@ _parse-verify-args *flags:
     echo "HAS_NOSTD='$HAS_NOSTD'"
     echo "EXTRA_ARGS='$EXTRA_ARGS'"
 
-[private]
 [no-exit-message]
+[private]
 _verify-dispatch what tool *flags:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -88,16 +88,16 @@ _verify-dispatch what tool *flags:
         echo "  --no_std               run with --no-default-features (sdk only)"
     }
 
-    PARSED_ARGS=$(just _parse-verify-args {{flags}}) || exit $?
+    PARSED_ARGS=$(just _parse-verify-args {{ flags }}) || exit $?
     eval "$PARSED_ARGS"
 
-    case "{{what}}" in
+    case "{{ what }}" in
         "")
             show_help
             exit 1
             ;;
         -*|+*)
-            echo "Invalid argument '{{what}}'!"
+            echo "Invalid argument '{{ what }}'!"
             echo ""
             show_help
             exit 1
@@ -110,14 +110,14 @@ _verify-dispatch what tool *flags:
             ;;
     esac
 
-    case "{{tool}}" in
-        clippy)          just _verify-clippy "{{what}}" "$TARGET_TRIPLET" "$PROFILE" "$HAS_NOSTD" "$EXTRA_ARGS" ;;
-        miri)            just _verify-miri "{{what}}" "$EXTRA_ARGS" ;;
-        loom)            just _verify-loom "{{what}}" "$EXTRA_ARGS" ;;
-        kani)            just _verify-kani "{{what}}" "$EXTRA_ARGS" ;;
-        std-propagation) just _verify-std-propagation "{{what}}" ;;
+    case "{{ tool }}" in
+        clippy)          just _verify-clippy "{{ what }}" "$TARGET_TRIPLET" "$PROFILE" "$HAS_NOSTD" "$EXTRA_ARGS" ;;
+        miri)            just _verify-miri "{{ what }}" "$EXTRA_ARGS" ;;
+        loom)            just _verify-loom "{{ what }}" "$EXTRA_ARGS" ;;
+        kani)            just _verify-kani "{{ what }}" "$EXTRA_ARGS" ;;
+        std-propagation) just _verify-std-propagation "{{ what }}" ;;
         *)
-            echo "Error: unknown tool '{{tool}}' (expected: clippy|miri|loom|kani|std-propagation)" >&2
+            echo "Error: unknown tool '{{ tool }}' (expected: clippy|miri|loom|kani|std-propagation)" >&2
             exit 1
             ;;
     esac
@@ -126,16 +126,16 @@ _verify-dispatch what tool *flags:
 # Clippy
 # -----------------------------------------------------------------------------
 
-[private]
 [no-exit-message]
+[private]
 _verify-clippy workspace target_triplet profile has_nostd extra_args:
     #!/usr/bin/env bash
     set -eo pipefail
 
-    WORKSPACES=$(just _parse-workspace "{{workspace}}")
+    WORKSPACES=$(just _parse-workspace "{{ workspace }}")
 
     for WS in $WORKSPACES; do
-        if [ "$WS" != "sdk" ] && [ "{{has_nostd}}" = "true" ]; then
+        if [ "$WS" != "sdk" ] && [ "{{ has_nostd }}" = "true" ]; then
             echo "Error: the $WS workspace cannot be built with --no_std" >&2
             exit 1
         fi
@@ -144,32 +144,32 @@ _verify-clippy workspace target_triplet profile has_nostd extra_args:
         if [ "$WS" = "integrations-ros2" ]; then
             just _ros2-require-sourced
             # Message crates built from source take precedence over the distribution's.
-            if [ -f "{{INTEGRATIONS_ROS2_MESSAGES_INSTALL_BASE}}/setup.bash" ]; then
-                source "{{INTEGRATIONS_ROS2_MESSAGES_INSTALL_BASE}}/setup.bash"
+            if [ -f "{{ INTEGRATIONS_ROS2_MESSAGES_INSTALL_BASE }}/setup.bash" ]; then
+                source "{{ INTEGRATIONS_ROS2_MESSAGES_INSTALL_BASE }}/setup.bash"
             fi
-            TARGET_DIR_ARG="--target-dir {{INTEGRATIONS_ROS2_CARGO_TARGET_DIR}}"
+            TARGET_DIR_ARG="--target-dir {{ INTEGRATIONS_ROS2_CARGO_TARGET_DIR }}"
         fi
 
         MANIFEST_ARG=$(just _workspace-manifest-arg "$WS")
 
         TARGET_ARG=""
-        if [ -n "{{target_triplet}}" ]; then
-            TARGET_ARG="--target {{target_triplet}}"
+        if [ -n "{{ target_triplet }}" ]; then
+            TARGET_ARG="--target {{ target_triplet }}"
         fi
 
         # TODO: Only run on subset of crates included in the no_std deployment
-        if [ "{{has_nostd}}" = "true" ]; then
-            echo "Running clippy for '$WS' (no_std {{profile}})..."
-            cargo clippy --no-deps --workspace --all-targets --profile {{profile}} \
+        if [ "{{ has_nostd }}" = "true" ]; then
+            echo "Running clippy for '$WS' (no_std {{ profile }})..."
+            cargo clippy --no-deps --workspace --all-targets --profile {{ profile }} \
                 --no-default-features \
                 --exclude iceoryx2-ffi-c \
                 --exclude iceoryx2-cli \
                 $TARGET_ARG \
-                {{extra_args}} \
+                {{ extra_args }} \
                 -- -D warnings
         else
-            echo "Running clippy for '$WS' (std {{profile}})..."
-            cargo clippy --no-deps --workspace --all-targets $MANIFEST_ARG $TARGET_DIR_ARG --profile {{profile}} $TARGET_ARG {{extra_args}} -- -D warnings
+            echo "Running clippy for '$WS' (std {{ profile }})..."
+            cargo clippy --no-deps --workspace --all-targets $MANIFEST_ARG $TARGET_DIR_ARG --profile {{ profile }} $TARGET_ARG {{ extra_args }} -- -D warnings
         fi
     done
 
@@ -181,26 +181,26 @@ _verify-clippy workspace target_triplet profile has_nostd extra_args:
 #
 # Whitelisted crates are provided in the form `<path>[:<test filter>]`,
 # with the path being relative to the repository root.
-MIRI_WHITELIST_SDK   := "iceoryx2-link/backend:uninitialized_memory"
+MIRI_WHITELIST_SDK := "iceoryx2-link/backend:uninitialized_memory iceoryx2-cal:insert_full_capacity_works"
 MIRI_WHITELIST_INTEGRATIONS_ZENOH := ""
 MIRI_WHITELIST_INTEGRATIONS_ROS2_PROTOCOL := ""
-MIRI_WHITELIST_INTEGRATIONS_ROS2  := ""
+MIRI_WHITELIST_INTEGRATIONS_ROS2 := ""
 
 [private]
 _verify-miri workspace extra_args:
     #!/usr/bin/env bash
     set -euo pipefail
 
-    WORKSPACES=$(just _parse-workspace "{{workspace}}")
+    WORKSPACES=$(just _parse-workspace "{{ workspace }}")
 
     DID_RUN=false
 
     for WS in $WORKSPACES; do
         case "$WS" in
-            sdk)                WHITELIST="{{MIRI_WHITELIST_SDK}}" ;;
-            integrations-zenoh) WHITELIST="{{MIRI_WHITELIST_INTEGRATIONS_ZENOH}}" ;;
-            integrations-ros2-protocol) WHITELIST="{{MIRI_WHITELIST_INTEGRATIONS_ROS2_PROTOCOL}}" ;;
-            integrations-ros2)  WHITELIST="{{MIRI_WHITELIST_INTEGRATIONS_ROS2}}" ;;
+            sdk)                WHITELIST="{{ MIRI_WHITELIST_SDK }}" ;;
+            integrations-zenoh) WHITELIST="{{ MIRI_WHITELIST_INTEGRATIONS_ZENOH }}" ;;
+            integrations-ros2-protocol) WHITELIST="{{ MIRI_WHITELIST_INTEGRATIONS_ROS2_PROTOCOL }}" ;;
+            integrations-ros2)  WHITELIST="{{ MIRI_WHITELIST_INTEGRATIONS_ROS2 }}" ;;
         esac
 
         for ENTRY in $WHITELIST; do
@@ -208,13 +208,13 @@ _verify-miri workspace extra_args:
             FILTER="${ENTRY#"$CRATE"}"
             FILTER="${FILTER#:}"
             echo "Running cargo +nightly miri test under: $CRATE ${FILTER:+(filter: $FILTER)}"
-            (cd "{{justfile_directory()}}/$CRATE" && cargo +nightly miri test {{extra_args}} $FILTER)
+            (cd "{{ justfile_directory() }}/$CRATE" && cargo +nightly miri test {{ extra_args }} $FILTER)
             DID_RUN=true
         done
     done
 
     if [ "$DID_RUN" = false ]; then
-        echo "No whitelisted crates for workspace '{{workspace}}'; nothing to run."
+        echo "No whitelisted crates for workspace '{{ workspace }}'; nothing to run."
     fi
 
 # -----------------------------------------------------------------------------
@@ -228,7 +228,7 @@ _verify-loom workspace extra_args:
     #!/usr/bin/env bash
     set -euo pipefail
 
-    WORKSPACES=$(just _parse-workspace "{{workspace}}")
+    WORKSPACES=$(just _parse-workspace "{{ workspace }}")
     DID_RUN=false
 
     # Cargo gives encoded flags precedence over RUSTFLAGS, even when empty.
@@ -241,19 +241,19 @@ _verify-loom workspace extra_args:
 
     for WS in $WORKSPACES; do
         case "$WS" in
-            sdk) CRATES="{{LOOM_CRATES_SDK}}" ;;
+            sdk) CRATES="{{ LOOM_CRATES_SDK }}" ;;
             *) continue ;;
         esac
 
         for CRATE in $CRATES; do
             echo "Running Loom tests for $CRATE"
-            cargo test --package "$CRATE" --release --tests {{extra_args}}
+            cargo test --package "$CRATE" --release --tests {{ extra_args }}
             DID_RUN=true
         done
     done
 
     if [ "$DID_RUN" = false ]; then
-        echo "No Loom test crates for workspace '{{workspace}}'; nothing to run."
+        echo "No Loom test crates for workspace '{{ workspace }}'; nothing to run."
     fi
 
 # -----------------------------------------------------------------------------
@@ -267,15 +267,15 @@ _verify-kani workspace extra_args:
     #!/usr/bin/env bash
     set -euo pipefail
 
-    WORKSPACES=$(just _parse-workspace "{{workspace}}")
+    WORKSPACES=$(just _parse-workspace "{{ workspace }}")
     if [[ " $WORKSPACES " != *" sdk "* ]]; then
-        echo "No Kani proof crates for workspace '{{workspace}}'; nothing to run."
+        echo "No Kani proof crates for workspace '{{ workspace }}'; nothing to run."
         exit 0
     fi
 
-    for CRATE in {{KANI_CRATES_SDK}}; do
+    for CRATE in {{ KANI_CRATES_SDK }}; do
         echo "Running Kani proofs for $CRATE"
-        cargo kani --package "$CRATE" {{extra_args}}
+        cargo kani --package "$CRATE" {{ extra_args }}
     done
 
 # -----------------------------------------------------------------------------
@@ -289,18 +289,18 @@ _verify-std-propagation what:
     #!/usr/bin/env bash
     set -euo pipefail
 
-    case "{{what}}" in
-        sdk|integrations-zenoh|integrations-ros2-protocol|integrations-ros2|all) just _verify-std-propagation-workspace "{{what}}" ;;
-        *)                  just _verify-std-propagation-package "{{what}}" ;;
+    case "{{ what }}" in
+        sdk|integrations-zenoh|integrations-ros2-protocol|integrations-ros2|all) just _verify-std-propagation-workspace "{{ what }}" ;;
+        *)                  just _verify-std-propagation-package "{{ what }}" ;;
     esac
 
-[private]
 [no-exit-message]
+[private]
 _verify-std-propagation-workspace workspace:
     #!/usr/bin/env bash
     set -euo pipefail
 
-    WORKSPACES=$(just _parse-workspace "{{workspace}}")
+    WORKSPACES=$(just _parse-workspace "{{ workspace }}")
 
     for WS in $WORKSPACES; do
         case "$WS" in
@@ -341,7 +341,7 @@ _verify-std-propagation-workspace workspace:
 
         for TOML in $TOMLS; do
             COUNT=$((COUNT + 1))
-            OUTPUT=$(rust-script {{VERIFY_STD_PROPAGATION_SCRIPT}} "$TOML" 2>&1) || {
+            OUTPUT=$(rust-script {{ VERIFY_STD_PROPAGATION_SCRIPT }} "$TOML" 2>&1) || {
                 FAILED=$((FAILED + 1))
                 echo "[$COUNT/$TOTAL] FAILED: $TOML"
                 echo "$OUTPUT" | sed 's/^/   /'
@@ -362,11 +362,11 @@ _verify-std-propagation-package package:
     #!/usr/bin/env bash
     set -euo pipefail
 
-    if [[ -f "{{package}}" ]]; then
-        rust-script {{VERIFY_STD_PROPAGATION_SCRIPT}} "{{package}}"
-    elif [[ -d "{{package}}" ]]; then
-        rust-script {{VERIFY_STD_PROPAGATION_SCRIPT}} "{{package}}/Cargo.toml"
+    if [[ -f "{{ package }}" ]]; then
+        rust-script {{ VERIFY_STD_PROPAGATION_SCRIPT }} "{{ package }}"
+    elif [[ -d "{{ package }}" ]]; then
+        rust-script {{ VERIFY_STD_PROPAGATION_SCRIPT }} "{{ package }}/Cargo.toml"
     else
-        MANIFEST=$(just _find-crate-manifest "{{package}}")
-        rust-script {{VERIFY_STD_PROPAGATION_SCRIPT}} "$MANIFEST"
+        MANIFEST=$(just _find-crate-manifest "{{ package }}")
+        rust-script {{ VERIFY_STD_PROPAGATION_SCRIPT }} "$MANIFEST"
     fi
