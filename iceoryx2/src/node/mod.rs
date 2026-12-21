@@ -563,12 +563,7 @@ impl<Service: service::Service> DeadNodeView<Service> {
         id: UniqueNodeId,
         details: NodeDetails,
     ) -> Result<(), NodeCleanupFailure> {
-        DeadNodeView(AliveNodeView {
-            id,
-            details: Some(details),
-            _service: PhantomData::<Service>,
-        })
-        .try_remove_stale_resources()
+        Self::remove_stale_resources_impl(&id, &details.config)
     }
 
     #[doc(hidden)]
@@ -577,12 +572,40 @@ impl<Service: service::Service> DeadNodeView<Service> {
         details: NodeDetails,
         timeout: Duration,
     ) -> Result<(), NodeCleanupFailure> {
-        DeadNodeView(AliveNodeView {
-            id,
-            details: Some(details),
-            _service: PhantomData::<Service>,
-        })
-        .blocking_remove_stale_resources(timeout)
+        let msg = "Unable to block until the stale resources of the dead node are removed";
+        let mut adaptive_wait = fail!(from id,
+                                      when AdaptiveWaitBuilder::new()
+                                      .strategy(AdaptiveWaitStrategy::FixedTicks(Duration::from_millis(1)))
+                                      .create(),
+                                      with NodeCleanupFailure::InternalError,
+                                      "{msg} since the adaptive wait builder could not be initiated.");
+        let start = fail!(from id,
+                          when Time::now(),
+                          with NodeCleanupFailure::InternalError,
+                          "{msg} since the current system time could not be acquired.");
+
+        loop {
+            match Self::remove_stale_resources_impl(&id, &details.config()) {
+                Ok(()) | Err(NodeCleanupFailure::ResourcesAlreadyCleanedUp) => return Ok(()),
+                Err(NodeCleanupFailure::AnotherInstanceIsCleaningUpTheNode) => (),
+                Err(e) => return Err(e),
+            }
+
+            fail!(from id,
+                  when adaptive_wait.wait(),
+                  with NodeCleanupFailure::InternalError,
+                  "{msg} since the adaptive wait failed.");
+
+            let elapsed = fail!(from id,
+                                when start.elapsed(),
+                                with NodeCleanupFailure::InternalError,
+                                "{msg} due to a failure while acquiring the elapsed time.");
+
+            if elapsed > timeout {
+                fail!(from id, with NodeCleanupFailure::AnotherInstanceIsCleaningUpTheNode,
+                      "{msg} since another instance requires longer than {timeout:?} to cleanup the resources.");
+            }
+        }
     }
 
     /// Removes all stale resources of a dead [`Node`]. If another instance
@@ -598,46 +621,11 @@ impl<Service: service::Service> DeadNodeView<Service> {
         self,
         timeout: Duration,
     ) -> Result<(), NodeCleanupFailure> {
-        let msg = "Unable to block until the stale resources of the dead node are removed";
-        let mut adaptive_wait = fail!(from self,
-                                        when AdaptiveWaitBuilder::new()
-                                                .strategy(AdaptiveWaitStrategy::FixedTicks(Duration::from_millis(1)))
-                                                .create(),
-                                        with NodeCleanupFailure::InternalError,
-                                       "{msg} since the adaptive wait builder could not be initiated.");
-        let start = fail!(from self,
-                          when Time::now(),
-                          with NodeCleanupFailure::InternalError,
-                          "{msg} since the current system time could not be acquired.");
-
-        loop {
-            let config = if let Some(d) = self.details() {
-                d.config()
-            } else {
-                Config::global_config()
-            };
-
-            match Self::remove_stale_resources_impl(self.id(), config) {
-                Ok(()) | Err(NodeCleanupFailure::ResourcesAlreadyCleanedUp) => return Ok(()),
-                Err(NodeCleanupFailure::AnotherInstanceIsCleaningUpTheNode) => (),
-                Err(e) => return Err(e),
-            }
-
-            fail!(from self,
-                  when adaptive_wait.wait(),
-                  with NodeCleanupFailure::InternalError,
-                  "{msg} since the adaptive wait failed.");
-
-            let elapsed = fail!(from self,
-                                when start.elapsed(),
-                                with NodeCleanupFailure::InternalError,
-                                "{msg} due to a failure while acquiring the elapsed time.");
-
-            if elapsed > timeout {
-                fail!(from self, with NodeCleanupFailure::AnotherInstanceIsCleaningUpTheNode,
-                    "{msg} since another instance requires longer than {timeout:?} to cleanup the resources.");
-            }
-        }
+        Self::__internal_blocking_remove_stale_resources(
+            *self.id(),
+            self.details().as_ref().unwrap().clone(),
+            timeout,
+        )
     }
 
     /// Tries to remove all stale resources of a dead [`Node`]. If another instance
