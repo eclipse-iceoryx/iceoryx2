@@ -61,15 +61,6 @@ impl<T: Debug> Drop for OwningPointer<T> {
     }
 }
 
-impl<T: Debug> Clone for OwningPointer<T> {
-    fn clone(&self) -> Self {
-        Self {
-            ptr: self.ptr,
-            layout: self.layout,
-        }
-    }
-}
-
 impl<T: Debug> PartialEq for OwningPointer<T> {
     fn eq(&self, other: &Self) -> bool {
         self.ptr == other.ptr && self.layout == other.layout
