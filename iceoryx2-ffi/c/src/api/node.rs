@@ -22,7 +22,7 @@ use crate::api::{
 use crate::{iox2_messaging_pattern_e, iox2_waitset_builder_h, iox2_waitset_builder_t};
 
 use iceoryx2::node::{
-    DeadNodeView, NodeCleanupFailure, NodeDetails, NodeListFailure, NodeView, NodeWaitFailure,
+    DeadNodeView, NodeCleanupFailure, NodeListFailure, NodeView, NodeWaitFailure,
 };
 use iceoryx2::prelude::*;
 use iceoryx2::service::ServiceRemoveError;
@@ -487,15 +487,15 @@ pub unsafe extern "C" fn iox2_dead_node_blocking_remove_stale_resources(
         let result = match service_type {
             iox2_service_type_e::IPC => {
                 DeadNodeView::<crate::IpcService>::__internal_blocking_remove_stale_resources(
-                    *node_id,
-                    NodeDetails::__internal_new(&None, &config.value, &None),
+                    node_id,
+                    &config.value,
                     timeout,
                 )
             }
             iox2_service_type_e::LOCAL => {
                 DeadNodeView::<crate::LocalService>::__internal_blocking_remove_stale_resources(
-                    *node_id,
-                    NodeDetails::__internal_new(&None, &config.value, &None),
+                    node_id,
+                    &config.value,
                     timeout,
                 )
             }
@@ -533,14 +533,14 @@ pub unsafe extern "C" fn iox2_dead_node_try_remove_stale_resources(
         let result = match service_type {
             iox2_service_type_e::IPC => {
                 DeadNodeView::<crate::IpcService>::__internal_try_remove_stale_resources(
-                    *node_id,
-                    NodeDetails::__internal_new(&None, &config.value, &None),
+                    node_id,
+                    &config.value,
                 )
             }
             iox2_service_type_e::LOCAL => {
                 DeadNodeView::<crate::LocalService>::__internal_try_remove_stale_resources(
-                    *node_id,
-                    NodeDetails::__internal_new(&None, &config.value, &None),
+                    node_id,
+                    &config.value,
                 )
             }
         };

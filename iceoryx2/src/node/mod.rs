@@ -358,15 +358,6 @@ pub struct NodeDetails {
 }
 
 impl NodeDetails {
-    #[doc(hidden)]
-    pub fn __internal_new(
-        node_name: &Option<NodeName>,
-        config: &Config,
-        executable: &Option<FileName>,
-    ) -> Self {
-        Self::new(node_name, config, executable)
-    }
-
     fn new(node_name: &Option<NodeName>, config: &Config, executable: &Option<FileName>) -> Self {
         let process = Process::from_self();
 
@@ -560,16 +551,16 @@ impl<Service: service::Service> NodeView for DeadNodeView<Service> {
 impl<Service: service::Service> DeadNodeView<Service> {
     #[doc(hidden)]
     pub fn __internal_try_remove_stale_resources(
-        id: UniqueNodeId,
-        details: NodeDetails,
+        id: &UniqueNodeId,
+        config: &Config,
     ) -> Result<(), NodeCleanupFailure> {
-        Self::remove_stale_resources_impl(&id, &details.config)
+        Self::remove_stale_resources_impl(id, config)
     }
 
     #[doc(hidden)]
     pub fn __internal_blocking_remove_stale_resources(
-        id: UniqueNodeId,
-        details: NodeDetails,
+        id: &UniqueNodeId,
+        config: &Config,
         timeout: Duration,
     ) -> Result<(), NodeCleanupFailure> {
         let msg = "Unable to block until the stale resources of the dead node are removed";
@@ -585,7 +576,7 @@ impl<Service: service::Service> DeadNodeView<Service> {
                           "{msg} since the current system time could not be acquired.");
 
         loop {
-            match Self::remove_stale_resources_impl(&id, &details.config()) {
+            match Self::remove_stale_resources_impl(id, config) {
                 Ok(()) | Err(NodeCleanupFailure::ResourcesAlreadyCleanedUp) => return Ok(()),
                 Err(NodeCleanupFailure::AnotherInstanceIsCleaningUpTheNode) => (),
                 Err(e) => return Err(e),
@@ -621,11 +612,13 @@ impl<Service: service::Service> DeadNodeView<Service> {
         self,
         timeout: Duration,
     ) -> Result<(), NodeCleanupFailure> {
-        Self::__internal_blocking_remove_stale_resources(
-            *self.id(),
-            self.details().as_ref().unwrap().clone(),
-            timeout,
-        )
+        let config = if let Some(d) = self.details() {
+            d.config()
+        } else {
+            Config::global_config()
+        };
+
+        Self::__internal_blocking_remove_stale_resources(self.id(), config, timeout)
     }
 
     /// Tries to remove all stale resources of a dead [`Node`]. If another instance
@@ -638,7 +631,7 @@ impl<Service: service::Service> DeadNodeView<Service> {
             Config::global_config()
         };
 
-        Self::remove_stale_resources_impl(self.id(), config)
+        Self::__internal_try_remove_stale_resources(self.id(), config)
     }
 
     fn remove_stale_resources_impl(
