@@ -611,7 +611,13 @@ impl<Service: service::Service> DeadNodeView<Service> {
                           "{msg} since the current system time could not be acquired.");
 
         loop {
-            match self.remove_stale_resources_impl() {
+            let config = if let Some(d) = self.details() {
+                d.config()
+            } else {
+                Config::global_config()
+            };
+
+            match Self::remove_stale_resources_impl(self.id(), config) {
                 Ok(()) | Err(NodeCleanupFailure::ResourcesAlreadyCleanedUp) => return Ok(()),
                 Err(NodeCleanupFailure::AnotherInstanceIsCleaningUpTheNode) => (),
                 Err(e) => return Err(e),
@@ -638,13 +644,22 @@ impl<Service: service::Service> DeadNodeView<Service> {
     /// is already removing the dead [`Node`] or the [`Node`] is already removed it will
     /// return immediately.
     pub fn try_remove_stale_resources(self) -> Result<(), NodeCleanupFailure> {
-        self.remove_stale_resources_impl()
+        let config = if let Some(d) = self.details() {
+            d.config()
+        } else {
+            Config::global_config()
+        };
+
+        Self::remove_stale_resources_impl(self.id(), config)
     }
 
-    fn remove_stale_resources_impl(&self) -> Result<(), NodeCleanupFailure> {
+    fn remove_stale_resources_impl(
+        id: &UniqueNodeId,
+        config: &Config,
+    ) -> Result<(), NodeCleanupFailure> {
         let msg = "Unable to remove stale resources";
-        let monitor_name = fatal_panic!(from self,
-                            when FileName::new(self.id().0.value().to_string().as_bytes()),
+        let monitor_name = fatal_panic!(from id,
+                            when FileName::new(id.value().to_string().as_bytes()),
                             "This should never happen! {msg} since the NodeId is not a valid file name.");
 
         // The cleaner guarantees that the lock can be acquired only once in the inter-process context.
@@ -657,7 +672,7 @@ impl<Service: service::Service> DeadNodeView<Service> {
             .on_init(|v| {
                 // if swap returns true, someone else is holding the lock
                 if v.swap(true, Ordering::Relaxed) {
-                    fail!(from self, with NodeCleanupFailure::AnotherInstanceIsCleaningUpTheNode,
+                    fail!(from id, with NodeCleanupFailure::AnotherInstanceIsCleaningUpTheNode,
                         "{msg} since another instance is already cleaning up the dead nodes resources.");
                 }
 
@@ -666,37 +681,31 @@ impl<Service: service::Service> DeadNodeView<Service> {
             .on_drop(|v| v.store(false, Ordering::Relaxed))
             .create()?;
 
-        let config = if let Some(d) = self.details() {
-            d.config()
-        } else {
-            Config::global_config()
-        };
-
-        let cleaner = fail!(from self, when self.acquire_cleaner_lock(&monitor_name, config),
+        let cleaner = fail!(from id, when Self::acquire_cleaner_lock(&monitor_name, config),
                         "{} since the monitor cleaner lock could not be acquired.", msg);
 
         let mut cleanup_failure = Ok(());
         let remove_node_from_service = |service_hash: &ServiceHash| {
-            match Service::__internal_remove_node_from_service(self.id(), service_hash, config) {
+            match Service::__internal_remove_node_from_service(id, service_hash, config) {
                 Ok(()) => (),
                 Err(ServiceRemoveNodeError::VersionMismatch) => {
                     cleanup_failure = Err(NodeCleanupFailure::VersionMismatch);
-                    debug!(from self,
+                    debug!(from id,
                         "{msg} since the dead node was using a different iceoryx2 version.");
                 }
                 Err(ServiceRemoveNodeError::Interrupt) => {
                     cleanup_failure = Err(NodeCleanupFailure::Interrupt);
-                    debug!(from self,
+                    debug!(from id,
                         "{msg} since an interrupt signal was raised while removing the node from the service.");
                 }
                 Err(ServiceRemoveNodeError::InsufficientPermissions) => {
                     cleanup_failure = Err(NodeCleanupFailure::InsufficientPermissions);
-                    debug!(from self,
+                    debug!(from id,
                         "{msg} since an interrupt signal was raised while removing the node from the service.");
                 }
                 Err(ServiceRemoveNodeError::InternalError) => {
                     cleanup_failure = Err(NodeCleanupFailure::InternalError);
-                    debug!(from self,
+                    debug!(from id,
                         "{msg} since an internal failure occurred while removing the node from the service.");
                 }
             }
@@ -704,16 +713,16 @@ impl<Service: service::Service> DeadNodeView<Service> {
         };
 
         // the tags need to be removed at the end of the cleanup process; at first the service tags
-        match Node::<Service>::service_tags(config, self.id(), remove_node_from_service) {
+        match Node::<Service>::service_tags(config, id, remove_node_from_service) {
             Ok(()) => (),
             Err(NodeReadServiceTagsFailure::InsufficientPermissions) => {
                 cleaner.abandon();
-                fail!(from self, with NodeCleanupFailure::InsufficientPermissions,
+                fail!(from id, with NodeCleanupFailure::InsufficientPermissions,
                     "{} since the service tags could not be read due to insufficient permissions.", msg);
             }
             Err(NodeReadServiceTagsFailure::InternalError) => {
                 cleaner.abandon();
-                fail!(from self, with NodeCleanupFailure::InternalError,
+                fail!(from id, with NodeCleanupFailure::InternalError,
                     "{} since the service tags could not be read due to an internal error.", msg);
             }
         };
@@ -722,30 +731,30 @@ impl<Service: service::Service> DeadNodeView<Service> {
 
         // remove the port tags last, after the ports have been removed from the service;
         // now, everything not belonging to a service can be removed
-        match Node::<Service>::port_tags(config, self.id(), |port_id| {
-            match unsafe { remove_stale_port_resources::<Service>(self.id(), port_id, config) } {
+        match Node::<Service>::port_tags(config, id, |port_id| {
+            match unsafe { remove_stale_port_resources::<Service>(id, port_id, config) } {
                 Ok(()) => CallbackProgression::Continue,
                 Err(RemoveStalePortResourcesError::InsufficientPermissions) => {
                     cleanup_failure = Err(NodeCleanupFailure::InsufficientPermissions);
-                    debug!(from self,
+                    debug!(from id,
                         "{} since the stale resources of the port {port_id} could not be removed due to insufficient permissions.", msg);
                     CallbackProgression::Stop
                 }
                 Err(RemoveStalePortResourcesError::VersionMismatch) => {
                     cleanup_failure = Err(NodeCleanupFailure::VersionMismatch);
-                    debug!(from self,
+                    debug!(from id,
                         "{} since the stale resources of the port {port_id} could not be removed since the iceoryx2 version does not match.", msg);
                     CallbackProgression::Stop
                 }
                 Err(RemoveStalePortResourcesError::InternalError) => {
                     cleanup_failure = Err(NodeCleanupFailure::InternalError);
-                    debug!(from self,
+                    debug!(from id,
                         "{} since the stale resources of the port {port_id} could not be removed due to an internal failure.", msg);
                     CallbackProgression::Stop
                 }
                 Err(RemoveStalePortResourcesError::Interrupt) => {
                     cleanup_failure = Err(NodeCleanupFailure::Interrupt);
-                    debug!(from self,
+                    debug!(from id,
                         "{} since the stale resources of the port {port_id} could not be removed due to an interrupt signal.", msg);
                     CallbackProgression::Stop
                 }
@@ -754,32 +763,31 @@ impl<Service: service::Service> DeadNodeView<Service> {
             Ok(()) => (),
             Err(NodeReadPortTagsFailure::InsufficientPermissions) => {
                 cleaner.abandon();
-                fail!(from self, with NodeCleanupFailure::InsufficientPermissions,
+                fail!(from id, with NodeCleanupFailure::InsufficientPermissions,
                     "{} since the port tags could not be read due to insufficient permissions.", msg);
             }
             Err(NodeReadPortTagsFailure::InternalError) => {
                 cleaner.abandon();
-                fail!(from self, with NodeCleanupFailure::InternalError,
+                fail!(from id, with NodeCleanupFailure::InternalError,
                     "{} since the port tags could not be read due to an internal error.", msg);
             }
         }
 
         cleanup_failure?;
 
-        match remove_node::<Service>(*self.id(), config) {
+        match remove_node::<Service>(*id, config) {
             Ok(_) => {
                 drop(cleaner);
                 Ok(())
             }
             Err(e) => {
                 cleaner.abandon();
-                fail!(from self, with e, "{} since the node itself could not be removed.", msg);
+                fail!(from id, with e, "{} since the node itself could not be removed.", msg);
             }
         }
     }
 
     fn acquire_cleaner_lock(
-        &self,
         monitor_name: &FileName,
         config: &Config,
     ) -> Result<<Service::Monitoring as Monitoring>::Cleaner, NodeCleanupFailure> {
@@ -794,23 +802,23 @@ impl<Service: service::Service> DeadNodeView<Service> {
             | Err(
                 MonitoringCreateCleanerError::IsBeingCleanedUpOrAnotherCleanerCrashedDuringCleanup,
             ) => {
-                fail!(from self, with NodeCleanupFailure::AnotherInstanceIsCleaningUpTheNode,
+                fail!(from monitor_name, with NodeCleanupFailure::AnotherInstanceIsCleaningUpTheNode,
                     "{} since another instance is already cleaning up all resources.", msg);
             }
             Err(MonitoringCreateCleanerError::DoesNotExist) => {
-                fail!(from self, with NodeCleanupFailure::ResourcesAlreadyCleanedUp,
+                fail!(from monitor_name, with NodeCleanupFailure::ResourcesAlreadyCleanedUp,
                     "{} since another instance has already cleaned up all resources.", msg);
             }
             Err(MonitoringCreateCleanerError::InterruptedBySignal) => {
-                fail!(from self, with NodeCleanupFailure::Interrupt,
+                fail!(from monitor_name, with NodeCleanupFailure::Interrupt,
                     "{} since an interrupt signal was received.", msg);
             }
             Err(MonitoringCreateCleanerError::InternalError) => {
-                fail!(from self, with NodeCleanupFailure::InternalError,
+                fail!(from monitor_name, with NodeCleanupFailure::InternalError,
                     "{} due to an internal error while acquiring monitoring cleaner.", msg);
             }
             Err(MonitoringCreateCleanerError::InstanceStillAlive) => {
-                fatal_panic!(from self,
+                fatal_panic!(from monitor_name,
                         "This should never happen! {} since the Node is still alive.", msg);
             }
         }
