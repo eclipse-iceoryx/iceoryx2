@@ -143,10 +143,9 @@ pub mod details {
 
         fn set(&self, idx: usize, value: bool) -> bool {
             self.verify_init("set");
-            debug_assert!(
-                idx < self.capacity,
-                "This should never happen. Out of bounds access with index {idx}."
-            );
+            if idx >= self.capacity {
+                fatal_panic!(from "UsedChunkList::set()", "This should never happen. Out of bounds access with index {idx}");
+            }
 
             // a single writer requires no read-modify-write, and skipping the store when nothing
             // changes avoids taking the cache line exclusively
