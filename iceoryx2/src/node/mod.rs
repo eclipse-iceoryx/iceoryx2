@@ -356,22 +356,7 @@ pub struct NodeDetails {
 }
 
 impl NodeDetails {
-    fn new(node_name: &Option<NodeName>, config: &Config, executable: &Option<FileName>) -> Self {
-        let process = Process::from_self();
-
-        let executable = if let Some(name) = executable {
-            *name
-        } else {
-            match process.executable() {
-                Ok(n) => n.file_name(),
-                Err(e) => {
-                    debug!(from "NodeDetails::new()", "Unable to acquire executable name of the Node's process ({:?}).", e);
-                    const FALLBACK_EXEC: &[u8] = b"undefined";
-                    unsafe { FileName::new_unchecked(FALLBACK_EXEC) }
-                }
-            }
-        };
-
+    fn new(node_name: &Option<NodeName>, config: &Config, executable: FileName) -> Self {
         Self {
             iceoryx2_version: PackageVersion::get(),
             executable,
@@ -1888,6 +1873,20 @@ impl NodeBuilder {
         executable: &Option<FileName>,
     ) -> Result<(Service::StaticStorage, NodeDetails), NodeCreationFailure> {
         let msg = "Unable to create node details storage";
+
+        let executable = if let Some(name) = executable {
+            *name
+        } else {
+            let process = Process::from_self();
+            match process.executable() {
+                Ok(n) => n.file_name(),
+                Err(e) => {
+                    debug!(from "create_node_details_storage()", "Unable to acquire executable name of the Node's process ({:?}).", e);
+                    const FALLBACK_EXEC: &[u8] = b"undefined";
+                    unsafe { FileName::new_unchecked(FALLBACK_EXEC) }
+                }
+            }
+        };
 
         let details = NodeDetails::new(&self.name, config, executable);
 
