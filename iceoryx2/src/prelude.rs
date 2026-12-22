@@ -17,6 +17,7 @@ pub use crate::port::{
     port_name::PortName,
 };
 pub use crate::service::header::payload_header::PayloadHeader;
+#[cfg(feature = "flatbuffers")]
 pub use crate::service::marker::Flatbuffer;
 pub use crate::service::messaging_pattern::MessagingPattern;
 pub use crate::service::{
@@ -38,6 +39,7 @@ pub use iceoryx2_bb_elementary::allocation_strategy::AllocationStrategy;
 pub use iceoryx2_bb_elementary_traits::iceoryx_send::IceoryxSend;
 pub use iceoryx2_bb_elementary_traits::placement_default::PlacementDefault;
 pub use iceoryx2_bb_elementary_traits::zero_copy_send::ZeroCopySend;
+#[cfg(feature = "flatbuffers")]
 pub use iceoryx2_bb_flatbuffers::FlatbufferError;
 pub use iceoryx2_bb_posix::file_descriptor::{FileDescriptor, FileDescriptorBased};
 pub use iceoryx2_bb_posix::file_descriptor_set::SynchronousMultiplexing;

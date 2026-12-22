@@ -14,9 +14,9 @@ extern crate alloc;
 
 use crate::config::Config;
 use crate::service::{
-    builder::{ServiceCreateError, ServiceOpenError},
     marker::{FLATBUFFER_TYPE_NAME, flatbuffer_type_name, is_flatbuffer_type_name},
     resource::type_definition::TypeDefinition,
+    resource::type_definition_error::{ResolveTypeDefinitionError, SchemaPathError},
     static_config::message_type_details::TypeDetail,
 };
 use alloc::sync::Arc;
@@ -30,64 +30,6 @@ use iceoryx2_bb_flatbuffers::{
 use iceoryx2_bb_posix::file::{AccessMode, FileBuilder, FileOpenError, FileReadError};
 use iceoryx2_bb_system_types::{file_path::FilePath, path::Path};
 use iceoryx2_log::fail;
-
-#[derive(Debug)]
-pub(crate) enum SchemaPathError {
-    NoFlatbufferSchemaSearchPathConfigured,
-    NoFittingSchemaFileFound,
-    InsufficientPermissions,
-    Interrupt,
-    InternalError,
-}
-
-impl From<SchemaPathError> for ServiceCreateError {
-    fn from(value: SchemaPathError) -> Self {
-        match value {
-            SchemaPathError::InternalError => ServiceCreateError::InternalFailure,
-            SchemaPathError::InsufficientPermissions => ServiceCreateError::InsufficientPermissions,
-            SchemaPathError::NoFittingSchemaFileFound
-            | SchemaPathError::NoFlatbufferSchemaSearchPathConfigured => {
-                ServiceCreateError::UnableToAcquireTypeDefinition
-            }
-            SchemaPathError::Interrupt => ServiceCreateError::Interrupt,
-        }
-    }
-}
-
-impl From<SchemaPathError> for ServiceOpenError {
-    fn from(value: SchemaPathError) -> Self {
-        match value {
-            SchemaPathError::InternalError => ServiceOpenError::InternalFailure,
-            SchemaPathError::InsufficientPermissions => ServiceOpenError::InsufficientPermissions,
-            SchemaPathError::NoFittingSchemaFileFound
-            | SchemaPathError::NoFlatbufferSchemaSearchPathConfigured => {
-                ServiceOpenError::UnableToAcquireTypeDefinition
-            }
-            SchemaPathError::Interrupt => ServiceOpenError::Interrupt,
-        }
-    }
-}
-
-/// Why a flatbuffer type definition could not be resolved.
-#[derive(Debug)]
-pub(crate) enum ResolveTypeDefinitionError {
-    /// The schema could not be found or read.
-    Schema(SchemaPathError),
-    /// The schema is not a binary flatbuffer schema.
-    NotABinarySchema,
-    /// The schema declares no `root_type`.
-    NoRootType,
-    /// The type name composed from the root type does not fit.
-    TypeNameTooLong,
-    /// The payload type name carries another root type than the schema.
-    RootTypeMismatch,
-}
-
-impl From<SchemaPathError> for ResolveTypeDefinitionError {
-    fn from(error: SchemaPathError) -> Self {
-        Self::Schema(error)
-    }
-}
 
 /// Which check to perform for the schema source compatibility verification.
 #[derive(Debug, Clone, Copy)]

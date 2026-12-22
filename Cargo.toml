@@ -159,7 +159,7 @@ iceoryx2-pal-configuration = { version = "0.10.999", path = "iceoryx2-pal/config
 iceoryx2-pal-testing = { version = "0.10.999", path = "iceoryx2-pal/testing/" }
 iceoryx2-cal = { version = "0.10.999", path = "iceoryx2-cal" }
 iceoryx2-cal-conformance-tests = { version = "0.10.999", path = "iceoryx2-cal/conformance-tests"}
-iceoryx2 = { version = "0.10.999", path = "iceoryx2/", default-features = false }
+iceoryx2 = { version = "0.10.999", path = "iceoryx2/", default-features = false, features = ["flatbuffers"] }
 iceoryx2-testing = { version = "0.10.999", path = "iceoryx2/testing", default-features = false }
 iceoryx2-conformance-tests = { version = "0.10.999", path = "iceoryx2/conformance-tests"}
 iceoryx2-ffi-macros = { version = "0.10.999", path = "iceoryx2-ffi/ffi-macros" }

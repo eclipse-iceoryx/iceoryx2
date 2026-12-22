@@ -13,6 +13,10 @@
 use crate::service::static_config::message_type_details::MessageTypeDetails;
 use iceoryx2_cal::{shared_memory::ShmPointer, shm_allocator::PointerOffset};
 
+#[cfg(feature = "flatbuffers")]
+#[path = "chunk_flatbuffer.rs"]
+mod chunk_flatbuffer;
+
 #[derive(Debug)]
 pub struct Chunk {
     pub(crate) header: *const u8,
@@ -97,13 +101,6 @@ impl ChunkMut {
 
     pub fn payload_mut_ptr(&mut self) -> *mut u8 {
         self.payload
-    }
-
-    pub fn to_shm_pointer(&self) -> ShmPointer {
-        ShmPointer {
-            offset: self.offset,
-            data_ptr: self.header,
-        }
     }
 
     pub fn size(&self) -> usize {

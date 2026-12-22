@@ -23,7 +23,10 @@ filegroup(
 rust_library(
     name = "iceoryx2",
     srcs = glob(["src/**/*.rs"]),
-    crate_features = select({
+    # FlatBuffers is enabled by default in Cargo; Bazel keeps the same default
+    # for the Rust SDK. The `//:feature_flatbuffers` flag only controls the
+    # C/C++ FlatBuffers artifacts.
+    crate_features = ["flatbuffers"] + select({
         "//:cfg_feature_dev_permissions": [
             "dev_permissions",
         ],
@@ -64,9 +67,13 @@ rust_library(
 rust_test(
     name = "iceoryx2-tests",
     srcs = ["tests/tests.rs"],
-    crate_features = ["std"],
+    crate_features = ["std", "flatbuffers"],
+    proc_macro_deps = [
+        "//iceoryx2-bb/testing-macros:iceoryx2-bb-testing-macros",
+    ],
     use_libtest_harness = False,
     deps = [
+        ":iceoryx2",
         "//iceoryx2-bb/testing:iceoryx2-bb-testing",
         "//iceoryx2/tests-common:iceoryx2-tests-common",
     ],
@@ -75,7 +82,7 @@ rust_test(
 rust_test(
     name = "iceoryx2-loan-allocation-tests",
     srcs = ["tests/loan_allocation_tests.rs"],
-    crate_features = ["std"],
+    crate_features = ["std", "flatbuffers"],
     proc_macro_deps = [
         "//iceoryx2-bb/testing-macros:iceoryx2-bb-testing-macros",
     ],
