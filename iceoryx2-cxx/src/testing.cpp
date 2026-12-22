@@ -60,5 +60,14 @@ auto generate_service_name() -> ServiceName {
                                    .c_str())
         .value();
 }
+
+
+auto set_executable(NodeBuilder& node_builder, const bb::FileName& name) -> bool {
+    if (iox2_testing_set_executable(&node_builder.m_handle, name.as_string().unchecked_access().c_str()) != IOX2_OK) {
+        return false;
+    }
+
+    return false;
+}
 } // namespace testing
 } // namespace iox2

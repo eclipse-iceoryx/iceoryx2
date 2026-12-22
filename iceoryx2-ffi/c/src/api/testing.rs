@@ -12,12 +12,18 @@
 
 #![allow(non_camel_case_types)]
 
-use core::ffi::c_char;
+use core::ffi::{c_char, c_int};
 
+use crate::IOX2_OK;
+use crate::api::node_builder::iox2_node_builder_h_ref;
+use crate::api::{AssertNonNullHandle, HandleToType, IntoCInt};
+
+use iceoryx2_bb_container::semantic_string::*;
 use iceoryx2_bb_posix::{
     config::TEST_DIRECTORY,
     testing::{create_test_directory, generate_file_name, generate_file_path},
 };
+use iceoryx2_bb_system_types::file_name::FileName;
 
 /// A check for the FFI service types being the builtin service types
 #[unsafe(no_mangle)]
@@ -85,4 +91,37 @@ pub unsafe extern "C" fn iox2_testing_test_directory_path(name: *mut c_char, buf
             TEST_DIRECTORY.len().min(buffer_len),
         )
     };
+}
+
+/// Sets the executable name to the given value instead of the actual name
+///
+/// Returns: [`iox2_semantic_string_error_e`](crate::api::iox2_semantic_string_error_e) when an
+/// invalid file name was provided
+///
+/// # Safety
+///
+///  * `name` must point to a valid memory location and be null-terminated
+///
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn iox2_testing_set_executable(
+    node_builder_handle: iox2_node_builder_h_ref,
+    name: *const c_char,
+) -> c_int {
+    node_builder_handle.assert_non_null();
+    debug_assert!(!name.is_null());
+
+    unsafe {
+        let executable_name = match FileName::from_c_str(name) {
+            Ok(name) => name,
+            Err(e) => return e.into_c_int(),
+        };
+
+        let node_builder_struct = &mut *node_builder_handle.as_type();
+
+        let node_builder = node_builder_struct.take().unwrap();
+        let node_builder = node_builder.__internal_set_executable(&executable_name);
+        node_builder_struct.set(node_builder);
+    }
+
+    IOX2_OK as _
 }
