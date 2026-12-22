@@ -706,7 +706,9 @@ def test_data_can_be_reconstructed_from_payload_bytes(
 
     active_request = server.receive()
     assert active_request is not None
-    data = BoundedData.GetRootAs(active_request.payload_bytes().as_memory_view(), 0)
+    view = active_request.payload_bytes().as_memory_view()
+    assert view.readonly
+    data = BoundedData.GetRootAs(view, 0)
     assert data.Data() == 951
 
     response = active_request.loan_flatbuffer()
@@ -717,9 +719,9 @@ def test_data_can_be_reconstructed_from_payload_bytes(
 
     response_received = pending_response.receive()
     assert response_received is not None
-    data = UnboundedData.GetRootAs(
-        response_received.payload_bytes().as_memory_view(), 0
-    )
+    view = response_received.payload_bytes().as_memory_view()
+    assert view.readonly
+    data = UnboundedData.GetRootAs(view, 0)
     assert data.Entries(0).Data1() == 159
 
 

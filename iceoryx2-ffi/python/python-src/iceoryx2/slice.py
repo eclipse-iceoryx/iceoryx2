@@ -36,12 +36,14 @@ class Slice(Generic[T]):
         number_of_elements: int,
         t: Type[T],
         owner: Any = None,
+        read_only: bool = False,
     ) -> None:
         """Initializes a slice with a data_ptr, number_of_elements it contains and the type."""
         self.data_ptr = data_ptr
         self.number_of_elements = number_of_elements
         self.contained_type = t
         self._owner = owner
+        self._read_only = read_only
 
     def __str__(self) -> str:
         """Returns human-readable string of the contents."""
@@ -57,7 +59,14 @@ class Slice(Generic[T]):
         return typed_ptr[index]
 
     def __setitem__(self, index: int, value: T) -> None:
-        """Sets the value at the specified index."""
+        """
+        Sets the value at the specified index.
+
+        Raises a `TypeError` when the `Slice` is read-only.
+        """
+        if self._read_only:
+            raise TypeError("Slice is read-only")
+
         if not 0 <= index < self.number_of_elements:
             raise IndexError("Slice index out of range")
 
@@ -73,9 +82,13 @@ class Slice(Generic[T]):
         return self.data_ptr
 
     def as_memory_view(self) -> memoryview:
-        """Returns a `memoryview` over the elements of the `Slice`, without copying."""
+        """
+        Returns a `memoryview` over the elements of the `Slice`, without copying.
+
+        The `memoryview` is read-only when the `Slice` is read-only.
+        """
         array_type = self.contained_type * self.number_of_elements
         array = array_type.from_address(self.data_ptr)
         array._iox2_owner = self._owner  # type: ignore[union-attr]
         view = memoryview(array)
-        return view
+        return view.toreadonly() if self._read_only else view

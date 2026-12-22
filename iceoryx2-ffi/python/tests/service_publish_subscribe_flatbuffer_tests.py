@@ -561,4 +561,5 @@ def test_payload_root_keeps_sample_alive_until_it_is_dropped(
 
     received = subscriber.receive()
     assert received is not None
+    assert received.payload_bytes().as_memory_view().readonly
     assert received.payload_root().Entries(0).Data1() == 45

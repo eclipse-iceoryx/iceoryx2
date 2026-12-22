@@ -814,3 +814,52 @@ def test_port_names_can_be_set(
 
     assert client.name == client_name
     assert server.name == server_name
+
+
+@pytest.mark.parametrize("service_type", service_types)
+def test_slice_payload_is_writable_until_it_is_sent(
+    service_type: iox2.ServiceType,
+) -> None:
+    config = iox2.testing.generate_isolated_config()
+    node = iox2.NodeBuilder.new().config(config).create(service_type)
+
+    service_name = iox2.testing.generate_service_name()
+    service = (
+        node.service_builder(service_name)
+        .request_response(iox2.Slice[ctypes.c_uint8], iox2.Slice[ctypes.c_uint8])
+        .create()
+    )
+
+    client = service.client_builder().initial_max_slice_len(2).create()
+    server = service.server_builder().initial_max_slice_len(2).create()
+
+    request_uninit = client.loan_slice_uninit(2)
+    request_uninit.payload().as_memory_view().cast("B")[0] = 12
+    request = request_uninit.assume_init()
+    request.payload().as_memory_view().cast("B")[1] = 34
+    pending_response = request.send()
+
+    active_request = server.receive()
+    assert active_request is not None
+
+    response_uninit = active_request.loan_slice_uninit(2)
+    response_uninit.payload().as_memory_view().cast("B")[0] = 56
+    response_mut = response_uninit.assume_init()
+    response_mut.payload().as_memory_view().cast("B")[1] = 78
+    response_mut.send()
+
+    response = pending_response.receive()
+    assert response is not None
+
+    for sut, expected in [
+        (pending_response, [12, 34]),
+        (active_request, [12, 34]),
+        (response, [56, 78]),
+    ]:
+        view = sut.payload().as_memory_view().cast("B")
+        assert view.readonly
+        with pytest.raises(TypeError):
+            view[0] = 1
+        with pytest.raises(TypeError):
+            sut.payload()[0] = 1
+        assert view.tolist() == expected

@@ -557,3 +557,37 @@ def test_port_names_can_be_set(
 
     assert publisher.name == publisher_name
     assert subscriber.name == subscriber_name
+
+
+@pytest.mark.parametrize("service_type", service_types)
+def test_slice_payload_is_writable_until_it_is_received(
+    service_type: iox2.ServiceType,
+) -> None:
+    config = iox2.testing.generate_isolated_config()
+    node = iox2.NodeBuilder.new().config(config).create(service_type)
+
+    service_name = iox2.testing.generate_service_name()
+    service = (
+        node.service_builder(service_name)
+        .publish_subscribe(iox2.Slice[ctypes.c_uint8])
+        .create()
+    )
+
+    publisher = service.publisher_builder().initial_max_slice_len(2).create()
+    subscriber = service.subscriber_builder().create()
+
+    sample_uninit = publisher.loan_slice_uninit(2)
+    sample_uninit.payload().as_memory_view().cast("B")[0] = 12
+    sample = sample_uninit.assume_init()
+    sample.payload().as_memory_view().cast("B")[1] = 34
+    sample.send()
+
+    received_sample = subscriber.receive()
+    assert received_sample is not None
+    view = received_sample.payload().as_memory_view().cast("B")
+    assert view.readonly
+    with pytest.raises(TypeError):
+        view[0] = 1
+    with pytest.raises(TypeError):
+        received_sample.payload()[0] = 1
+    assert view.tolist() == [12, 34]
