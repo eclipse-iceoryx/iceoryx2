@@ -127,9 +127,17 @@ pub trait AsTimeval {
 
 impl AsTimeval for Duration {
     fn as_timeval(&self) -> posix::timeval {
-        posix::timeval {
-            tv_sec: self.as_secs() as _,
-            tv_usec: self.subsec_micros() as _,
+        // the smallest timeval is one microsecond, so every non-zero duration is mapped to at least 1us
+        if !self.is_zero() && self.as_nanos() < 1000 {
+            posix::timeval {
+                tv_sec: 0,
+                tv_usec: 1,
+            }
+        } else {
+            posix::timeval {
+                tv_sec: self.as_secs() as _,
+                tv_usec: self.subsec_micros() as _,
+            }
         }
     }
 }

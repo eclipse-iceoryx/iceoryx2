@@ -877,6 +877,10 @@ impl UnixDatagramReceiver {
         buffer: &mut [u8],
         timeout: Duration,
     ) -> Result<u64, UnixDatagramReceiveError> {
+        if timeout.is_zero() {
+            return self.try_receive(buffer);
+        }
+
         let msg = "Unable to timed receive data";
         fail!(from self, when self.set_non_blocking(false),
                 "{} since the socket could not bet set into blocking state.", msg);
@@ -918,6 +922,10 @@ impl UnixDatagramReceiver {
         buffer: &mut [u8],
         timeout: Duration,
     ) -> Result<u64, UnixDatagramReceiveError> {
+        if timeout.is_zero() {
+            return self.try_peek(buffer);
+        }
+
         let msg = "Unable to timed peek data";
         fail!(from self, when self.set_non_blocking(false),
                 "{} since the socket could not bet set into blocking state.", msg);
@@ -990,6 +998,10 @@ impl UnixDatagramReceiver {
         socket_msg: &mut SocketAncillary,
         timeout: Duration,
     ) -> Result<bool, UnixDatagramReceiveFdError> {
+        if timeout.is_zero() {
+            return self.try_receive_msg(socket_msg);
+        }
+
         let msg = "Unable to timed receive message";
         fail!(from self, when self.set_non_blocking(false),
                 "{} since the socket could not bet set into blocking state.", msg);

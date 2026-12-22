@@ -22,7 +22,7 @@
     conflicts when merging.
 -->
 
-* [#1](https://github.com/eclipse-iceoryx/iceoryx2/issues/1) Example text
+* [#2386](https://github.com/eclipse-iceoryx/iceoryx2/issues/2386) Return from `Listener::timed_wait` when the timeout is below one microsecond
 
 ### Refactoring
 
