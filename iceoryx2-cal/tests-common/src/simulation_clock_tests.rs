@@ -11,9 +11,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 use alloc::sync::Arc;
+use alloc::vec::Vec;
 use core::time::Duration;
-use iceoryx2_bb_posix::unique_system_id;
-
 use iceoryx2_bb_concurrency::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use iceoryx2_bb_lock_free::mpmc::robust_unique_index_set::OwnerId;
 use iceoryx2_bb_posix::barrier::{BarrierBuilder, BarrierHandle};
@@ -24,6 +23,7 @@ use iceoryx2_bb_posix::mutex::{Mutex, MutexBuilder, MutexHandle};
 use iceoryx2_bb_posix::system_configuration::SystemInfo;
 use iceoryx2_bb_posix::testing::generate_file_path;
 use iceoryx2_bb_posix::thread::thread_scope;
+use iceoryx2_bb_posix::unique_system_id;
 use iceoryx2_bb_si_units::TimePoint;
 use iceoryx2_bb_testing::assert_that;
 use iceoryx2_bb_testing::watchdog::Watchdog;
@@ -32,7 +32,8 @@ use iceoryx2_cal::clock::simulation_clock::*;
 use iceoryx2_cal::clock::*;
 use iceoryx2_cal::dynamic_storage::{DynamicStorage, DynamicStorageBuilder, DynamicStorageFamily};
 use iceoryx2_cal::event::{
-    Event, ListenerBuilder, ListenerWaitInterface, UnixDatagramShmCountingBitSet,
+    Event, EventId, ListenerBuilder, ListenerWaitInterface, Notifier, NotifierBuilder,
+    UnixDatagramShmCountingBitSet,
 };
 use iceoryx2_cal::named_concept::*;
 use iceoryx2_cal::reactor::{Reactor, ReactorBuilder};
@@ -679,6 +680,39 @@ fn blocking_sleep_blocks_until_timeout_has_expired() {
 }
 
 #[test]
+fn schedule_capacity_cannot_be_exceeded() {
+    let test = TestFixture::new();
+
+    let clock = Arc::new(
+        SimulationClockBuilder::<E, S>::new(test.name())
+            .config(test.config())
+            .open_clock()
+            .unwrap(),
+    );
+
+    let listener_name = unsafe { FileName::new_unchecked_const(b"hui") };
+    let timeout = Timeout::At(TimePoint::from_nanos(100));
+    let mut handles = Vec::new();
+
+    for _ in 0..DEFAULT_SCHEDULE_CAPACITY {
+        handles.push(clock.schedule_on(timeout, &listener_name));
+    }
+    let handle = clock.schedule_on(timeout, &listener_name);
+    assert_that!(handle, is_err);
+    assert_that!(handle.err().unwrap(), eq ClockListenerScheduleError::ClockScheduleCapacityExceeded);
+
+    drop(handles);
+
+    let mut handles = Vec::new();
+    for _ in 0..DEFAULT_SCHEDULE_CAPACITY {
+        handles.push(clock.schedule(timeout));
+    }
+    let handle = clock.schedule(timeout);
+    assert_that!(handle, is_err);
+    assert_that!(handle.err().unwrap(), eq ClockReactorScheduleError::ClockScheduleCapacityExceeded);
+}
+
+#[test]
 fn concurrent_time_controller_creation_succeeds_once() {
     let test = TestFixture::new();
     let name = test.name();
@@ -1195,6 +1229,134 @@ fn schedule_same_timeouts_concurrently_works() {
             }
         })?;
 
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn listener_only_wakes_up_when_advance_is_called() {
+    let test = TestFixture::new();
+    let _watchdog = Watchdog::new();
+    let duration = Duration::from_millis(10);
+    let timeout = Duration::from_millis(32);
+    let barrier_handle = BarrierHandle::new();
+    let barrier = BarrierBuilder::new(2).create(&barrier_handle).unwrap();
+
+    let time_controller = SimulationClockBuilder::<E, S>::new(test.name())
+        .config(test.config())
+        .event_config(test.event_config())
+        .create_time_controller(test.owner_id())
+        .unwrap();
+    let clock = Arc::new(
+        SimulationClockBuilder::<E, S>::new(test.name())
+            .config(test.config())
+            .event_config(test.event_config())
+            .open_clock()
+            .unwrap(),
+    );
+
+    let listener = <E as Event>::ListenerBuilder::new(test.name())
+        .config(test.event_config())
+        .create(clock)
+        .unwrap();
+
+    let mut old_timepoint = TimePoint::new();
+    let keep_running = AtomicBool::new(true);
+    thread_scope(|s| {
+        s.thread_builder().spawn(|| {
+            barrier.wait();
+            while keep_running.load(Ordering::SeqCst) {
+                old_timepoint = time_controller
+                    .advance(duration)
+                    .expect("advance time succeeds");
+            }
+        })?;
+
+        s.thread_builder().spawn(|| {
+            barrier.wait();
+            listener.timed_wait(&mut |_| {}, timeout).unwrap();
+            keep_running.store(false, Ordering::SeqCst);
+        })?;
+
+        Ok(())
+    })
+    .unwrap();
+
+    assert_that!(old_timepoint, ge TimePoint::new() + 3 * duration);
+}
+
+#[test]
+fn reactor_is_not_notified_when_timeout_is_expired() {
+    let test = TestFixture::new();
+    let name = test.name();
+    let config = test.config();
+    let event_config = test.event_config();
+    let _watchdog = Watchdog::new();
+    const NUMBER_OF_ITERATIONS: u128 = 10;
+    let barrier_handle = BarrierHandle::new();
+    let barrier = BarrierBuilder::new(2).create(&barrier_handle).unwrap();
+
+    let time_controller = SimulationClockBuilder::<E, S>::new(name)
+        .config(config)
+        .event_config(event_config)
+        .create_time_controller(test.owner_id())
+        .unwrap();
+    let clock = Arc::new(
+        SimulationClockBuilder::<E, S>::new(name)
+            .config(config)
+            .event_config(event_config)
+            .open_clock()
+            .unwrap(),
+    );
+
+    let keep_running = AtomicBool::new(true);
+    let duration: Duration = Duration::from_millis(10);
+    let sleep_duration = Duration::from_millis(10);
+    let timeout = duration * 10;
+
+    thread_scope(|s| {
+        s.thread_builder().spawn(|| {
+            barrier.wait();
+            while keep_running.load(Ordering::Relaxed) {
+                time_controller
+                    .advance(duration)
+                    .expect("advance time succeeds");
+                nanosleep(sleep_duration).unwrap();
+            }
+        })?;
+
+        s.thread_builder().spawn(|| {
+            let reactor = iceoryx2_cal::reactor::posix_select::ReactorBuilder::new()
+                .create(clock.clone())
+                .unwrap();
+            let listener = <E as Event>::ListenerBuilder::new(test.name())
+                .config(event_config)
+                .create(clock)
+                .unwrap();
+            let notifier = <E as Event>::NotifierBuilder::new(name)
+                .config(event_config)
+                .open()
+                .unwrap();
+            let _guard = reactor.attach(&listener);
+            barrier.wait();
+
+            for _ in 0..NUMBER_OF_ITERATIONS {
+                // notify so that timed_wait() returns 1
+                notifier.notify(EventId::new(0)).unwrap();
+                assert_that!(reactor.timed_wait(|_| {}, timeout), eq Ok(1));
+
+                // consume data so that next timed_wait() call blocks until timeout is reached
+                // and returns 0 (wake_up)
+                listener.try_wait(&mut |_| {}).unwrap();
+                assert_that!(reactor.timed_wait(|_| {}, timeout), eq Ok(0));
+
+                // notify so that timed_wait() returns 1 again
+                notifier.notify(EventId::new(0)).unwrap();
+                assert_that!(reactor.timed_wait(|_| {}, timeout), eq Ok(1));
+            }
+            keep_running.store(false, Ordering::Relaxed);
+        })?;
         Ok(())
     })
     .unwrap();

@@ -29,7 +29,9 @@ use iceoryx2_bb_system_types::file_name::FileName;
 use iceoryx2_log::{fail, fatal_panic};
 
 use crate::{
-    clock::simulation_clock::SimulationClockState, event::NamedConceptMgmt,
+    alloc::string::{String, ToString},
+    clock::simulation_clock::SimulationClockState,
+    event::NamedConceptMgmt,
     named_concept::NamedConceptConfiguration,
 };
 use crate::{
@@ -156,6 +158,8 @@ where
         // we create a config lock guard here and hold on to it, to entangle high concurrency
         // opening of dynamic storages that lead, for whatever reason, on windows to a stack overflow
         let mut config_guard = CONFIG_STATE.lock().unwrap();
+        IS_TIME_CONTROLLER_THREAD_STARTED
+            .store(config_guard.is_type_compatible::<S, E>(), Ordering::Relaxed);
         config_guard.update::<S, E>(&self.name, &self.config, &self.event_config);
 
         let clock = self
@@ -198,12 +202,16 @@ where
                                     if current_config_generation
                                         != config_guard.generation_counter()
                                     {
-                                        let storage_config =
+                                        if !config_guard.is_type_compatible::<S,E>() {
+                                            break;
+                                        }
+
+                                        let old_storage_config =
                                             <S::Storage<SimulationClockState> as NamedConceptMgmt>::Configuration::default()
                                                 .prefix(&current_config.time_controller_prefix)
                                                 .suffix(&current_config.time_controller_suffix)
                                                 .path_hint(&current_config.time_controller_path_hint);
-                                        let name = current_config.name;
+                                        let old_name = current_config.name;
 
                                         let config = config_guard.clone();
                                         let time_controller_config =
@@ -228,7 +236,7 @@ where
                                         if current_config_generation != 0 {
                                             // clean up time controller resource
                                             unsafe {
-                                                <S::Storage<SimulationClockState> as NamedConceptMgmt>::remove_cfg(&name, &storage_config)
+                                                <S::Storage<SimulationClockState> as NamedConceptMgmt>::remove_cfg(&old_name, &old_storage_config)
                                                     .unwrap();
                                             }
                                         }
@@ -244,6 +252,17 @@ where
                                     }
                                 }
                                 IS_TIME_CONTROLLER_THREAD_STARTED.store(false, Ordering::SeqCst);
+                                // clean up time controller resource
+                                let old_storage_config =
+                                    <S::Storage<SimulationClockState> as NamedConceptMgmt>::Configuration::default()
+                                        .prefix(&current_config.time_controller_prefix)
+                                        .suffix(&current_config.time_controller_suffix)
+                                        .path_hint(&current_config.time_controller_path_hint);
+                                let old_name = current_config.name;
+                                unsafe {
+                                    <S::Storage<SimulationClockState> as NamedConceptMgmt>::remove_cfg(&old_name, &old_storage_config)
+                                        .unwrap();
+                                }
                             })
                             .expect("successful time controller thread creation"),
                     );
@@ -268,6 +287,8 @@ struct ConfigState {
     time_controller_prefix: FileName,
     time_controller_suffix: FileName,
     time_controller_path_hint: Path,
+    storage_type: String,
+    event_type: String,
     generation_counter: u64,
 }
 
@@ -281,6 +302,8 @@ impl ConfigState {
             time_controller_prefix: unsafe { FileName::new_unchecked_const(b"none") },
             time_controller_suffix: unsafe { FileName::new_unchecked_const(b"none") },
             time_controller_path_hint: unsafe { Path::new_unchecked_const(b"none") },
+            storage_type: String::new(),
+            event_type: String::new(),
             generation_counter: 0,
         }
     }
@@ -333,9 +356,26 @@ impl ConfigState {
             old_counter += 1;
         }
 
+        let new_event_type = core::any::type_name::<E>();
+        if self.event_type != new_event_type {
+            self.event_type = new_event_type.to_string();
+            old_counter += 1;
+        }
+
+        let new_storage_type = core::any::type_name::<S>();
+        if self.storage_type != new_storage_type {
+            self.storage_type = new_storage_type.to_string();
+            old_counter += 1;
+        }
+
         if old_counter != self.generation_counter {
             self.generation_counter += 1;
         }
+    }
+
+    fn is_type_compatible<S: DynamicStorageFamily + Debug, E: Event>(&self) -> bool {
+        core::any::type_name::<S>() == self.storage_type
+            && core::any::type_name::<E>() == self.event_type
     }
 
     fn generation_counter(&self) -> u64 {

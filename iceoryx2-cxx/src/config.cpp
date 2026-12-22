@@ -425,55 +425,6 @@ void Service::set_flatbuffer_schema_path(bb::Optional<bb::Path> value) && {
     }
 }
 
-auto Service::directory() && -> const char* {
-    return iox2_config_global_service_directory(m_config);
-}
-
-void Service::set_directory(const iox2::bb::Path& value) && {
-    iox2_config_global_service_set_directory(m_config, value.as_string().unchecked_access().c_str());
-}
-
-auto Service::data_segment_suffix() && -> const char* {
-    return iox2_config_global_service_data_segment_suffix(m_config);
-}
-
-void Service::set_data_segment_suffix(const iox2::bb::FileName& value) && {
-    iox2_config_global_service_set_data_segment_suffix(m_config, value.as_string().unchecked_access().c_str());
-}
-
-auto Service::static_config_storage_suffix() && -> const char* {
-    return iox2_config_global_service_static_config_storage_suffix(m_config);
-}
-
-void Service::set_static_config_storage_suffix(const iox2::bb::FileName& value) && {
-    iox2_config_global_service_set_static_config_storage_suffix(m_config, value.as_string().unchecked_access().c_str());
-}
-
-auto Service::dynamic_config_storage_suffix() && -> const char* {
-    return iox2_config_global_service_dynamic_config_storage_suffix(m_config);
-}
-
-void Service::set_dynamic_config_storage_suffix(const iox2::bb::FileName& value) && {
-    iox2_config_global_service_set_dynamic_config_storage_suffix(m_config,
-                                                                 value.as_string().unchecked_access().c_str());
-}
-
-auto Service::connection_suffix() && -> const char* {
-    return iox2_config_global_service_connection_suffix(m_config);
-}
-
-void Service::set_connection_suffix(const iox2::bb::FileName& value) && {
-    iox2_config_global_service_set_connection_suffix(m_config, value.as_string().unchecked_access().c_str());
-}
-
-auto Service::event_connection_suffix() && -> const char* {
-    return iox2_config_global_service_event_connection_suffix(m_config);
-}
-
-void Service::set_event_connection_suffix(const iox2::bb::FileName& value) && {
-    iox2_config_global_service_set_event_connection_suffix(m_config, value.as_string().unchecked_access().c_str());
-}
-
 auto Service::cleanup_dead_nodes_on_open() && -> bool {
     return iox2_config_global_service_cleanup_dead_nodes_on_open(m_config);
 }
@@ -491,54 +442,6 @@ void Service::set_cleanup_dead_nodes_on_open(bool value) && {
 /////////////////////////
 Node::Node(iox2_config_h* config)
     : m_config { config } {
-}
-
-auto Node::directory() && -> const char* {
-    return iox2_config_global_node_directory(m_config);
-}
-
-void Node::set_directory(const iox2::bb::Path& value) && {
-    iox2_config_global_node_set_directory(m_config, value.as_string().unchecked_access().c_str());
-}
-
-auto Node::monitor_suffix() && -> const char* {
-    return iox2_config_global_node_monitor_suffix(m_config);
-}
-
-void Node::set_monitor_suffix(const iox2::bb::FileName& value) && {
-    iox2_config_global_node_set_monitor_suffix(m_config, value.as_string().unchecked_access().c_str());
-}
-
-auto Node::global_mgmt_suffix() && -> const char* {
-    return iox2_config_global_node_global_mgmt_suffix(m_config);
-}
-
-void Node::set_global_mgmt_suffix(const iox2::bb::FileName& value) && {
-    iox2_config_global_node_set_global_mgmt_suffix(m_config, value.as_string().unchecked_access().c_str());
-}
-
-auto Node::static_config_suffix() && -> const char* {
-    return iox2_config_global_node_static_config_suffix(m_config);
-}
-
-void Node::set_static_config_suffix(const iox2::bb::FileName& value) && {
-    iox2_config_global_node_set_static_config_suffix(m_config, value.as_string().unchecked_access().c_str());
-}
-
-auto Node::service_tag_suffix() && -> const char* {
-    return iox2_config_global_node_service_tag_suffix(m_config);
-}
-
-void Node::set_service_tag_suffix(const iox2::bb::FileName& value) && {
-    iox2_config_global_node_set_service_tag_suffix(m_config, value.as_string().unchecked_access().c_str());
-}
-
-auto Node::port_tag_suffix() && -> const char* {
-    return iox2_config_global_node_port_tag_suffix(m_config);
-}
-
-void Node::set_port_tag_suffix(const iox2::bb::FileName& value) && {
-    iox2_config_global_node_set_port_tag_suffix(m_config, value.as_string().unchecked_access().c_str());
 }
 
 auto Node::cleanup_dead_nodes_on_creation() && -> bool {

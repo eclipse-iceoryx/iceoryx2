@@ -114,7 +114,7 @@
 //! # fn main() -> Result<(), Box<dyn core::error::Error>> {
 //! let mut custom_config = Config::default();
 //! // adjust the global root path under which every file/directory is stored
-//! custom_config.global.service.directory = "custom_path".try_into()?;
+//! custom_config.global.set_root_path(&"custom_path".try_into()?);
 //!
 //! let node = NodeBuilder::new()
 //!     .config(&custom_config)

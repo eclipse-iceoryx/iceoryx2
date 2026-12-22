@@ -28,6 +28,7 @@
 * [#2094](https://github.com/eclipse-iceoryx/iceoryx2/issues/2094) Add the user trigger to the Python binding
 * [#2094](https://github.com/eclipse-iceoryx/iceoryx2/issues/2094) Add the user trigger examples in Rust, C, C++ and Python
 * [#2098](https://github.com/eclipse-iceoryx/iceoryx2/issues/2098) Close the file descriptor of a dynamic storage once its shared memory is mapped
+* [#2100](https://github.com/eclipse-iceoryx/iceoryx2/issues/2100) Add clock cocnept to abstract the source of time for every time-dependent iceoryx2 operation
 * [#2114](https://github.com/eclipse-iceoryx/iceoryx2/issues/2114) Truncate a loaned slice sample so that only its first elements are sent
 * [#2122](https://github.com/eclipse-iceoryx/iceoryx2/issues/2122) Truncate a loaned slice request or response so that only its first elements are sent
 * [#2149](https://github.com/eclipse-iceoryx/iceoryx2/issues/2149) Optimize memory chunk reference counting
@@ -95,6 +96,7 @@
 * [#2349](https://github.com/eclipse-iceoryx/iceoryx2/issues/2349) Resolve a service the link refused again whenever the opposing side changes, so it is bridged once the backend can resolve it
 * [#2354](https://github.com/eclipse-iceoryx/iceoryx2/issues/2354) Return `InvalidKey` or `InvalidValue` instead of crashing when an empty attribute key or value is defined or required from C or C++
 * [#2355](https://github.com/eclipse-iceoryx/iceoryx2/issues/2355) Read attribute keys and values of full length completely in the C++ bindings instead of cutting off the last character or reading past the buffer
+* [#2370](https://github.com/eclipse-iceoryx/iceoryx2/issues/2370) Fix FreeBSD build on aarch64
 
 ### Refactoring
 
@@ -113,6 +115,8 @@
 * [#2211](https://github.com/eclipse-iceoryx/iceoryx2/issues/2211) Split flatbuffers-generated into two crates, one for production and one for tests and examples
 * [#2315](https://github.com/eclipse-iceoryx/iceoryx2/issues/2315) Drain history when publisher is dropped
 * [#2327](https://github.com/eclipse-iceoryx/iceoryx2/issues/2327) Run language binding tests only for built-in service types
+* [#2334](https://github.com/eclipse-iceoryx/iceoryx2/issues/2334) Avoid the hardware divide in `math::align` for power-of-two alignments
+* [#2357](https://github.com/eclipse-iceoryx/iceoryx2/issues/2357) Create iceoryx2 resources in subfolders of the iceoryx2 root folder if the concept implementation supports it
 
 ### Workflow
 
@@ -123,6 +127,7 @@
 
 * [#1178](https://github.com/eclipse-iceoryx/iceoryx2/issues/1178) Use loom atomics and cells in `iceoryx2-bb-concurrency` with `--cfg loom` and add loom tests for the SPSC index queue
 * [#1178](https://github.com/eclipse-iceoryx/iceoryx2/issues/1178) Add Loom tests for the SPSC safely overflowing index queue
+* [#1178](https://github.com/eclipse-iceoryx/iceoryx2/issues/1178) Add Loom tests for the MPMC unique index set
 * [#2057](https://github.com/eclipse-iceoryx/iceoryx2/issues/2057) Migrate Bazel Rust builds to rules_rs; support Bazel 7.5.0 or newer with compatibility patches
 * [#2063](https://github.com/eclipse-iceoryx/iceoryx2/issues/2063) Add testing function to remove all resources under a specific config
 * [#2068](https://github.com/eclipse-iceoryx/iceoryx2/issues/2068) Add `just` script to orechestrate execution of end-to-end tests
@@ -132,6 +137,7 @@
 * [#2317](https://github.com/eclipse-iceoryx/iceoryx2/issues/2317) Run Kani proofs for `math::align` in CI and with `just verify sdk kani`
 * [#2188](https://github.com/eclipse-iceoryx/iceoryx2/issues/2188) Set default supported Bazel version to 8 (see [API Breaking Changes](#api-breaking-changes) regarding Bazel 7 support)
 * [#2317](https://github.com/eclipse-iceoryx/iceoryx2/issues/2317) Add Kani proofs for the bump allocator and fix overflow when aligning an allocation address
+* [#2317](https://github.com/eclipse-iceoryx/iceoryx2/issues/2317) Add Kani proofs for `PointerOffset` and document the largest offset it can store
 
 ### New API features
 
@@ -268,5 +274,32 @@
 6. The default supported Bazel version is set to 8.9.0 in `.bazelversion` file and the CI is testing against it.
    The modifications for Bazel 7 remain in the Bazel files and `bazel_compatibility` for the module is still set to `>=7.5.0`
    so that users can migrate to the next version.
+
+7. Some of the config parameter are replaced to constants or made private API.
+   This are all the config options to set the `suffix` of the created resources but
+   also the options to set the node and service directory. These are implementation
+   details and do not need to be changed.
+
+   ```rust
+   let config = Config::default();
+   // list of removed options:
+   config.global.node_dir();
+   config.global.service_dir();
+   config.node.directoy;
+   config.node.monitor_suffix;
+   config.node.static_config_suffix;
+   config.node.service_tag_suffix;
+   config.node.port_tag_suffix;
+   config.node.global_mgmt_suffix;
+   config.service.directory;
+   config.service.data_segment_suffix;
+   config.service.static_config_storage_suffix;
+   config.service.dynamic_config_storage_suffix;
+   config.service.connection_suffix;
+   config.service.event_connection_suffix;
+   config.service.blackboard_mgmt_suffix;
+   config.service.blackboard_data_suffix;
+   config.service.type_definition_suffix;
+   ```
 
 <!-- markdownlint-enable MD013 -->

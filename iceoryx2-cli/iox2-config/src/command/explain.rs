@@ -77,12 +77,6 @@ pub(crate) fn describe_schema(config: &Config) -> Vec<Section> {
                     description: "Prefix that is used for every file iceoryx2 creates.",
                 },
                 Field {
-                    key: "global.clock-suffix",
-                    value_type: "string",
-                    default_value: format!("\"{}\"", config.global.clock_suffix),
-                    description: "The suffix of the clock resource.",
-                },
-                Field {
                     key: "global.creation-timeout.secs",
                     value_type: "int",
                     default_value: config.global.creation_timeout.as_secs().to_string(),
@@ -101,42 +95,6 @@ pub(crate) fn describe_schema(config: &Config) -> Vec<Section> {
         Section {
             name: "Global: Node",
             fields: vec![
-                Field {
-                    key: "global.node.directory",
-                    value_type: "string",
-                    default_value: format!("\"{}\"", config.global.node.directory),
-                    description: "Specifies the path for node-related files under `global.root-path`.",
-                },
-                Field {
-                    key: "global.node.monitor-suffix",
-                    value_type: "string",
-                    default_value: format!("\"{}\"", config.global.node.monitor_suffix),
-                    description: "Suffix added to the node monitor.",
-                },
-                Field {
-                    key: "global.node.global-mgmt-suffix",
-                    value_type: "string",
-                    default_value: format!("\"{}\"", config.global.node.global_mgmt_suffix),
-                    description: "Suffix added to the global management segment.",
-                },
-                Field {
-                    key: "global.node.static-config-suffix",
-                    value_type: "string",
-                    default_value: format!("\"{}\"", config.global.node.static_config_suffix),
-                    description: "Suffix added to the static config of the node.",
-                },
-                Field {
-                    key: "global.node.port-tag-suffix",
-                    value_type: "string",
-                    default_value: format!("\"{}\"", config.global.node.port_tag_suffix),
-                    description: "Suffix added to the port tag of the node.",
-                },
-                Field {
-                    key: "global.node.service-tag-suffix",
-                    value_type: "string",
-                    default_value: format!("\"{}\"", config.global.node.service_tag_suffix),
-                    description: "Suffix added to the service tag of the node.",
-                },
                 Field {
                     key: "global.node.cleanup-dead-nodes-on-creation",
                     value_type: "`true`|`false`",
@@ -163,60 +121,6 @@ pub(crate) fn describe_schema(config: &Config) -> Vec<Section> {
             name: "Global: Service",
             fields: vec![
                 Field {
-                    key: "global.service.directory",
-                    value_type: "string",
-                    default_value: format!("\"{}\"", config.global.service.directory),
-                    description: "Specifies the path for service-related files under `global.root-path`.",
-                },
-                Field {
-                    key: "global.service.data-segment-suffix",
-                    value_type: "string",
-                    default_value: format!("\"{}\"", config.global.service.data_segment_suffix),
-                    description: "Suffix added to the ports's data segment.",
-                },
-                Field {
-                    key: "global.service.static-config-storage-suffix",
-                    value_type: "string",
-                    default_value: format!(
-                        "\"{}\"",
-                        config.global.service.static_config_storage_suffix
-                    ),
-                    description: "Suffix for static service configuration files.",
-                },
-                Field {
-                    key: "global.service.dynamic-config-storage-suffix",
-                    value_type: "string",
-                    default_value: format!(
-                        "\"{}\"",
-                        config.global.service.dynamic_config_storage_suffix
-                    ),
-                    description: "Suffix for dynamic service configuration files.",
-                },
-                Field {
-                    key: "global.service.event-connection-suffix",
-                    value_type: "string",
-                    default_value: format!("\"{}\"", config.global.service.event_connection_suffix),
-                    description: "Suffix for event channel.",
-                },
-                Field {
-                    key: "global.service.connection-suffix",
-                    value_type: "string",
-                    default_value: format!("\"{}\"", config.global.service.connection_suffix),
-                    description: "Suffix for one-to-one connections.",
-                },
-                Field {
-                    key: "global.service.blackboard-mgmt-suffix",
-                    value_type: "string",
-                    default_value: format!("\"{}\"", config.global.service.blackboard_mgmt_suffix),
-                    description: "The suffix of the blackboard management data segment.",
-                },
-                Field {
-                    key: "global.service.blackboard-data-suffix",
-                    value_type: "string",
-                    default_value: format!("\"{}\"", config.global.service.blackboard_data_suffix),
-                    description: "The suffix of the blackboard payload data segment.",
-                },
-                Field {
                     key: "global.service.cleanup-dead-nodes-on-open",
                     value_type: "string",
                     default_value: format!(
@@ -228,14 +132,8 @@ pub(crate) fn describe_schema(config: &Config) -> Vec<Section> {
                 Field {
                     key: "global.service.flatbuffer-schema-path",
                     value_type: "string [optional]",
-                    default_value: format!("\"{}\"", config.global.service.directory),
+                    default_value: format!("\"{:?}\"", config.global.service.flatbuffer_schema_path),
                     description: "A list of directories where iceoryx2 will look for '.fbs' flatbuffer schemas. If no path is provided, iceoryx2 will perform no lookup and the user must explicitly define the path to the flatbuffer schemas.",
-                },
-                Field {
-                    key: "global.service.type-definition-suffix",
-                    value_type: "string",
-                    default_value: format!("\"{}\"", config.global.service.type_definition_suffix),
-                    description: "Suffix of the type definition file.",
                 },
             ],
         },

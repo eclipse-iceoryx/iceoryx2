@@ -35,6 +35,11 @@
 #include "iox2/waitset.hpp"
 
 namespace iox2 {
+
+namespace testing {
+auto set_executable(NodeBuilder& node_builder, const bb::FileName& name) -> bool;
+}
+
 /// The central entry point of iceoryx2. Represents a node of the iceoryx2
 /// system. One process can have arbitrary many nodes but usually it should be
 /// only one node per process.
@@ -160,6 +165,8 @@ class NodeBuilder {
 
   private:
     void drop();
+
+    friend auto ::iox2::testing::set_executable(NodeBuilder& node_builder, const bb::FileName& name) -> bool;
 
     iox2_node_builder_h m_handle = nullptr;
 };

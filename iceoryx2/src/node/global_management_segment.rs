@@ -12,6 +12,7 @@
 
 extern crate alloc;
 
+use crate::config::internal;
 use crate::{config::Config, service::Service};
 use alloc::format;
 use core::mem::MaybeUninit;
@@ -108,7 +109,7 @@ impl<S: Service> GlobalManagementSegment<S> {
     fn dynamic_storage_config(
         global_config: &Config,
     ) -> <S::PersistentDynamicStorage<State> as NamedConceptMgmt>::Configuration {
-        let mut suffix = global_config.global.node.global_mgmt_suffix;
+        let mut suffix = internal::suffix::GLOBAL_MGMT;
         let ver = PackageVersion::get();
         fatal_panic!(
             from "dynamic_storage_config()",

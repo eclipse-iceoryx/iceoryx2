@@ -40,7 +40,7 @@ pub unsafe fn munlockall() -> int {
 
 unsafe fn remove_leading_path_separator(value: *const c_char) -> *const c_char {
     unsafe {
-        if *value as u8 == PATH_SEPARATOR {
+        if *value == PATH_SEPARATOR as c_char {
             value.add(1)
         } else {
             value
@@ -59,10 +59,11 @@ unsafe fn shm_file_path(name: *const c_char, suffix: &[u8]) -> [u8; MAX_PATH_LEN
     // name
     let mut name_len = 0;
     for i in 0..usize::MAX {
-        let c = unsafe { *(name.add(i) as *const u8) };
+        let c = unsafe { *(name.add(i) as *const c_char) };
 
-        state_file_path[i + SHM_STATE_DIRECTORY.len()] = if c == b'/' { b'\\' } else { c };
-        if unsafe { *(name.add(i)) } == 0i8 {
+        state_file_path[i + SHM_STATE_DIRECTORY.len()] =
+            if c == b'/' as c_char { b'\\' } else { c as _ };
+        if unsafe { *(name.add(i)) } == 0 as c_char {
             name_len = i;
             break;
         }
@@ -153,14 +154,14 @@ pub unsafe fn mprotect(addr: *mut void, len: size_t, prot: int) -> int {
     unsafe { libc::mprotect(addr, len, prot) }
 }
 
-unsafe fn trim_ascii(value: &[i8]) -> &[u8] {
+unsafe fn trim_ascii(value: &[c_char]) -> &[u8] {
     unsafe {
         let length = value.iter().position(|&c| c == 0).unwrap_or(value.len());
         core::slice::from_raw_parts(value.as_ptr().cast(), length)
     }
 }
 
-pub unsafe fn shm_list() -> Vec<[i8; 256]> {
+pub unsafe fn shm_list() -> Vec<[c_char; 256]> {
     unsafe {
         let mut result = vec![];
         let mut search_path = SHM_STATE_DIRECTORY.to_vec();
@@ -180,7 +181,7 @@ pub unsafe fn shm_list() -> Vec<[i8; 256]> {
             if (*entry).d_type == libc::DT_REG as _ {
                 let file_name = trim_ascii(&(*entry).d_name);
                 if file_name.ends_with(SHM_STATE_SUFFIX) {
-                    let mut shm_name = [0i8; 256];
+                    let mut shm_name = [0 as c_char; 256];
                     for (i, letter) in shm_name
                         .iter_mut()
                         .enumerate()

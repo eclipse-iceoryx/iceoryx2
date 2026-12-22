@@ -23,6 +23,13 @@ pub const fn unaligned_mem_size<T>(array_capacity: usize) -> usize {
 ///
 /// The alignment must be nonzero and the rounded-up value must fit in `usize`.
 pub const fn align(value: usize, alignment: usize) -> usize {
+    // Type alignments are powers of two: mask instead of a hardware divide on the hot path.
+    // `value + mask` cannot overflow when the rounded-up value fits in `usize` (API contract requirement).
+    if alignment.is_power_of_two() {
+        let mask = alignment - 1;
+        return (value + mask) & !mask;
+    }
+
     if value.is_multiple_of(alignment) {
         value
     } else {

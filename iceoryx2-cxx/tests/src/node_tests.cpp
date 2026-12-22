@@ -115,6 +115,31 @@ TYPED_TEST(NodeTest, node_id_is_unique) {
     ASSERT_THAT(id_1.template pid<SERVICE_TYPE>().value(), Eq(id_2.template pid<SERVICE_TYPE>().value()));
 }
 
+TYPED_TEST(NodeTest, executable_name_can_be_set_with_testing_api) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
+
+    auto executable_name = iox2::bb::FileName::create("praise-hypnotoad").value();
+    auto sut = NodeBuilder();
+    iox2::testing::set_executable(sut, executable_name);
+    auto node = std::move(sut).create<SERVICE_TYPE>().value();
+
+    auto found = false;
+    auto result = Node<SERVICE_TYPE>::list(Config::global_config(), [&](auto node_state) -> auto {
+        node_state.alive([&](auto& view) -> auto {
+            if (view.id() == node.id()) {
+                ASSERT_THAT(view.details()->executable().as_string().unchecked_access().c_str(),
+                            StrEq(executable_name.as_string().unchecked_access().c_str()));
+                found = true;
+            }
+        });
+        return CallbackProgression::Continue;
+    });
+    ASSERT_TRUE(result.has_value());
+    ASSERT_THAT(found, Eq(true));
+}
+
 TYPED_TEST(NodeTest, node_builder_can_be_dropped_without_create) {
     IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
 
