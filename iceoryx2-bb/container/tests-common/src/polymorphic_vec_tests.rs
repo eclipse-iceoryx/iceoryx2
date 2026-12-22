@@ -12,7 +12,6 @@
 
 use alloc::boxed::Box;
 
-use iceoryx2_bb_concurrency::atomic::{AtomicBool, Ordering};
 use iceoryx2_bb_concurrency::cell::UnsafeCell;
 use iceoryx2_bb_container::vector::polymorphic_vec::*;
 use iceoryx2_bb_elementary_traits::allocator::AllocationError;
@@ -153,6 +152,8 @@ pub fn from_fn_initializes_vector() {
 #[test]
 #[requires_std]
 pub fn panic_in_elements_drop_does_not_cause_double_free() {
+    use iceoryx2_bb_concurrency::atomic::{AtomicBool, Ordering};
+
     static DROPPED: AtomicBool = AtomicBool::new(false);
     enum Elem {
         PanicsOnce,
