@@ -61,6 +61,15 @@ fn main() -> Result<()> {
                     eprintln!("Failed to display configuration description: {e}");
                 }
             }
+            Action::Validate {
+                path,
+                allow_unknown_keys,
+            } => {
+                if let Err(e) = command::validate_config(path, allow_unknown_keys) {
+                    eprintln!("{e}");
+                    std::process::exit(1);
+                }
+            }
         }
     } else {
         Cli::command().print_help().expect("Failed to print help");
