@@ -2,13 +2,13 @@
 name = "iceoryx2-docs"
 version = "0.10.999"
 description = "API documentation for the Python bindings for iceoryx2"
-requires-python = ">=3.11.5,<4.0"
+requires-python = ">=3.13,<4.0"
 license = "Apache-2.0 OR MIT"
 authors = [
     {name = "Contributors of eclipse-iceoryx"}
 ]
 dependencies = [
-    "sphinx (>=8.2.3,<9.0.0)",
+    "sphinx (>=8.2.3,<10.0.0)",
     "furo (>=2025.7.19,<2026.0.0)",
     "maturin (>=1.9.1,<2.0.0)"
 ]
