@@ -49,6 +49,7 @@
     conflicts when merging.
 -->
 
+* [#213](https://github.com/eclipse-iceoryx/iceoryx2/issues/213) Increase test coverage and bugfixes for `String` and `Vector` Trait in iceoryx2-bb-container
 * [#320](https://github.com/eclipse-iceoryx/iceoryx2/issues/320) Fix sending FDs with unix domain sockets
 * [#816](https://github.com/eclipse-iceoryx/iceoryx2/issues/816) Show the iceoryx2 version in `iox2`, `iox2 node`, `iox2 service` and `iox2 link` also when they are built with Bazel
 * [#1181](https://github.com/eclipse-iceoryx/iceoryx2/issues/1181) Fix large shared memory demand for 32-bit Windows applications
@@ -300,5 +301,16 @@
    config.service.blackboard_data_suffix;
    config.service.type_definition_suffix;
    ```
+8. The `String::remove(idx: usize)` function returns `None` instead of `Some(0)` when providing `idx = string.len()`
+
+    ```rust
+    // old
+    let mut my_string = StaticString::<STRING_CAPACITY>::new();
+    assert_eq!(my_string.remove(my_string.len()), Some(0));
+
+    // new
+    let mut my_string = StaticString::<STRING_CAPACITY>::new();
+    assert_eq!(my_string.remove(my_string.len()), None);
+    ```
 
 <!-- markdownlint-enable MD013 -->
