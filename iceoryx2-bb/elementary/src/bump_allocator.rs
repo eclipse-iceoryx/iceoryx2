@@ -28,10 +28,10 @@
 //! const MEM_ALIGN: usize = 64;
 //! let layout = Layout::from_size_align(MEM_SIZE, MEM_ALIGN).unwrap();
 //!
-//! let allocator = BumpAllocator::new(
+//! let allocator = unsafe {BumpAllocator::new(
 //!     NonNull::<u8>::from_ref(&memory[0]),
 //!     memory.len(),
-//! );
+//! )};
 //!
 //! let mut memory = allocator.allocate(layout).unwrap();
 //! ```

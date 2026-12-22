@@ -39,10 +39,10 @@
 //!
 //! const CAPACITY: usize = 128;
 //! let mut memory = [0u8; RobustUniqueIndexSet::const_memory_size(CAPACITY)];
-//! let allocator = BumpAllocator::new(
+//! let allocator = unsafe { BumpAllocator::new(
 //!     NonNull::<u8>::from_ref(&memory[0]),
 //!     RobustUniqueIndexSet::const_memory_size(CAPACITY),
-//! );
+//! )};
 //!
 //! let mut index_set = unsafe { RobustUniqueIndexSet::new_uninit(CAPACITY) };
 //! unsafe { index_set.init(&allocator) }.expect("failed to allocate enough memory");
