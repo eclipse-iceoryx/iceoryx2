@@ -96,6 +96,7 @@
 * [#2354](https://github.com/eclipse-iceoryx/iceoryx2/issues/2354) Return `InvalidKey` or `InvalidValue` instead of crashing when an empty attribute key or value is defined or required from C or C++
 * [#2355](https://github.com/eclipse-iceoryx/iceoryx2/issues/2355) Read attribute keys and values of full length completely in the C++ bindings instead of cutting off the last character or reading past the buffer
 * [#2370](https://github.com/eclipse-iceoryx/iceoryx2/issues/2370) Fix FreeBSD build on aarch64
+* [#2387](https://github.com/eclipse-iceoryx/iceoryx2/issues/2387) Keep a sample, request or response alive in Python while a memory view or a structure element of its payload exists
 
 ### Refactoring
 

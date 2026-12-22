@@ -53,6 +53,7 @@ class Slice(Generic[T]):
             raise IndexError("Slice index out of range")
 
         typed_ptr = ctypes.cast(self.data_ptr, ctypes.POINTER(self.contained_type))
+        typed_ptr._iox2_owner = self._owner  # type: ignore[attr-defined]
         return typed_ptr[index]
 
     def __setitem__(self, index: int, value: T) -> None:
@@ -74,5 +75,7 @@ class Slice(Generic[T]):
     def as_memory_view(self) -> memoryview:
         """Returns a `memoryview` over the elements of the `Slice`, without copying."""
         array_type = self.contained_type * self.number_of_elements
-        view = memoryview(array_type.from_address(self.data_ptr))
+        array = array_type.from_address(self.data_ptr)
+        array._iox2_owner = self._owner  # type: ignore[union-attr]
+        view = memoryview(array)
         return view
