@@ -523,6 +523,7 @@ impl<Service: crate::service::Service> WaitSetBuilder<Service> {
                 deadline_queue,
                 attachment_to_deadline: RefCell::new(BTreeMap::new()),
                 deadline_to_attachment: RefCell::new(BTreeMap::new()),
+                triggered_file_descriptors: RefCell::new(vec![]),
                 attachment_counter: AtomicUsize::new(0),
                 signal_handling_mode: self.signal_handling_mode,
             }),
@@ -556,6 +557,7 @@ pub struct WaitSet<Service: crate::service::Service> {
     deadline_queue: DeadlineQueue,
     attachment_to_deadline: RefCell<BTreeMap<i32, DeadlineQueueIndex>>,
     deadline_to_attachment: RefCell<BTreeMap<DeadlineQueueIndex, i32>>,
+    triggered_file_descriptors: RefCell<Vec<i32>>,
     attachment_counter: AtomicUsize,
     signal_handling_mode: SignalHandlingMode,
 }
@@ -572,6 +574,9 @@ impl<Service: crate::service::Service> WaitSet<Service> {
         }
 
         self.attachment_counter.fetch_add(1, Ordering::Relaxed);
+        self.triggered_file_descriptors
+            .borrow_mut()
+            .reserve(self.len());
         Ok(())
     }
 
@@ -584,19 +589,15 @@ impl<Service: crate::service::Service> WaitSet<Service> {
             .remove(&deadline_queue_idx);
     }
 
-    fn reset_deadline(
-        &self,
-        reactor_idx: i32,
-    ) -> Result<Option<DeadlineQueueIndex>, WaitSetRunError> {
+    fn reset_deadline(&self, reactor_idx: i32) -> Result<(), WaitSetRunError> {
         let msg = "Unable to reset deadline";
         if let Some(deadline_queue_idx) = self.attachment_to_deadline.borrow().get(&reactor_idx) {
             let now = fail!(from self, when self.clock.now(), with WaitSetRunError::InternalError,
                 "{msg} since the current time could not be acquired.");
             self.deadline_queue.reset(*deadline_queue_idx, now);
-            Ok(Some(*deadline_queue_idx))
-        } else {
-            Ok(None)
         }
+
+        Ok(())
     }
 
     fn handle_deadlines<F: FnMut(WaitSetAttachmentId<Service>) -> CallbackProgression>(
@@ -629,16 +630,14 @@ impl<Service: crate::service::Service> WaitSet<Service> {
 
     fn handle_all_attachments<F: FnMut(WaitSetAttachmentId<Service>) -> CallbackProgression>(
         &self,
-        triggered_file_descriptors: &Vec<i32>,
+        triggered_file_descriptors: &[i32],
         fn_call: &mut F,
         error_msg: &str,
     ) -> Result<WaitSetRunResult, WaitSetRunError> {
         // we need to reset the deadlines first, otherwise a long fn_call may extend the
         // deadline unintentionally
-        let mut fd_and_deadline_queue_idx = Vec::with_capacity(triggered_file_descriptors.len());
-
         for fd in triggered_file_descriptors {
-            fd_and_deadline_queue_idx.push((fd, self.reset_deadline(*fd)?));
+            self.reset_deadline(*fd)?;
         }
 
         // must be called after the deadlines have been reset, in the case that the
@@ -951,10 +950,10 @@ impl<Service: crate::service::Service> WaitSet<Service> {
         let next_timeout = self.deadline_queue.duration_until_next_deadline(now);
         let next_timeout = next_timeout.min(timeout);
 
-        let mut triggered_file_descriptors = vec![];
+        self.triggered_file_descriptors.borrow_mut().clear();
         let collect_triggered_fds = |fd: &FileDescriptor| {
             let fd = unsafe { fd.native_handle() };
-            triggered_file_descriptors.push(fd);
+            self.triggered_file_descriptors.borrow_mut().push(fd);
         };
 
         // Collect all triggered file descriptors. We need to collect them first, then reset
@@ -968,7 +967,14 @@ impl<Service: crate::service::Service> WaitSet<Service> {
 
         match reactor_wait_result {
             Ok(0) => self.handle_deadlines(&mut fn_call, msg),
-            Ok(_) => self.handle_all_attachments(&triggered_file_descriptors, &mut fn_call, msg),
+            Ok(_) => {
+                let triggered_file_descriptors =
+                    core::mem::take(&mut *self.triggered_file_descriptors.borrow_mut());
+                let result =
+                    self.handle_all_attachments(&triggered_file_descriptors, &mut fn_call, msg);
+                *self.triggered_file_descriptors.borrow_mut() = triggered_file_descriptors;
+                result
+            }
             Err(ReactorWaitError::Interrupt) => Ok(WaitSetRunResult::Interrupt),
             Err(ReactorWaitError::InsufficientPermissions) => {
                 fail!(from self, with WaitSetRunError::InsufficientPermissions,
