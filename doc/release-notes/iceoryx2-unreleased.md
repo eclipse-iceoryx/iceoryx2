@@ -49,6 +49,7 @@
     conflicts when merging.
 -->
 
+* [#60](https://github.com/eclipse-iceoryx/iceoryx2/issues/60) Mark `BumpAllocator::new` as unsafe and improve `OwningPointer` checks
 * [#320](https://github.com/eclipse-iceoryx/iceoryx2/issues/320) Fix sending FDs with unix domain sockets
 * [#816](https://github.com/eclipse-iceoryx/iceoryx2/issues/816) Show the iceoryx2 version in `iox2`, `iox2 node`, `iox2 service` and `iox2 link` also when they are built with Bazel
 * [#1181](https://github.com/eclipse-iceoryx/iceoryx2/issues/1181) Fix large shared memory demand for 32-bit Windows applications
@@ -300,5 +301,30 @@
    config.service.blackboard_data_suffix;
    config.service.type_definition_suffix;
    ```
+
+8. `OwningPointer::new_with_alloc` now returns a Result indicates an Error when the size is too large
+
+    ```rust
+    // old
+    let mut data_ptr = OwningPointer::<u64>::new_with_alloc(123);
+
+    // new
+    let Ok(mut data_ptr) = OwningPointer::<u64>::new_with_alloc(123)
+    else {
+        // Error Handling
+    };
+    ```
+
+9. `BumpAllocator::new` is now marked with `unsafe` keyword
+
+    ```rust
+    // old
+    let memory = [0u8; 8192];
+    let allocator = BumpAllocator::new(NonNull::<u8>::from_ref(&memory[0]), memory.len());
+
+    // new
+    let memory = [0u8; 8192];
+    let allocator = unsafe { BumpAllocator::new(NonNull::<u8>::from_ref(&memory[0]), memory.len()) };
+    ```
 
 <!-- markdownlint-enable MD013 -->
