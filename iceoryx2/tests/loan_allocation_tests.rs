@@ -15,6 +15,8 @@ extern crate iceoryx2_bb_loggers;
 use core::alloc::{GlobalAlloc, Layout};
 use std::alloc::System;
 
+use iceoryx2::prelude::*;
+use iceoryx2::testing::*;
 use iceoryx2_bb_concurrency::cell::Cell;
 use iceoryx2_bb_testing_macros::tests;
 
@@ -51,6 +53,11 @@ fn number_of_allocations_in<F: FnOnce()>(f: F) -> usize {
     NUMBER_OF_ALLOCATIONS.with(Cell::get)
 }
 
+fn create_node<S: Service>() -> Node<S> {
+    let config = generate_isolated_config();
+    NodeBuilder::new().config(&config).create::<S>().unwrap()
+}
+
 #[tests(Ipc, IpcThreadsafe)]
 mod loan_allocation {
     use iceoryx2::port::LoanError;
@@ -58,7 +65,7 @@ mod loan_allocation {
     use iceoryx2::testing::*;
     use iceoryx2_bb_testing::assert_that;
 
-    use super::number_of_allocations_in;
+    use super::{create_node, number_of_allocations_in};
 
     type Ipc = ipc::Service;
     type IpcThreadsafe = ipc_threadsafe::Service;
@@ -69,11 +76,6 @@ mod loan_allocation {
     const MAX_CLIENTS: usize = 1;
     const MAX_ACTIVE_REQUESTS: usize = 1;
     const CHUNKS_A_CLIENT_BORROWS: usize = MAX_LOANS + 2 * MAX_ACTIVE_REQUESTS;
-
-    fn create_node<S: Service>() -> Node<S> {
-        let config = generate_isolated_config();
-        NodeBuilder::new().config(&config).create::<S>().unwrap()
-    }
 
     #[test]
     pub fn publisher_loan_does_not_allocate<S: Service>() {
@@ -280,5 +282,99 @@ mod loan_allocation {
         let _pending_response = client.send_copy(0).unwrap();
         let active_request = server.receive().unwrap().unwrap();
         assert_that!(active_request.loan_slice_uninit(SLICE_LEN), is_ok);
+    }
+}
+
+#[tests(Ipc, IpcThreadsafe)]
+mod waitset_allocation {
+    use core::time::Duration;
+
+    use iceoryx2::port::listener::Listener;
+    use iceoryx2::port::notifier::Notifier;
+    use iceoryx2::prelude::*;
+    use iceoryx2::testing::*;
+    use iceoryx2_bb_posix::file_descriptor_set::SynchronousMultiplexing;
+    use iceoryx2_bb_testing::assert_that;
+    use iceoryx2_cal::event::Event;
+
+    use super::{create_node, number_of_allocations_in};
+
+    type Ipc = ipc::Service;
+    type IpcThreadsafe = ipc_threadsafe::Service;
+
+    const NUMBER_OF_LISTENERS: usize = 8;
+    const DEADLINE: Duration = Duration::from_secs(3600);
+
+    fn create_waitset<S: Service>(node: &Node<S>) -> WaitSet<S> {
+        node.waitset_builder()
+            .signal_handling_mode(SignalHandlingMode::Disabled)
+            .create()
+            .unwrap()
+    }
+
+    fn create_notified_listeners<S: Service>(node: &Node<S>) -> Vec<(Listener<S>, Notifier<S>)> {
+        (0..NUMBER_OF_LISTENERS)
+            .map(|_| {
+                let service = node
+                    .service_builder(&generate_service_name())
+                    .event()
+                    .create()
+                    .unwrap();
+                let listener = service.listener_builder().create().unwrap();
+                let notifier = service.notifier_builder().create().unwrap();
+                notifier.notify().unwrap();
+                (listener, notifier)
+            })
+            .collect()
+    }
+
+    fn assert_wake_up_does_not_allocate<S: Service>(waitset: &WaitSet<S>) {
+        let mut number_of_events = 0;
+
+        let allocations = number_of_allocations_in(|| {
+            waitset
+                .wait_and_process_once(|_| {
+                    number_of_events += 1;
+                    CallbackProgression::Continue
+                })
+                .unwrap();
+        });
+
+        assert_that!(number_of_events, eq NUMBER_OF_LISTENERS);
+        assert_that!(allocations, eq 0);
+    }
+
+    #[test]
+    pub fn wake_up_by_notifications_does_not_allocate<S: Service>()
+    where
+        <S::Event as Event>::Listener: SynchronousMultiplexing,
+    {
+        let node = create_node::<S>();
+        let listeners = create_notified_listeners(&node);
+        let waitset = create_waitset(&node);
+        let _guards: Vec<_> = listeners
+            .iter()
+            .map(|(listener, _)| waitset.attach_notification(listener).unwrap())
+            .collect();
+
+        assert_wake_up_does_not_allocate(&waitset);
+        assert_wake_up_does_not_allocate(&waitset);
+    }
+
+    #[test]
+    pub fn wake_up_by_deadline_attachments_does_not_allocate<S: Service>()
+    where
+        <S::Event as Event>::Listener: SynchronousMultiplexing,
+    {
+        let node = create_node::<S>();
+        let listeners = create_notified_listeners(&node);
+        let waitset = create_waitset(&node);
+        let _guards: Vec<_> = listeners
+            .iter()
+            .map(|(listener, _)| waitset.attach_deadline(listener, DEADLINE).unwrap())
+            .collect();
+
+        assert_wake_up_does_not_allocate(&waitset);
+        assert_wake_up_does_not_allocate(&waitset);
     }
 }
