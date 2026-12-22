@@ -514,12 +514,13 @@ impl<T, const CAPACITY: usize> Default for FixedSizeQueue<T, CAPACITY> {
         };
 
         // SAFETY: Creating a pointer to an existing member is always not null
-        let data_ptr =
-            unsafe { core::ptr::NonNull::<u8>::new_unchecked(new_self._data.as_mut_ptr().cast()) };
-
-        let allocator =
-            BumpAllocator::new(data_ptr, core::mem::size_of_val(new_self._data.as_ref()));
         unsafe {
+            let data_ptr =
+                core::ptr::NonNull::<u8>::new_unchecked(new_self._data.as_mut_ptr().cast());
+
+            let allocator =
+                BumpAllocator::new(data_ptr, core::mem::size_of_val(new_self._data.as_ref()));
+
             new_self
                 .state
                 .init(&allocator)

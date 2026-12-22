@@ -38,10 +38,12 @@ impl Test {
         let mut payload_memory = Box::new([0u8; MEM_SIZE]);
         let base_address =
             unsafe { NonNull::<[u8]>::new_unchecked(&mut payload_memory[0..PAYLOAD_SIZE]) };
-        let allocator = BumpAllocator::new(
-            unsafe { NonNull::new_unchecked(payload_memory[PAYLOAD_SIZE..].as_mut_ptr()) },
-            MEM_SIZE,
-        );
+        let allocator = unsafe {
+            BumpAllocator::new(
+                NonNull::new_unchecked(payload_memory[PAYLOAD_SIZE..].as_mut_ptr()),
+                MEM_SIZE,
+            )
+        };
         let config = &Config { bucket_layout };
         let mut sut = Box::new(unsafe {
             PoolAllocator::new_uninit(MAX_SUPPORTED_ALIGNMENT, base_address, config)

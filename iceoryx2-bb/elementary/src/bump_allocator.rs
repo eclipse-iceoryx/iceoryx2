@@ -72,7 +72,14 @@ impl Display for BumpAllocator {
 }
 
 impl BumpAllocator {
-    pub fn new(start: NonNull<u8>, full_memory_size: usize) -> Self {
+    /// Creates a new [`BumpAllocator`].
+    ///
+    /// # Safety
+    ///
+    ///  * The start memory location must point to valid memory for the lifetime of the BumpAllocator
+    ///  * The full_memory_size must be dimensioned to cover only the range of the start memory location
+    ///
+    pub unsafe fn new(start: NonNull<u8>, full_memory_size: usize) -> Self {
         Self {
             start: SyncPointer::new(start.as_ptr()),
             next_free_offset: AtomicUsize::new(0),
@@ -281,7 +288,7 @@ mod verification {
         kani::assume(used <= capacity && capacity <= isize::MAX as usize);
 
         let start = NonNull::from(&mut storage[0]);
-        let allocator = BumpAllocator::new(start, capacity);
+        let allocator = unsafe { BumpAllocator::new(start, capacity) };
         assert!(allocator.used_space() == 0);
         assert!(allocator.total_space() == capacity);
         assert!(allocator.free_space() == capacity);

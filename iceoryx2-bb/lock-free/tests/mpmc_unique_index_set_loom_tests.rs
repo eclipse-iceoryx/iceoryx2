@@ -47,7 +47,8 @@ fn relocatable_set_initializes_atomic_free_list() {
             set: unsafe { UniqueIndexSet::new_uninit(CAPACITY) },
             storage: [MaybeUninit::uninit(); STORAGE_SIZE],
         };
-        let allocator = BumpAllocator::new(NonNull::from(&mut region.storage).cast(), STORAGE_SIZE);
+        let allocator =
+            unsafe { BumpAllocator::new(NonNull::from(&mut region.storage).cast(), STORAGE_SIZE) };
         // SAFETY: The allocator points into the same region as the set and has room for its free list.
         unsafe { region.set.init(&allocator).unwrap() };
 

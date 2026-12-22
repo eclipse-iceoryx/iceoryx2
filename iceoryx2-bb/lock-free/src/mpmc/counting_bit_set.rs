@@ -277,13 +277,12 @@ impl<const CAPACITY: usize> FixedSizeCountingBitSet<CAPACITY> {
             #[cfg(loom)]
             data: core::array::from_fn(|_| MaybeUninit::uninit()),
         };
-
-        let data_ptr =
-            unsafe { core::ptr::NonNull::<u8>::new_unchecked(new_self.data.as_mut_ptr().cast()) };
-        let allocator =
-            BumpAllocator::new(data_ptr, core::mem::size_of_val(new_self.data.as_ref()));
-
         unsafe {
+            let data_ptr =
+                core::ptr::NonNull::<u8>::new_unchecked(new_self.data.as_mut_ptr().cast());
+            let allocator =
+                BumpAllocator::new(data_ptr, core::mem::size_of_val(new_self.data.as_ref()));
+
             new_self
                 .bitset
                 .init(&allocator)
