@@ -12,6 +12,7 @@
 
 use clap::Parser;
 use clap::Subcommand;
+use std::path::PathBuf;
 
 use iceoryx2_bb_elementary::package_version::PackageVersion;
 use iceoryx2_cli::help_template;
@@ -94,4 +95,19 @@ pub enum Action {
         help_template = help_template().build()
     )]
     Explain,
+    #[clap(
+        about = "Validate a configuration file for syntax, unknown keys, and semantic errors",
+        help_template = help_template().build()
+    )]
+    Validate {
+        #[clap(
+            help = "Path to the configuration file to validate (defaults to the active config file)"
+        )]
+        path: Option<PathBuf>,
+        #[clap(
+            long,
+            help = "Allow unknown configuration keys instead of failing validation"
+        )]
+        allow_unknown_keys: bool,
+    },
 }

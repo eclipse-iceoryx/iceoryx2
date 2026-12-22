@@ -41,6 +41,7 @@
 * [#2272](https://github.com/eclipse-iceoryx/iceoryx2/issues/2272) Add a link adapter and gateway for ROS 2 systems on rmw_zenoh
 * [#2272](https://github.com/eclipse-iceoryx/iceoryx2/issues/2272) Add the publish-subscribe, request-response and discovery examples for the rmw_zenoh gateway
 * [#2276](https://github.com/eclipse-iceoryx/iceoryx2/issues/2276) Match flatbuffer services opened with different versions of the same schema
+* [#2378](https://github.com/eclipse-iceoryx/iceoryx2/issues/2378) Add `iox2 config validate` CLI subcommand for offline TOML syntax, unknown-key, and semantic configuration validation
 
 ### Bugfixes
 

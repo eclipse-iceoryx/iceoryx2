@@ -13,10 +13,12 @@
 mod explain;
 mod generate;
 mod show;
+mod validate;
 
 pub(crate) use explain::*;
 pub(crate) use generate::*;
 pub(crate) use show::*;
+pub(crate) use validate::*;
 
 use enum_iterator::all;
 use iceoryx2_bb_posix::system_configuration::*;
