@@ -23,6 +23,7 @@
 -->
 
 * [#233](https://github.com/eclipse-iceoryx/iceoryx2/issues/233) Give the shared C library on macOS the install name `@rpath/libiceoryx2_ffi_c.dylib` so that an installed copy no longer depends on the build directory
+* [#2393](https://github.com/eclipse-iceoryx/iceoryx2/issues/2393) Keep a dead node discoverable when its cleanup fails so that the next cleanup can remove it
 
 ### Refactoring
 
