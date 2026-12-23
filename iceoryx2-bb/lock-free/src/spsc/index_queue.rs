@@ -136,7 +136,10 @@ pub mod details {
 
     impl IndexQueue<OwningPointer<UnsafeCell<u64>>> {
         pub fn new(capacity: usize) -> Self {
-            let mut data_ptr = OwningPointer::<UnsafeCell<u64>>::new_with_alloc(capacity);
+            let Ok(mut data_ptr) = OwningPointer::<UnsafeCell<u64>>::new_with_alloc(capacity)
+            else {
+                fatal_panic!("Error while obtaining the OwningPointer in IndexQueue.");
+            };
 
             for i in 0..capacity {
                 unsafe { data_ptr.as_mut_ptr().add(i).write(UnsafeCell::new(0)) };
@@ -422,12 +425,13 @@ impl<const CAPACITY: usize> FixedSizeIndexQueue<CAPACITY> {
         };
 
         // SAFETY: Creating a pointer to an existing member is always not null
-        let data_ptr =
-            unsafe { core::ptr::NonNull::<u8>::new_unchecked(new_self.data.as_mut_ptr().cast()) };
-
-        let allocator =
-            BumpAllocator::new(data_ptr, core::mem::size_of_val(new_self.data.as_ref()));
         unsafe {
+            let data_ptr =
+                core::ptr::NonNull::<u8>::new_unchecked(new_self.data.as_mut_ptr().cast());
+
+            let allocator =
+                BumpAllocator::new(data_ptr, core::mem::size_of_val(new_self.data.as_ref()));
+
             new_self
                 .state
                 .init(&allocator)

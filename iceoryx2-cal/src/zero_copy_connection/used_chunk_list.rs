@@ -59,7 +59,10 @@ pub mod details {
     impl UsedChunkList<OwningPointer<AtomicU64>> {
         pub fn new(capacity: usize) -> Self {
             let number_of_words = capacity.div_ceil(BITS_PER_WORD);
-            let mut data_ptr = OwningPointer::<AtomicU64>::new_with_alloc(number_of_words);
+            let Ok(mut data_ptr) = OwningPointer::<AtomicU64>::new_with_alloc(number_of_words)
+            else {
+                fatal_panic!("Error while obtaining the OwningPointer in UsedChunkList.");
+            };
 
             for i in 0..number_of_words {
                 unsafe { data_ptr.as_mut_ptr().add(i).write(AtomicU64::new(0)) };
@@ -143,10 +146,9 @@ pub mod details {
 
         fn set(&self, idx: usize, value: bool) -> bool {
             self.verify_init("set");
-            debug_assert!(
-                idx < self.capacity,
-                "This should never happen. Out of bounds access with index {idx}."
-            );
+            if idx >= self.capacity {
+                fatal_panic!(from "UsedChunkList::set()", "This should never happen. Out of bounds access with index {idx}");
+            }
 
             // a single writer requires no read-modify-write, and skipping the store when nothing
             // changes avoids taking the cache line exclusively
@@ -235,12 +237,13 @@ impl<const CAPACITY: usize> Default for FixedSizeUsedChunkList<CAPACITY> {
         };
 
         // SAFETY: Creating a pointer to an existing member is always not null
-        let data_ptr =
-            unsafe { core::ptr::NonNull::<u8>::new_unchecked(new_self.data.as_mut_ptr().cast()) };
-
-        let allocator =
-            BumpAllocator::new(data_ptr, core::mem::size_of_val(new_self.data.as_ref()));
         unsafe {
+            let data_ptr =
+                core::ptr::NonNull::<u8>::new_unchecked(new_self.data.as_mut_ptr().cast());
+
+            let allocator =
+                BumpAllocator::new(data_ptr, core::mem::size_of_val(new_self.data.as_ref()));
+
             new_self
                 .list
                 .init(&allocator)

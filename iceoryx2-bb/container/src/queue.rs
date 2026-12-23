@@ -83,7 +83,7 @@
 //!         let data_ptr =
 //!         unsafe { core::ptr::NonNull::<u8>::new_unchecked(new_self.queue_memory.as_mut_ptr().cast()) };
 //!
-//!         let allocator = BumpAllocator::new(data_ptr, core::mem::size_of_val(new_self.queue_memory.as_ref()));
+//!         let allocator = unsafe { BumpAllocator::new(data_ptr, core::mem::size_of_val(new_self.queue_memory.as_ref())) };
 //!
 //!         unsafe {
 //!             new_self.queue.init(&allocator).expect("Enough memory provided.")
@@ -107,11 +107,11 @@
 //! const MEM_SIZE: usize = RelocatableQueue::<u128>::const_memory_size(QUEUE_CAPACITY);
 //! let mut memory = [0u8; MEM_SIZE];
 //!
-//! let bump_allocator = BumpAllocator::new(
+//! let bump_allocator = unsafe {BumpAllocator::new(
 //!     core::ptr::NonNull::<u8>::new(memory.as_mut_ptr().cast())
 //!         .expect("Precondition failed: Pointer to memory is null"),
 //!     memory.len()
-//!     );
+//!     )};
 //!
 //! let mut queue = unsafe { RelocatableQueue::<u128>::new_uninit(QUEUE_CAPACITY) };
 //! unsafe { queue.init(&bump_allocator).expect("queue init failed") };
@@ -157,8 +157,11 @@ unsafe impl<T: Send, Ptr: PointerFamily> Send for MetaQueue<T, Ptr> {}
 impl<T> Queue<T> {
     /// Creates a new [`Queue`] with the provided capacity
     pub fn new(capacity: usize) -> Self {
+        let Ok(data_ptr) = OwningPointer::<MaybeUninit<T>>::new_with_alloc(capacity) else {
+            fatal_panic!("Error while obtaining the OwningPointer in Queue.");
+        };
         Self {
-            data_ptr: OwningPointer::<MaybeUninit<T>>::new_with_alloc(capacity),
+            data_ptr,
             start: 0,
             len: 0,
             capacity,
@@ -511,12 +514,13 @@ impl<T, const CAPACITY: usize> Default for FixedSizeQueue<T, CAPACITY> {
         };
 
         // SAFETY: Creating a pointer to an existing member is always not null
-        let data_ptr =
-            unsafe { core::ptr::NonNull::<u8>::new_unchecked(new_self._data.as_mut_ptr().cast()) };
-
-        let allocator =
-            BumpAllocator::new(data_ptr, core::mem::size_of_val(new_self._data.as_ref()));
         unsafe {
+            let data_ptr =
+                core::ptr::NonNull::<u8>::new_unchecked(new_self._data.as_mut_ptr().cast());
+
+            let allocator =
+                BumpAllocator::new(data_ptr, core::mem::size_of_val(new_self._data.as_ref()));
+
             new_self
                 .state
                 .init(&allocator)

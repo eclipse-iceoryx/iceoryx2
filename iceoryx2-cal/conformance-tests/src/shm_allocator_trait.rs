@@ -62,19 +62,23 @@ pub mod shm_allocator_trait {
         fn prepare(&mut self) {
             self.required_mgmt_size =
                 Sut::management_size(MEMORY_SIZE, &Sut::Configuration::default());
-            self.bump_allocator = Some(BumpAllocator::new(
-                NonNull::new(self.mgmt_memory.as_ptr() as *mut u8).unwrap(),
-                MGMT_SIZE,
-            ));
+            self.bump_allocator = Some(unsafe {
+                BumpAllocator::new(
+                    NonNull::new(self.mgmt_memory.as_ptr() as *mut u8).unwrap(),
+                    MGMT_SIZE,
+                )
+            });
         }
 
         fn init(&mut self) {
             let required_mgmt_size =
                 Sut::management_size(MEMORY_SIZE, &Sut::Configuration::default());
-            let bump_allocator = BumpAllocator::new(
-                NonNull::new(self.mgmt_memory.as_ptr() as *mut u8).unwrap(),
-                MGMT_SIZE,
-            );
+            let bump_allocator = unsafe {
+                BumpAllocator::new(
+                    NonNull::new(self.mgmt_memory.as_ptr() as *mut u8).unwrap(),
+                    MGMT_SIZE,
+                )
+            };
 
             self.sut = Some(unsafe {
                 Sut::new_uninit(

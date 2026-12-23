@@ -104,4 +104,11 @@ pub mod generic {
         assert_that!(removed_indices, eq vec![sut.capacity() - 1]);
         assert_that!(sut.is_empty(), eq true);
     }
+
+    #[test]
+    #[should_panic(expected = "This should never happen. Out of bounds access with index")]
+    fn insert_full_capacity_works<const CAPACITY: usize>() {
+        let sut = FixedSizeUsedChunkList::<CAPACITY>::new();
+        sut.insert(CAPACITY);
+    }
 }

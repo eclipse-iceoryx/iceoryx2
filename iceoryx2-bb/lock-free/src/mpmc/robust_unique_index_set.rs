@@ -39,10 +39,10 @@
 //!
 //! const CAPACITY: usize = 128;
 //! let mut memory = [0u8; RobustUniqueIndexSet::const_memory_size(CAPACITY)];
-//! let allocator = BumpAllocator::new(
+//! let allocator = unsafe { BumpAllocator::new(
 //!     NonNull::<u8>::from_ref(&memory[0]),
 //!     RobustUniqueIndexSet::const_memory_size(CAPACITY),
-//! );
+//! )};
 //!
 //! let mut index_set = unsafe { RobustUniqueIndexSet::new_uninit(CAPACITY) };
 //! unsafe { index_set.init(&allocator) }.expect("failed to allocate enough memory");
@@ -639,8 +639,10 @@ impl<const CAPACITY: usize> Default for StaticRobustUniqueIndexSetData<CAPACITY>
 impl<const CAPACITY: usize> StaticRobustUniqueIndexSetData<CAPACITY> {
     pub fn allocator(&mut self) -> BumpAllocator {
         // SAFETY: Creating a pointer to an existing member is always not null
-        let data_ptr = unsafe { NonNull::<u8>::new_unchecked(self.cells.as_mut_ptr().cast()) };
-        BumpAllocator::new(data_ptr, core::mem::size_of::<Self>())
+        unsafe {
+            let data_ptr = NonNull::<u8>::new_unchecked(self.cells.as_mut_ptr().cast());
+            BumpAllocator::new(data_ptr, core::mem::size_of::<Self>())
+        }
     }
 }
 

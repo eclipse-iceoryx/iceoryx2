@@ -50,7 +50,7 @@ pub mod generic {
     }
 
     fn allocator(memory: &mut [u8]) -> BumpAllocator {
-        BumpAllocator::new(NonNull::new(memory.as_mut_ptr()).unwrap(), memory.len())
+        unsafe { BumpAllocator::new(NonNull::new(memory.as_mut_ptr()).unwrap(), memory.len()) }
     }
 
     #[test]

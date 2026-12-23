@@ -136,7 +136,9 @@ pub mod details {
         /// let bitset = CountingBitSet::new(123);
         /// ```
         pub fn new(capacity: usize) -> Self {
-            let mut data_ptr = OwningPointer::<AtomicBaseType>::new_with_alloc(capacity);
+            let Ok(mut data_ptr) = OwningPointer::<AtomicBaseType>::new_with_alloc(capacity) else {
+                fatal_panic!("Error while obtaining the OwningPointer in CountingBitSet.");
+            };
 
             for i in 0..capacity {
                 unsafe { data_ptr.as_mut_ptr().add(i).write(AtomicBaseType::new(0)) };
@@ -275,13 +277,12 @@ impl<const CAPACITY: usize> FixedSizeCountingBitSet<CAPACITY> {
             #[cfg(loom)]
             data: core::array::from_fn(|_| MaybeUninit::uninit()),
         };
-
-        let data_ptr =
-            unsafe { core::ptr::NonNull::<u8>::new_unchecked(new_self.data.as_mut_ptr().cast()) };
-        let allocator =
-            BumpAllocator::new(data_ptr, core::mem::size_of_val(new_self.data.as_ref()));
-
         unsafe {
+            let data_ptr =
+                core::ptr::NonNull::<u8>::new_unchecked(new_self.data.as_mut_ptr().cast());
+            let allocator =
+                BumpAllocator::new(data_ptr, core::mem::size_of_val(new_self.data.as_ref()));
+
             new_self
                 .bitset
                 .init(&allocator)

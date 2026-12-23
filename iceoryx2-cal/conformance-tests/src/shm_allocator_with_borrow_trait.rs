@@ -51,10 +51,12 @@ pub mod shm_allocator_with_borrow_trait {
         fn init(&mut self) {
             let required_mgmt_size =
                 Sut::management_size(MEMORY_SIZE, &Sut::Configuration::default());
-            let bump_allocator = BumpAllocator::new(
-                NonNull::new(self.mgmt_memory.as_ptr() as *mut u8).unwrap(),
-                MGMT_SIZE,
-            );
+            let bump_allocator = unsafe {
+                BumpAllocator::new(
+                    NonNull::new(self.mgmt_memory.as_ptr() as *mut u8).unwrap(),
+                    MGMT_SIZE,
+                )
+            };
 
             self.sut = Some(unsafe {
                 Sut::new_uninit(

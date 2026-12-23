@@ -423,10 +423,12 @@ impl<T: Send + Sync + Debug + 'static + ZeroCopySend> Builder<'_, T> {
         let value: *mut MaybeUninit<T> = storage_details.data_ptr;
         let supplementary_start = (value as usize + core::mem::size_of::<T>()) as *mut u8;
 
-        let mut allocator = BumpAllocator::new(
-            unsafe { NonNull::new_unchecked(supplementary_start) },
-            self.supplementary_size,
-        );
+        let mut allocator = unsafe {
+            BumpAllocator::new(
+                NonNull::new_unchecked(supplementary_start),
+                self.supplementary_size,
+            )
+        };
 
         let origin = format!("{self:?}");
         let initializer = core::mem::replace(&mut self.initializer, Initializer::new(|_, _| false));

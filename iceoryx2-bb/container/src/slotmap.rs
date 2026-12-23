@@ -659,16 +659,15 @@ impl<T, const CAPACITY: usize> Default for FixedSizeSlotMap<T, CAPACITY> {
         };
 
         // SAFETY: Creating a pointer to an existing member is always not null
-        let data_ptr = unsafe {
-            core::ptr::NonNull::<u8>::new_unchecked(new_self._idx_to_data.as_mut_ptr().cast())
-        };
-
-        let allocator = BumpAllocator::new(
-            data_ptr,
-            size_of::<Self>() - core::mem::offset_of!(Self, _idx_to_data),
-        );
-
         unsafe {
+            let data_ptr =
+                core::ptr::NonNull::<u8>::new_unchecked(new_self._idx_to_data.as_mut_ptr().cast());
+
+            let allocator = BumpAllocator::new(
+                data_ptr,
+                size_of::<Self>() - core::mem::offset_of!(Self, _idx_to_data),
+            );
+
             new_self
                 .state
                 .init(&allocator)

@@ -141,10 +141,12 @@ pub fn borrowed_indices_works() {
 #[test]
 pub fn acquire_and_release_works_with_uninitialized_memory() {
     let memory = [0u8; UniqueIndexSet::const_memory_size(128)];
-    let allocator = BumpAllocator::new(
-        NonNull::<u8>::from_ref(&memory[0]),
-        core::mem::size_of_val(&memory),
-    );
+    let allocator = unsafe {
+        BumpAllocator::new(
+            NonNull::<u8>::from_ref(&memory[0]),
+            core::mem::size_of_val(&memory),
+        )
+    };
 
     let mut sut = unsafe { UniqueIndexSet::new_uninit(CAPACITY) };
     unsafe { assert_that!(sut.init(&allocator), is_ok) };

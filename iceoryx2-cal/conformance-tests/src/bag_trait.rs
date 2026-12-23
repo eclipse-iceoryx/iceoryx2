@@ -47,10 +47,12 @@ pub mod bag_trait {
                 buffer: [0; BAG_ALLOCATOR_BUFFER_SIZE],
                 sut: unsafe { Sut::Bag::<Data>::new_uninit(BAG_CAPACITY) },
             };
-            let allocator = BumpAllocator::new(
-                NonNull::new(fixture.buffer.as_ptr() as *mut u8).unwrap(),
-                fixture.buffer.len(),
-            );
+            let allocator = unsafe {
+                BumpAllocator::new(
+                    NonNull::new(fixture.buffer.as_ptr() as *mut u8).unwrap(),
+                    fixture.buffer.len(),
+                )
+            };
             unsafe {
                 fixture.sut.init(&allocator).unwrap();
             }

@@ -528,10 +528,12 @@ pub fn relocatable_acquire_all_memory_works() {
     let mut mgmt_memory = Vec::<u8>::new();
     mgmt_memory.resize(mgmt_memory_size + 100, 137u8);
     let mgmt_memory_slice = mgmt_memory.as_mut_slice();
-    let bump_allocator = BumpAllocator::new(
-        NonNull::new(mgmt_memory_slice.as_mut_ptr()).unwrap(),
-        mgmt_memory_slice.len(),
-    );
+    let bump_allocator = unsafe {
+        BumpAllocator::new(
+            NonNull::new(mgmt_memory_slice.as_mut_ptr()).unwrap(),
+            mgmt_memory_slice.len(),
+        )
+    };
 
     for byte in mgmt_memory.iter().skip(mgmt_memory_size).take(100) {
         assert_that!(byte, eq & 137u8);

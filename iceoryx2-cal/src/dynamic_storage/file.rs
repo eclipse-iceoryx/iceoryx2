@@ -398,10 +398,12 @@ impl<T: Send + Sync + Debug + ZeroCopySend> Builder<'_, T> {
             + core::mem::size_of::<Data<T>>()) as *mut u8;
         let supplementary_len = storage.memory_mapping.size() - core::mem::size_of::<Data<T>>();
 
-        let mut allocator = BumpAllocator::new(
-            unsafe { NonNull::new_unchecked(supplementary_start) },
-            supplementary_len,
-        );
+        let mut allocator = unsafe {
+            BumpAllocator::new(
+                NonNull::new_unchecked(supplementary_start),
+                supplementary_len,
+            )
+        };
 
         let origin = format!("{self:?}");
         let initializer = core::mem::replace(&mut self.initializer, Initializer::new(|_, _| false));

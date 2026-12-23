@@ -22,6 +22,7 @@ pub mod cyclic_tagger_tests;
 pub mod epoch_tests;
 pub mod generation_tests;
 pub mod math_tests;
+pub mod owning_ptr_tests;
 pub mod package_version_tests;
 pub mod relocatable_ptr_tests;
 pub mod scope_guard_tests;

@@ -372,15 +372,16 @@ impl<const MAX_NUMBER_OF_BUCKETS: usize> FixedSizePoolAllocator<MAX_NUMBER_OF_BU
         };
 
         // SAFETY: Creating a pointer to an existing member is always not null
-        let data_ptr = unsafe {
-            core::ptr::NonNull::<u8>::new_unchecked(new_self.next_free_index.as_mut_ptr().cast())
-        };
-
-        let allocator = BumpAllocator::new(
-            data_ptr,
-            core::mem::size_of_val(new_self.next_free_index.as_ref()),
-        );
         unsafe {
+            let data_ptr = core::ptr::NonNull::<u8>::new_unchecked(
+                new_self.next_free_index.as_mut_ptr().cast(),
+            );
+
+            let allocator = BumpAllocator::new(
+                data_ptr,
+                core::mem::size_of_val(new_self.next_free_index.as_ref()),
+            );
+
             new_self
                 .state
                 .buckets

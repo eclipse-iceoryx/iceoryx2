@@ -16,7 +16,7 @@
 use alloc::alloc::{alloc, dealloc};
 use core::alloc::Layout;
 use core::fmt::Debug;
-use iceoryx2_bb_elementary_traits::allocator::Allocation;
+use iceoryx2_bb_elementary_traits::allocator::{Allocation, AllocationError};
 use iceoryx2_bb_elementary_traits::pointer::Pointer;
 use iceoryx2_bb_elementary_traits::pointer_family::PointerFamily;
 
@@ -34,37 +34,30 @@ pub struct OwningPointer<T: Debug> {
 impl<T: Debug> OwningPointer<T> {
     /// Allocates memory for T and number_of_elements. If the number_of_elements is zero it still
     /// allocates memory for one element.
-    pub fn new_with_alloc(mut number_of_elements: usize) -> OwningPointer<T> {
+    pub fn new_with_alloc(
+        mut number_of_elements: usize,
+    ) -> Result<OwningPointer<T>, AllocationError> {
         if number_of_elements == 0 {
             number_of_elements = 1;
         }
 
-        let layout = unsafe {
-            Layout::from_size_align_unchecked(
-                core::mem::size_of::<T>() * number_of_elements,
-                core::mem::align_of::<T>(),
-            )
-        };
+        let size = core::mem::size_of::<T>()
+            .checked_mul(number_of_elements)
+            .ok_or(AllocationError::SizeTooLarge)?;
 
-        Self {
+        let layout = Layout::from_size_align(size, core::mem::align_of::<T>())
+            .map_err(|_| AllocationError::SizeTooLarge)?;
+
+        Ok(Self {
             ptr: unsafe { alloc(layout) } as *mut T,
             layout,
-        }
+        })
     }
 }
 
 impl<T: Debug> Drop for OwningPointer<T> {
     fn drop(&mut self) {
         unsafe { dealloc(self.ptr.cast(), self.layout) }
-    }
-}
-
-impl<T: Debug> Clone for OwningPointer<T> {
-    fn clone(&self) -> Self {
-        Self {
-            ptr: self.ptr,
-            layout: self.layout,
-        }
     }
 }
 

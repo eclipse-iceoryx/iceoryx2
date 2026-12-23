@@ -71,7 +71,7 @@
 //! let new_value = Foo { bar: 4, baz: 6 };
 //!
 //! const SIZE: usize = RelocatableByteAtomic::<Foo>::const_memory_size();
-//! let allocator = Allocator::new();
+//! let allocator = unsafe { Allocator::new() };
 //! unsafe {
 //!     let mut wrapper = RelocatableByteAtomic::new_uninit();
 //!     wrapper

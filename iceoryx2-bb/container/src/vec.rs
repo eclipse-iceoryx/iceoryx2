@@ -221,8 +221,12 @@ impl<T, Ptr: PointerFamily> MetaVec<T, Ptr> {
 impl<T> Vec<T> {
     /// Creates a new [`Vec`] with the provided capacity
     pub fn new(capacity: usize) -> Self {
+        let Ok(data_ptr) = OwningPointer::<MaybeUninit<T>>::new_with_alloc(capacity) else {
+            fatal_panic!("Error while obtaining the OwningPointer in Vec.");
+        };
+
         Self {
-            data_ptr: OwningPointer::<MaybeUninit<T>>::new_with_alloc(capacity),
+            data_ptr,
             capacity,
             len: 0,
             _phantom_data: PhantomData,

@@ -222,10 +222,12 @@ impl ShmAllocator for BumpAllocator {
         _config: &Self::Configuration,
     ) -> Self {
         Self {
-            allocator: iceoryx2_bb_memory::bump_allocator::BumpAllocator::new(
-                unsafe { NonNull::new_unchecked(managed_memory.as_ptr() as *mut u8) },
-                managed_memory.len(),
-            ),
+            allocator: unsafe {
+                iceoryx2_bb_memory::bump_allocator::BumpAllocator::new(
+                    NonNull::new_unchecked(managed_memory.as_ptr() as *mut u8),
+                    managed_memory.len(),
+                )
+            },
             base_address: (managed_memory.as_ptr() as *mut u8) as usize,
             max_supported_alignment_by_memory,
         }

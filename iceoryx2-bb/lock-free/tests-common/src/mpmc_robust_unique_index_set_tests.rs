@@ -511,10 +511,12 @@ pub fn recover_returns_unlocked_when_the_set_is_locked_while_the_predicate_runs(
 #[test]
 pub fn acquire_and_release_works_with_relocatable_variant() {
     let memory = [0u8; RobustUniqueIndexSet::const_memory_size(CAPACITY)];
-    let allocator = BumpAllocator::new(
-        NonNull::<u8>::from_ref(&memory[0]),
-        RobustUniqueIndexSet::const_memory_size(CAPACITY),
-    );
+    let allocator = unsafe {
+        BumpAllocator::new(
+            NonNull::<u8>::from_ref(&memory[0]),
+            RobustUniqueIndexSet::const_memory_size(CAPACITY),
+        )
+    };
     let mut sut = unsafe { RobustUniqueIndexSet::new_uninit(CAPACITY) };
     unsafe { assert_that!(sut.init(&allocator), is_ok) };
 
@@ -656,7 +658,7 @@ pub fn concurrent_release_of_the_last_indices_locks_the_set_once() {
 #[test]
 pub fn relocatable_variant_panics_when_initialized_twice() {
     let memory = [0u8; RobustUniqueIndexSet::const_memory_size(CAPACITY)];
-    let allocator = BumpAllocator::new(NonNull::<u8>::from_ref(&memory[0]), CAPACITY);
+    let allocator = unsafe { BumpAllocator::new(NonNull::<u8>::from_ref(&memory[0]), CAPACITY) };
     let mut sut = unsafe { RobustUniqueIndexSet::new_uninit(CAPACITY) };
     unsafe { assert_that!(sut.init(&allocator), is_ok) };
 
