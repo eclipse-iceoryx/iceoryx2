@@ -228,7 +228,12 @@ pub mod details {
                 "This should never happen. Out of bounds access with index {id}."
             );
 
-            unsafe { &(*self.data_ptr.as_ptr().add(id)) }.fetch_add(1, Ordering::Relaxed) as _
+            //////////////////////////////////////
+            // SYNC POINT enforce order of:
+            //   1. counter
+            //   2. SeqCst operations of the caller that follow, see reset_all()
+            //////////////////////////////////////
+            unsafe { &(*self.data_ptr.as_ptr().add(id)) }.fetch_add(1, Ordering::SeqCst) as _
         }
 
         /// Reset every bit in the [`CountingBitSet`] and call the provided callback for every bit
@@ -237,8 +242,12 @@ pub mod details {
             self.verify_init("reset_all()");
 
             for bit in 0..self.capacity {
-                let count =
-                    unsafe { (*self.data_ptr.as_ptr().add(bit)).swap(0, Ordering::Relaxed) };
+                //////////////////////////////////////
+                // SYNC POINT enforce order of:
+                //   1. SeqCst operations of the caller that precede, see set()
+                //   2. counter
+                //////////////////////////////////////
+                let count = unsafe { (*self.data_ptr.as_ptr().add(bit)).swap(0, Ordering::SeqCst) };
                 if count == 0 {
                     continue;
                 }
