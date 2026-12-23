@@ -285,7 +285,7 @@ pub trait String:
 
     /// Removes a character at the provided index and returns it.
     fn remove(&mut self, idx: usize) -> Option<u8> {
-        if self.len() < idx {
+        if self.len() <= idx {
             return None;
         }
 
@@ -297,20 +297,28 @@ pub trait String:
     }
 
     /// Removes a range beginning from idx.
-    fn remove_range(&mut self, idx: usize, len: usize) -> bool {
-        if self.len() < idx + len {
+    fn remove_range(&mut self, idx: usize, range_len: usize) -> bool {
+        let Some(idx_range_end) = idx.checked_add(range_len) else {
+            return false;
+        };
+
+        if self.len() < idx_range_end {
             return false;
         }
 
-        if self.len() != idx + len {
+        if self.len() != idx_range_end {
             let data = unsafe { self.data_mut() };
             let ptr = data.as_mut_ptr();
             unsafe {
-                core::ptr::copy(ptr.add(idx + len), ptr.add(idx), self.len() - (idx + len));
+                core::ptr::copy(
+                    ptr.add(idx_range_end),
+                    ptr.add(idx),
+                    self.len() - (idx_range_end),
+                );
             }
         }
 
-        let new_len = self.len() - len;
+        let new_len = self.len() - range_len;
         unsafe { self.data_mut()[new_len].write(0) };
         unsafe { self.set_len(new_len as u64) };
 

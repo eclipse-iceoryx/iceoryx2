@@ -17,6 +17,7 @@ use iceoryx2_bb_container::vector::polymorphic_vec::*;
 use iceoryx2_bb_elementary_traits::allocator::AllocationError;
 use iceoryx2_bb_testing::lifetime_tracker::LifetimeTracker;
 use iceoryx2_bb_testing::{allocator::Allocator, assert_that};
+use iceoryx2_bb_testing_macros::requires_std;
 use iceoryx2_bb_testing_macros::test;
 
 const SUT_CAPACITY: usize = 10;
@@ -146,4 +147,36 @@ pub fn from_fn_initializes_vector() {
     for n in 0..SUT_CAPACITY {
         assert_that!(sut[n].value, eq n);
     }
+}
+
+#[test]
+#[requires_std]
+pub fn panic_in_elements_drop_does_not_cause_double_free() {
+    use iceoryx2_bb_concurrency::atomic::{AtomicBool, Ordering};
+
+    static DROPPED: AtomicBool = AtomicBool::new(false);
+    enum Elem {
+        PanicsOnce,
+        Owned(Box<u32>),
+    }
+    impl Drop for Elem {
+        fn drop(&mut self) {
+            if let Elem::PanicsOnce = self
+                && !DROPPED.swap(true, Ordering::SeqCst)
+            {
+                std::panic!("elem dropped");
+            }
+        }
+    }
+
+    let allocator = Allocator::new();
+    const SUT_CAPACITY: usize = 10;
+    let mut sut = PolymorphicVec::<Elem, Allocator>::new(&allocator, SUT_CAPACITY).unwrap();
+    assert_that!(sut.push(Elem::Owned(Box::new(4532))), is_ok);
+    assert_that!(sut.push(Elem::PanicsOnce), is_ok);
+    assert_that!(sut.push(Elem::Owned(Box::new(2315))), is_ok);
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        sut.truncate(0);
+    }));
+    assert_that!(sut.len(), eq 1);
 }
