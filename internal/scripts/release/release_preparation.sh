@@ -284,6 +284,8 @@ if [[ ${SELECTION} == ${YES} ]]; then
         cargo build --all-targets --workspace
         cd ../ros2
         cargo build --all-targets --workspace || true
+        cd ../ros2-protocol
+        cargo build --all-targets --workspace
         cd ../..
 
         echo -e ""

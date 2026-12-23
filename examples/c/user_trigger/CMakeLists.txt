@@ -13,7 +13,7 @@
 cmake_minimum_required(VERSION 3.22)
 project(example_c_user_trigger LANGUAGES C)
 
-find_package(iceoryx2-c 0.10.999 REQUIRED)
+find_package(iceoryx2-c 0.11.0 REQUIRED)
 
 add_executable(example_c_user_trigger src/user_trigger.c)
 target_link_libraries(example_c_user_trigger iceoryx2-c::static-lib)
