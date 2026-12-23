@@ -22,6 +22,7 @@
     conflicts when merging.
 -->
 
+* [#2386](https://github.com/eclipse-iceoryx/iceoryx2/issues/2386) Return from `Listener::timed_wait` when the timeout is below one microsecond
 * [#2390](https://github.com/eclipse-iceoryx/iceoryx2/issues/2390) Wake up a `WaitSet` without a heap allocation
 
 ### Refactoring

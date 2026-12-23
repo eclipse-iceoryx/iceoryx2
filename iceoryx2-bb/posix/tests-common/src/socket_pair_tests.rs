@@ -436,3 +436,35 @@ pub fn multiple_duplicated_sockets_can_send() {
     assert_that!(result.unwrap(), eq send_data_3.len());
     assert_that!(send_data_3, eq received_data);
 }
+
+#[test]
+pub fn timed_receive_with_timeout_below_one_microsecond_returns() {
+    let _watchdog = Watchdog::new();
+
+    let (sut_lhs, sut_rhs) = StreamingSocket::create_pair().unwrap();
+    let mut received_data = vec![0; 1];
+
+    for timeout in [Duration::ZERO, Duration::from_nanos(1)] {
+        assert_that!(sut_lhs.timed_receive(&mut received_data, timeout), eq Ok(0));
+    }
+
+    sut_rhs.try_send(&[55]).unwrap();
+    assert_that!(sut_lhs.timed_receive(&mut received_data, Duration::ZERO), eq Ok(1));
+    assert_that!(received_data, eq vec![55]);
+}
+
+#[test]
+pub fn timed_send_with_timeout_below_one_microsecond_returns() {
+    let _watchdog = Watchdog::new();
+
+    let (sut_lhs, _sut_rhs) = StreamingSocket::create_pair().unwrap();
+    let send_data = vec![55; 128];
+
+    assert_that!(sut_lhs.timed_send(&send_data, Duration::ZERO), eq Ok(send_data.len()));
+    assert_that!(sut_lhs.blocking_send(&send_data), eq Ok(send_data.len()));
+    while sut_lhs.try_send(&send_data).unwrap() == send_data.len() {}
+
+    for timeout in [Duration::ZERO, Duration::from_nanos(1)] {
+        assert_that!(sut_lhs.timed_send(&send_data, timeout), eq Ok(0));
+    }
+}

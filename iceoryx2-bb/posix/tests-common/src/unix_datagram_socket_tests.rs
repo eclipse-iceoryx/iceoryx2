@@ -14,6 +14,7 @@ use alloc::string::String;
 use alloc::string::ToString;
 use alloc::vec;
 use alloc::vec::Vec;
+use core::time::Duration;
 
 use iceoryx2_bb_concurrency::atomic::{AtomicBool, Ordering};
 use iceoryx2_bb_elementary_traits::testing::abandonable::Abandonable;
@@ -220,6 +221,53 @@ fn timed_receive_blocks_at_least_for_timeout() {
     .expect("failed to spawn thread");
 
     assert_that!(start.elapsed().expect("failed to get elapsed time"), time_at_least TIMEOUT);
+}
+
+#[test]
+pub fn timed_receive_and_peek_with_timeout_below_one_microsecond_return() {
+    let _watchdog = Watchdog::new();
+
+    create_test_directory();
+    let socket_name = generate_file_path();
+    let sut_receiver = UnixDatagramReceiverBuilder::new(&socket_name)
+        .permission(Permission::OWNER_READ_WRITE)
+        .creation_mode(CreationMode::PurgeAndCreate)
+        .create()
+        .unwrap();
+    let mut data = [0u8; 1];
+
+    for timeout in [Duration::ZERO, Duration::from_nanos(1)] {
+        assert_that!(sut_receiver.timed_receive(&mut data, timeout), eq Ok(0));
+        assert_that!(sut_receiver.timed_peek(&mut data, timeout), eq Ok(0));
+    }
+
+    let sut_sender = UnixDatagramSenderBuilder::new(&socket_name)
+        .create()
+        .unwrap();
+    sut_sender.try_send(&[55]).unwrap();
+    assert_that!(sut_receiver.timed_peek(&mut data, Duration::ZERO), eq Ok(1));
+    assert_that!(sut_receiver.timed_receive(&mut data, Duration::ZERO), eq Ok(1));
+    assert_that!(data, eq[55]);
+}
+
+#[test]
+pub fn timed_receive_msg_with_timeout_below_one_microsecond_returns() {
+    test_requires!(POSIX_SUPPORT_UNIX_DATAGRAM_SOCKETS_ANCILLARY_DATA);
+    let _watchdog = Watchdog::new();
+
+    create_test_directory();
+    let socket_name = generate_file_path();
+    let sut_receiver = UnixDatagramReceiverBuilder::new(&socket_name)
+        .permission(Permission::OWNER_READ_WRITE)
+        .creation_mode(CreationMode::PurgeAndCreate)
+        .create()
+        .unwrap();
+    let mut buffer = SocketAncillaryBuffer::new();
+    let mut msg = SocketAncillary::new(&mut buffer);
+
+    for timeout in [Duration::ZERO, Duration::from_nanos(1)] {
+        assert_that!(sut_receiver.timed_receive_msg(&mut msg, timeout), eq Ok(false));
+    }
 }
 
 #[test]

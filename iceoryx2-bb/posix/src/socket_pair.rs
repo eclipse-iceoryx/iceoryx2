@@ -397,6 +397,10 @@ impl StreamingSocket {
         buffer: &[u8],
         timeout: Duration,
     ) -> Result<usize, StreamingSocketPairSendError> {
+        if timeout.is_zero() {
+            return self.try_send(buffer);
+        }
+
         let msg = "Unable to send message with a timeout";
         fail!(from self, when self.set_non_blocking(false),
             "{msg} ({timeout:?}) since the socket could not be set into blocking mode");
@@ -465,6 +469,10 @@ impl StreamingSocket {
         buf: &mut [u8],
         timeout: Duration,
     ) -> Result<usize, StreamingSocketPairReceiveError> {
+        if timeout.is_zero() {
+            return self.try_receive(buf);
+        }
+
         let msg = "Unable to receive message with a timeout";
         fail!(from self, when self.set_non_blocking(false),
             "{msg} ({timeout:?}) since the socket could not be set into blocking mode");

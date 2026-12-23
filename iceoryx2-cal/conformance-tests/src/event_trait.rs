@@ -557,6 +557,33 @@ pub mod event_trait {
         assert_that!(start.elapsed().unwrap(), time_at_least TIMEOUT);
     }
 
+    #[conformance_test]
+    pub fn timed_wait_with_timeout_below_one_microsecond_returns<
+        Sut: Event,
+        C: Clock<Sut> + 'static,
+        Factory: ClockFactory<Sut, C>,
+    >() {
+        let _watchdog = Watchdog::new();
+        let name = generate_file_path().file_name();
+        let config = generate_isolated_config::<Sut::Configuration>();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
+
+        let sut_listener = Sut::ListenerBuilder::new(&name)
+            .config(&config)
+            .create(clock)
+            .unwrap();
+        let _sut_notifier = Sut::NotifierBuilder::new(&name)
+            .config(&config)
+            .open()
+            .unwrap();
+
+        for timeout in [Duration::ZERO, Duration::from_nanos(1)] {
+            let result = sut_listener.timed_wait(&mut |_| {}, timeout).unwrap();
+            assert_that!(result, eq 0);
+        }
+    }
+
     fn wait_blocks_until_notification_arrives<
         Sut: Event,
         C: Clock<Sut> + 'static,
