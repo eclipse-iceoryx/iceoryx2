@@ -23,12 +23,17 @@ use iceoryx2::node::{CleanupState, NodeState};
 use iceoryx2::prelude::*;
 use iceoryx2::testing::*;
 use iceoryx2_bb_elementary_traits::testing::abandonable::Abandonable;
+use iceoryx2_bb_posix::permission::Permission;
+use iceoryx2_bb_posix::shared_memory::{CreationMode, SharedMemoryBuilder};
 use iceoryx2_bb_posix::unique_system_id::UniqueSystemId;
 use iceoryx2_bb_testing::{assert_that, test_fail, test_requires};
 use iceoryx2_bb_testing_macros::conformance_test;
 use iceoryx2_bb_testing_macros::conformance_tests;
 use iceoryx2_cal::dynamic_storage::DynamicStorage;
-use iceoryx2_cal::static_storage::StaticStorage;
+use iceoryx2_cal::named_concept::{
+    NamedConceptBuilder, NamedConceptConfiguration, NamedConceptMgmt,
+};
+use iceoryx2_cal::static_storage::{StaticStorage, StaticStorageBuilder};
 
 #[allow(clippy::module_inception)]
 #[conformance_tests]
@@ -1044,6 +1049,84 @@ pub mod node_death {
                 assert_that!(does_port_tag_exist::<S>(tag.0, &tag.1, &tag.2).unwrap(), eq false);
             }
         }
+    }
+
+    #[conformance_test]
+    pub fn dead_node_can_be_cleaned_up_after_removing_it_from_a_service_failed<
+        S: iceoryx2::service::Service,
+    >() {
+        let test = Test::<S>::new();
+        let good_node = test.create_node();
+        let sut = test.create_node();
+        let node_id = *sut.id();
+
+        let service_hash =
+            generate_service_hash::<S>(&generate_service_name(), MessagingPattern::Event);
+        create_service_tag(&sut, &service_hash)
+            .unwrap()
+            .unwrap()
+            .release_ownership();
+        let unreadable_static_config =
+            <S::StaticStorage as StaticStorage>::Builder::new(&static_config_name(&service_hash))
+                .config(&static_config_storage_config::<S>(test.config()))
+                .create(b"not a static config")
+                .unwrap();
+
+        sut.abandon();
+
+        assert_that!(good_node.try_cleanup_dead_nodes(), eq CleanupState { cleanups: 0, failed_cleanups: 1 });
+        assert_that!(matches!(get_node_state::<S>(&node_id, test.config()).unwrap(), Some(NodeState::Dead(_))), eq true);
+        assert_that!(test.number_of_nodes(), eq 2);
+
+        drop(unreadable_static_config);
+
+        assert_that!(good_node.try_cleanup_dead_nodes(), eq CleanupState { cleanups: 1, failed_cleanups: 0 });
+        assert_that!(test.number_of_nodes(), eq 1);
+        assert_that!(does_service_tag_exist::<S>(&service_hash, test.config(), &node_id).unwrap(), eq false);
+        assert_that!(do_stale_node_resources_exist::<S>(test.config(), node_id), eq false);
+    }
+
+    #[conformance_test]
+    pub fn dead_node_can_be_cleaned_up_after_removing_its_port_resources_failed<
+        S: iceoryx2::service::Service,
+    >() {
+        let test = Test::<S>::new();
+        let good_node = test.create_node();
+        let sut = test.create_node();
+        let node_id = *sut.id();
+
+        let port_id = UniqueSystemId::new().unwrap().value();
+        create_port_tag(&sut, port_id).unwrap().release_ownership();
+        let connection_name = connection_name(port_id, 0);
+        let connection_config = connection_config::<S>(test.config());
+        let mut connection_with_wrong_version =
+            SharedMemoryBuilder::new(&connection_config.path_for(&connection_name).file_name())
+                .creation_mode(CreationMode::CreateExclusive)
+                .size(4096)
+                .permission(Permission::OWNER_ALL)
+                .create()
+                .unwrap();
+        connection_with_wrong_version.as_mut_slice().fill(0xff);
+        test_requires!(
+            <S::Connection as NamedConceptMgmt>::does_exist_cfg(
+                &connection_name,
+                &connection_config
+            )
+            .unwrap()
+        );
+
+        sut.abandon();
+
+        assert_that!(good_node.try_cleanup_dead_nodes(), eq CleanupState { cleanups: 0, failed_cleanups: 1 });
+        assert_that!(matches!(get_node_state::<S>(&node_id, test.config()).unwrap(), Some(NodeState::Dead(_))), eq true);
+        assert_that!(test.number_of_nodes(), eq 2);
+
+        drop(connection_with_wrong_version);
+
+        assert_that!(good_node.try_cleanup_dead_nodes(), eq CleanupState { cleanups: 1, failed_cleanups: 0 });
+        assert_that!(test.number_of_nodes(), eq 1);
+        assert_that!(does_port_tag_exist::<S>(port_id, test.config(), &node_id).unwrap(), eq false);
+        assert_that!(do_stale_node_resources_exist::<S>(test.config(), node_id), eq false);
     }
 
     #[conformance_test]
