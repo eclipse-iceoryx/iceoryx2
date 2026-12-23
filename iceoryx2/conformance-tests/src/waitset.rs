@@ -210,6 +210,46 @@ pub mod waitset {
     }
 
     #[conformance_test]
+    pub fn wait_and_process_once_can_be_called_in_callback<S: Service>()
+    where
+        <S::Event as Event>::Listener: SynchronousMultiplexing,
+    {
+        const NUMBER_OF_LISTENERS: usize = 2;
+        let test = Test::<S>::new();
+        let node = test.create_node();
+        let sut = node.waitset_builder().create().unwrap();
+
+        let (listener_1, notifier_1) = create_event::<S>(&node);
+        let (listener_2, notifier_2) = create_event::<S>(&node);
+        let guard_1 = sut.attach_notification(&listener_1).unwrap();
+        let guard_2 = sut.attach_notification(&listener_2).unwrap();
+        notifier_1.notify().unwrap();
+        notifier_2.notify().unwrap();
+
+        let mut outer_events = vec![];
+        sut.wait_and_process_once(|attachment_id| {
+            let mut nested_events = vec![];
+            sut.wait_and_process_once(|attachment_id| {
+                nested_events.push(attachment_id);
+                CallbackProgression::Continue
+            })
+            .unwrap();
+
+            assert_that!(nested_events, len NUMBER_OF_LISTENERS);
+            assert_that!(nested_events, contains WaitSetAttachmentId::from_guard(&guard_1));
+            assert_that!(nested_events, contains WaitSetAttachmentId::from_guard(&guard_2));
+
+            outer_events.push(attachment_id);
+            CallbackProgression::Continue
+        })
+        .unwrap();
+
+        assert_that!(outer_events, len NUMBER_OF_LISTENERS);
+        assert_that!(outer_events, contains WaitSetAttachmentId::from_guard(&guard_1));
+        assert_that!(outer_events, contains WaitSetAttachmentId::from_guard(&guard_2));
+    }
+
+    #[conformance_test]
     pub fn wait_and_process_once_with_tick_interval_blocks_for_at_least_timeout<S: Service>()
     where
         <S::Event as Event>::Listener: SynchronousMultiplexing,
