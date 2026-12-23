@@ -15,7 +15,7 @@ can follow this abbreviated guide, and ensure the following is present in your
 `MODULE.bazel` or `MODULE` file:
 
 ```bazel
-bazel_dep(name = "iceoryx2", version = "0.11.0")
+bazel_dep(name = "iceoryx2", version = "0.11.999")
 bazel_dep(name = "rules_rs", version = "0.0.112")
 bazel_dep(name = "llvm", version = "0.8.18")
 

@@ -28,25 +28,25 @@ keywords = [
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/eclipse-iceoryx/iceoryx2"
 rust-version = "1.89"
-version = "0.11.0"
+version = "0.11.999"
 
 [workspace.dependencies]
-iceoryx2 = { version = "0.11.0", path = "../../iceoryx2/", features = ["std"] }
-iceoryx2-bb-concurrency = { version = "0.11.0", path = "../../iceoryx2-bb/concurrency/", features = ["std"] }
-iceoryx2-bb-flatbuffers = { version = "0.11.0", path = "../../iceoryx2-bb/flatbuffers/", features = ["std"] }
-iceoryx2-bb-flatbuffers-dev-support = { version = "0.11.0", path = "../../iceoryx2-bb/flatbuffers-dev-support/" }
-iceoryx2-bb-testing = { version = "0.11.0", path = "../../iceoryx2-bb/testing/", features = ["std"] }
-iceoryx2-cli = { version = "0.11.0", path = "../../iceoryx2-cli/" }
-iceoryx2-integrations-ros2-interop = { version = "0.11.0", path = "interop" }
-iceoryx2-integrations-ros2-link-adapter = { version = "0.11.0", path = "link-adapter" }
-iceoryx2-integrations-ros2-link-translator-flatbuffer = { version = "0.11.0", path = "link-translator-flatbuffer" }
-iceoryx2-log = { version = "0.11.0", path = "../../iceoryx2-log/log/", features = ["std"] }
-iceoryx2-link-gateway = { version = "0.11.0", path = "../../iceoryx2-link/gateway", features = ["std"] }
-iceoryx2-link = { version = "0.11.0", path = "../../iceoryx2-link/link", features = ["std"] }
-iceoryx2-bb-testing-macros = { version = "0.11.0", path = "../../iceoryx2-bb/testing-macros/", features = ["std"] }
-iceoryx2-link-conformance-tests = { version = "0.11.0", path = "../../iceoryx2-link/conformance-tests", features = ["std"] }
-iceoryx2-link-adapter = { version = "0.11.0", path = "../../iceoryx2-link/adapter", features = ["std"] }
-iceoryx2-link-backend = { version = "0.11.0", path = "../../iceoryx2-link/backend", features = ["std"] }
+iceoryx2 = { version = "0.11.999", path = "../../iceoryx2/", features = ["std"] }
+iceoryx2-bb-concurrency = { version = "0.11.999", path = "../../iceoryx2-bb/concurrency/", features = ["std"] }
+iceoryx2-bb-flatbuffers = { version = "0.11.999", path = "../../iceoryx2-bb/flatbuffers/", features = ["std"] }
+iceoryx2-bb-flatbuffers-dev-support = { version = "0.11.999", path = "../../iceoryx2-bb/flatbuffers-dev-support/" }
+iceoryx2-bb-testing = { version = "0.11.999", path = "../../iceoryx2-bb/testing/", features = ["std"] }
+iceoryx2-cli = { version = "0.11.999", path = "../../iceoryx2-cli/" }
+iceoryx2-integrations-ros2-interop = { version = "0.11.999", path = "interop" }
+iceoryx2-integrations-ros2-link-adapter = { version = "0.11.999", path = "link-adapter" }
+iceoryx2-integrations-ros2-link-translator-flatbuffer = { version = "0.11.999", path = "link-translator-flatbuffer" }
+iceoryx2-log = { version = "0.11.999", path = "../../iceoryx2-log/log/", features = ["std"] }
+iceoryx2-link-gateway = { version = "0.11.999", path = "../../iceoryx2-link/gateway", features = ["std"] }
+iceoryx2-link = { version = "0.11.999", path = "../../iceoryx2-link/link", features = ["std"] }
+iceoryx2-bb-testing-macros = { version = "0.11.999", path = "../../iceoryx2-bb/testing-macros/", features = ["std"] }
+iceoryx2-link-conformance-tests = { version = "0.11.999", path = "../../iceoryx2-link/conformance-tests", features = ["std"] }
+iceoryx2-link-adapter = { version = "0.11.999", path = "../../iceoryx2-link/adapter", features = ["std"] }
+iceoryx2-link-backend = { version = "0.11.999", path = "../../iceoryx2-link/backend", features = ["std"] }
 
 anyhow = { version = "1.0.105" }
 better-panic = { version = "0.3.0" }
