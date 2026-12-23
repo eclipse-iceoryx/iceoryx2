@@ -49,3 +49,30 @@ def test_get_set_item_raises_exception_when_out_of_bounds() -> None:
 
     with pytest.raises(IndexError):
         sut[-1] = ctypes.c_uint8(7)
+
+
+def test_slice_is_writable_by_default() -> None:
+    data = (ctypes.c_uint8 * 2)(1, 2)
+
+    sut = iox2.Slice[ctypes.c_uint8](ctypes.addressof(data), 2, ctypes.c_uint8)
+    sut[0] = 3
+    sut.as_memory_view().cast("B")[1] = 4
+
+    assert not sut.as_memory_view().readonly
+    assert list(data) == [3, 4]
+
+
+def test_read_only_slice_refuses_every_write() -> None:
+    data = (ctypes.c_uint8 * 2)(1, 2)
+
+    sut = iox2.Slice[ctypes.c_uint8](
+        ctypes.addressof(data), 2, ctypes.c_uint8, read_only=True
+    )
+
+    with pytest.raises(TypeError):
+        sut[0] = 3
+    with pytest.raises(TypeError):
+        sut.as_memory_view().cast("B")[0] = 3
+
+    assert sut.as_memory_view().readonly
+    assert list(data) == [1, 2]
