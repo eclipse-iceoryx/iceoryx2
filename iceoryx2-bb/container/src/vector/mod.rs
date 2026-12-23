@@ -290,11 +290,9 @@ pub trait Vector<T>: Deref<Target = [T]> + DerefMut + internal::VectorView<T> {
         }
 
         for idx in (new_len..len).rev() {
-            unsafe {
-                self.set_len(idx as u64);
-                let elem = self.data_mut().as_mut_ptr().add(idx);
-                (*elem).assume_init_drop();
-            }
+            unsafe { self.set_len(idx as u64) };
+            let elem = unsafe { self.data_mut().as_mut_ptr().add(idx) };
+            unsafe { (*elem).assume_init_drop() };
         }
     }
 }
