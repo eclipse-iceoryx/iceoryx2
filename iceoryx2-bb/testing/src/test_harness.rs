@@ -137,7 +137,7 @@ macro_rules! test_harness {
             run_tests()
         }
 
-        #[cfg(any(target_os = "linux", target_os = "nto"))]
+        #[cfg(any(target_os = "linux", target_os = "nto", target_os = "qnx"))]
         #[panic_handler]
         fn panic(info: &core::panic::PanicInfo) -> ! {
             $crate::internal::coutln!("");
@@ -152,7 +152,7 @@ macro_rules! test_harness {
             }
         }
 
-        #[cfg(not(any(target_os = "linux", target_os = "nto")))]
+        #[cfg(not(any(target_os = "linux", target_os = "nto", target_os = "qnx")))]
         #[panic_handler]
         fn panic(_info: &core::panic::PanicInfo) -> ! {
             loop {}

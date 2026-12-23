@@ -129,7 +129,7 @@ impl From<*mut sigevent> for native_sigevent {
 pub type sem_t = crate::internal::sem_t;
 
 // For qnx710 this is implemented by pthread_mutex_t as both are alias to same type.
-#[cfg(target_env = "nto80")]
+#[cfg(any(target_env = "nto80", target_os = "qnx"))]
 impl MemZeroedStruct for sem_t {}
 
 pub type flock = crate::internal::flock;

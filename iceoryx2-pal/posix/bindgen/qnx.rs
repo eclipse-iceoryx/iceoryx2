@@ -11,15 +11,51 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 extern crate bindgen;
+extern crate cc;
 
 use std::env;
+
+/// Must match the 'FD_SETSIZE' defined for QNX in 'src/c/posix.h', which the
+/// generated bindings use. 'socket_macros.c' does not include that header.
+const FD_SETSIZE: &str = "1024";
 
 pub fn configure_cargo() {
     println!("cargo:rustc-link-lib=socket");
 }
 
+/// Without this, the 'cc' crate does not know a C compiler for the QNX
+/// targets and silently compiles 'socket_macros.c' with the host compiler.
+/// The resulting object file has the host architecture and the final link
+/// fails as soon as one of the socket macro helpers is used. An explicit
+/// 'CC_<target>' or 'CC' environment variable still takes precedence.
+pub fn configure_c_compiler(build: &mut cc::Build) {
+    build.define("FD_SETSIZE", FD_SETSIZE);
+
+    let target = env::var("TARGET").unwrap();
+    let target_underscore = target.replace('-', "_");
+    if env::var(format!("CC_{target}")).is_ok()
+        || env::var(format!("CC_{target_underscore}")).is_ok()
+        || env::var("TARGET_CC").is_ok()
+        || env::var("CC").is_ok()
+    {
+        return;
+    }
+
+    let variant = match env::var("CARGO_CFG_TARGET_ARCH").unwrap().as_str() {
+        "aarch64" => "gcc_ntoaarch64le",
+        "x86_64" => "gcc_ntox86_64",
+        arch => panic!("Unsupported QNX target architecture: {arch}"),
+    };
+    build.compiler("qcc");
+    build.flag(format!("-V{variant}"));
+}
+
 pub fn configure_builder(builder: bindgen::Builder) -> bindgen::Builder {
     let target_arch = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap();
+    // The QNX 7.1 targets (target_os = "nto") and the QNX 8.0 'nto-qnx800'
+    // targets of older Rust versions carry the version in 'target_env'
+    // ("nto71", "nto80"). The QNX 8.0 targets of current Rust
+    // (target_os = "qnx", for example 'aarch64-unknown-qnx') have no 'target_env'.
     let target_env = std::env::var("CARGO_CFG_TARGET_ENV").unwrap();
 
     let mut builder = builder;
@@ -46,8 +82,12 @@ pub fn configure_builder(builder: bindgen::Builder) -> bindgen::Builder {
             compiler_args.push("-D__GNUC_MINOR__=3");
             compiler_args.push("-D__GNUC_PATCHLEVEL__=0");
         }
-        "nto80" => {
-            let target_triple = std::env::var("TARGET").unwrap().replace("qnx800", "800");
+        "nto80" | "" => {
+            let target_triple = if target_env.is_empty() {
+                format!("{target_arch}-unknown-nto-800")
+            } else {
+                std::env::var("TARGET").unwrap().replace("qnx800", "800")
+            };
             target_triple_flag = format!("--target={}", target_triple);
             compiler_args.push(&target_triple_flag);
             compiler_args.push("-D__QNX__=800");
@@ -57,7 +97,7 @@ pub fn configure_builder(builder: bindgen::Builder) -> bindgen::Builder {
         }
         _ => {
             panic!(
-                "Unsupported QNX target environment: {target_env}. Only nto71 and nto80 are supported.",
+                "Unsupported QNX target environment: {target_env}. Only nto71, nto80 and the QNX 8.0 targets without target_env are supported.",
             );
         }
     }

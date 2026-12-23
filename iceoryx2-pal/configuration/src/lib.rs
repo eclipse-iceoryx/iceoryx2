@@ -27,7 +27,11 @@ pub(crate) mod internal {
 
 #[cfg(not(configuration_override))]
 pub(crate) mod internal {
-    #[cfg(all(not(target_os = "windows"), not(target_os = "nto")))]
+    #[cfg(all(
+        not(target_os = "windows"),
+        not(target_os = "nto"),
+        not(target_os = "qnx")
+    ))]
     pub mod settings {
         pub const GLOBAL_CONFIG_PATH: &[u8] = b"/etc";
         pub const USER_CONFIG_PATH: &[u8] = b".config";
@@ -48,12 +52,14 @@ pub(crate) mod internal {
         pub const AT_LEAST_TIMING_VARIANCE: f32 = 1.0;
     }
 
-    #[cfg(target_os = "nto")]
+    #[cfg(any(target_os = "nto", target_os = "qnx"))]
     pub mod settings {
         pub const GLOBAL_CONFIG_PATH: &[u8] = b"/etc";
         pub const USER_CONFIG_PATH: &[u8] = b".config";
-        pub const TEMP_DIRECTORY: &[u8] = b"/data/iceoryx2/tmp/";
-        pub const TEST_DIRECTORY: &[u8] = b"/data/iceoryx2/tests/";
+        pub const TEMP_DIRECTORY: &[u8] = b"/data/iox2/tmp/";
+        // kept short: QNX allows only 103 characters for a unix domain socket
+        // path and the tests generate socket names of about 84 characters
+        pub const TEST_DIRECTORY: &[u8] = b"/data/iox2/test/";
         pub const SHARED_MEMORY_DIRECTORY: &[u8] = b"/dev/shmem/";
         pub const PATH_SEPARATOR: u8 = b'/';
         pub const ROOT: &[u8] = b"/";
