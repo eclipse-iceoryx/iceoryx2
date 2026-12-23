@@ -22,7 +22,7 @@
     conflicts when merging.
 -->
 
-* [#1](https://github.com/eclipse-iceoryx/iceoryx2/issues/1) Example text
+* [#2390](https://github.com/eclipse-iceoryx/iceoryx2/issues/2390) Wake up a `WaitSet` without a heap allocation
 
 ### Refactoring
 
