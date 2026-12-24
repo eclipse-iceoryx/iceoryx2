@@ -10,9 +10,11 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+//! Contains the [`Recorder`] to write captured payload into a file.
+//!
 //! ## Example
 //!
-//! The individual types used by [`ServiceTypes`](crate::recorder::ServiceTypes) can be acquired
+//! The individual types used by [`ServiceTypes`] can be acquired
 //! from the [`StaticConfig`](iceoryx2::service::static_config::StaticConfig) of a
 //! [`Service`](iceoryx2::service::Service). For publish subscribe one can call for instance
 //! [`publish_subscribe::StaticConfig::message_type_details()`](iceoryx2::service::static_config::publish_subscribe::StaticConfig::message_type_details())

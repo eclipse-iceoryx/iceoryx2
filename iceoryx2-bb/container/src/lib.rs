@@ -95,16 +95,11 @@
 
 extern crate alloc;
 
-/// A queue similar to [`alloc::collections::vec_deque::VecDeque`]
 pub mod queue;
-/// A container with persistent unique keys to access values.
 pub mod slotmap;
-/// Extends the [StaticString](crate::string::StaticString) so that custom string types with a semantic
-/// ruleset on their content can be realized.
 #[macro_use]
 pub mod semantic_string;
 
-/// A container to store key-value pairs.
 pub mod flatmap;
 
 /// A trait that defines the interface of a string and several string variants.
@@ -119,5 +114,4 @@ pub(crate) mod vec;
 /// A trait that defines the interface of a vector and several vector variants.
 pub mod vector;
 
-/// A wrapper that provides byte-wise atomic read and write accesses on the inner type.
 pub mod byte_atomic;
