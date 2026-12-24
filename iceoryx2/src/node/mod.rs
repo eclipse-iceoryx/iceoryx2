@@ -642,6 +642,24 @@ impl<Service: service::Service> DeadNodeView<Service> {
         let cleaner = fail!(from id, when Self::acquire_cleaner_lock(&monitor_name, config),
                         "{} since the monitor cleaner lock could not be acquired.", msg);
 
+        match Self::remove_all_resources_and_node(id, config) {
+            Ok(()) => {
+                drop(cleaner);
+                Ok(())
+            }
+            Err(e) => {
+                cleaner.abandon();
+                Err(e)
+            }
+        }
+    }
+
+    fn remove_all_resources_and_node(
+        id: &UniqueNodeId,
+        config: &Config,
+    ) -> Result<(), NodeCleanupFailure> {
+        let msg = "Unable to remove stale resources";
+
         let mut cleanup_failure = Ok(());
         let remove_node_from_service = |service_hash: &ServiceHash| {
             match Service::__internal_remove_node_from_service(id, service_hash, config) {
@@ -674,12 +692,10 @@ impl<Service: service::Service> DeadNodeView<Service> {
         match Node::<Service>::service_tags(config, id, remove_node_from_service) {
             Ok(()) => (),
             Err(NodeReadServiceTagsFailure::InsufficientPermissions) => {
-                cleaner.abandon();
                 fail!(from id, with NodeCleanupFailure::InsufficientPermissions,
                     "{} since the service tags could not be read due to insufficient permissions.", msg);
             }
             Err(NodeReadServiceTagsFailure::InternalError) => {
-                cleaner.abandon();
                 fail!(from id, with NodeCleanupFailure::InternalError,
                     "{} since the service tags could not be read due to an internal error.", msg);
             }
@@ -720,12 +736,10 @@ impl<Service: service::Service> DeadNodeView<Service> {
         }) {
             Ok(()) => (),
             Err(NodeReadPortTagsFailure::InsufficientPermissions) => {
-                cleaner.abandon();
                 fail!(from id, with NodeCleanupFailure::InsufficientPermissions,
                     "{} since the port tags could not be read due to insufficient permissions.", msg);
             }
             Err(NodeReadPortTagsFailure::InternalError) => {
-                cleaner.abandon();
                 fail!(from id, with NodeCleanupFailure::InternalError,
                     "{} since the port tags could not be read due to an internal error.", msg);
             }
@@ -733,16 +747,10 @@ impl<Service: service::Service> DeadNodeView<Service> {
 
         cleanup_failure?;
 
-        match remove_node::<Service>(*id, config) {
-            Ok(_) => {
-                drop(cleaner);
-                Ok(())
-            }
-            Err(e) => {
-                cleaner.abandon();
-                fail!(from id, with e, "{} since the node itself could not be removed.", msg);
-            }
-        }
+        fail!(from id, when remove_node::<Service>(*id, config),
+            "{} since the node itself could not be removed.", msg);
+
+        Ok(())
     }
 
     fn acquire_cleaner_lock(
