@@ -195,10 +195,6 @@ impl<'a> Drop for TrackerGuard<'a> {
     fn drop(&mut self) {
         if self.has_ownership.load(Ordering::Relaxed) {
             self.state.remove(self.path);
-        } else if let Some(entry) = self.state.get(self.path)
-            && !entry.owned_by_process
-        {
-            self.state.remove(self.path);
         }
     }
 }
@@ -251,7 +247,7 @@ impl<'a> TrackerGuard<'a> {
                 ProcessState::Dead => Ok(Self {
                     state,
                     path,
-                    has_ownership: AtomicBool::new(true),
+                    has_ownership: AtomicBool::new(false),
                 }),
                 ProcessState::DoesNotExist => {
                     fatal_panic!(from "TrackerGuard::new_cleaning_up()",
@@ -1202,8 +1198,8 @@ impl ProcessCleaner {
         let mut lock_guard = fatal_panic!(from origin, when PROCESS_STATE_TRACKING.lock(),
             "This should never happen. {msg} since the global mutex could not be locked.");
 
-        match TrackerGuard::new_cleaning_up(path, &mut lock_guard) {
-            Ok(v) => v.release_ownership(),
+        let tracker_guard = match TrackerGuard::new_cleaning_up(path, &mut lock_guard) {
+            Ok(v) => v,
             Err(e) => {
                 fail!(from origin, with e,
                     "{msg} since the internal tracking failed. [{e:?}]");
@@ -1275,9 +1271,11 @@ impl ProcessCleaner {
         context_file.acquire_ownership();
         state_file.acquire_ownership();
         owner_lock_file.acquire_ownership();
-        lock_guard
+        tracker_guard
+            .state
             .entry(*path)
             .and_modify(|v| v.state = ProcessState::CleaningUp);
+        tracker_guard.release_ownership();
         Ok(Self {
             files: StateFiles {
                 state: Some(state_file),
