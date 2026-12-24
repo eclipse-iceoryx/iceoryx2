@@ -209,10 +209,15 @@ pub mod details {
 
                 let current_with_bit = current | mask;
 
+                //////////////////////////////////////
+                // SYNC POINT enforce order of:
+                //   1. bit
+                //   2. SeqCst operations of the caller that follow, see reset_all()
+                //////////////////////////////////////
                 match data_ref.compare_exchange(
                     current,
                     current_with_bit,
-                    Ordering::Relaxed,
+                    Ordering::SeqCst,
                     Ordering::Relaxed,
                 ) {
                     Ok(_) => {
@@ -284,7 +289,12 @@ pub mod details {
             self.verify_init("reset_all()");
 
             for i in 0..self.array_capacity {
-                let value = unsafe { (*self.data_ptr.as_ptr().add(i)).swap(0, Ordering::Relaxed) };
+                //////////////////////////////////////
+                // SYNC POINT enforce order of:
+                //   1. SeqCst operations of the caller that precede, see set()
+                //   2. bit
+                //////////////////////////////////////
+                let value = unsafe { (*self.data_ptr.as_ptr().add(i)).swap(0, Ordering::SeqCst) };
                 let main_index = i * BITSET_ELEMENT_BITSIZE;
                 for b in 0..BITSET_ELEMENT_BITSIZE {
                     if value & (1 << b) != 0 {

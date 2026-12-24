@@ -23,6 +23,7 @@
 -->
 
 * [#233](https://github.com/eclipse-iceoryx/iceoryx2/issues/233) Give the shared C library on macOS the install name `@rpath/libiceoryx2_ffi_c.dylib` so that an installed copy no longer depends on the build directory
+* [#2394](https://github.com/eclipse-iceoryx/iceoryx2/issues/2394) Order the event counters against the notification state so that a `Listener` on arm64 cannot miss a wake-up
 
 ### Refactoring
 
