@@ -126,6 +126,14 @@ jobs:
           cmake --install target/ff/cc/build \
                 ${{ steps.set-build-flags.outputs.cmake-build-config }}
 
+      - name: Check the install name of the shared C library on macOS
+        if: ${{ runner.os == 'macOS' }}
+        shell: bash
+        run: |
+          install_name="$(otool -D target/ff/cc/install/lib/libiceoryx2_ffi_c.dylib | tail -n 1)"
+          echo "install name: ${install_name}"
+          test "${install_name}" = "@rpath/libiceoryx2_ffi_c.dylib"
+
       - name: Run C++ iceoryx2-bb tests
         run: target/ff/cc/build/tests/iceoryx2-bb-cxx-tests
 

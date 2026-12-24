@@ -16,6 +16,10 @@ use std::env;
 use std::path::Path;
 
 fn main() {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        println!("cargo:rustc-cdylib-link-arg=-Wl,-install_name,@rpath/libiceoryx2_ffi_c.dylib");
+    }
+
     // this is the out dir of the iceoryx2-ffi-c crate not the workspace out dir,
     // therefore we need to traverse to a known location and create the path for the header
     let out_dir = env::var("OUT_DIR").expect("Target output directory");
