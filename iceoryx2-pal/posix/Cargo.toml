@@ -13,6 +13,11 @@ version = { workspace = true }
 [lints]
 workspace = true
 
+[[test]]
+name = "android_shared_memory_tests"
+path = "tests/android_shared_memory_tests.rs"
+harness = false
+
 [features]
 std = [
   "iceoryx2-pal-concurrency-sync/std",

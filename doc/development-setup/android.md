@@ -1,9 +1,10 @@
 # Android Development Environment
 
 > [!IMPORTANT]
-> The MVP work only with the `local` and `local_threadsafe` service variant.
-> The `ipc` and `ipc_threadsafe` service variants need more work to circumvent
-> the Android sandbox limitations.
+> Android support is experimental. The `local` and `local_threadsafe` service
+> variants do not require shared-memory configuration. The `ipc` and
+> `ipc_threadsafe` service variants require the configuration described below
+> and are limited to processes running under the same Android app UID.
 
 ## Get and Setup Android
 
@@ -154,9 +155,8 @@ Currently, only a subset of the iceoryx2 workspace can be build for Android:
 cargo build --target x86_64-linux-android --package iceoryx2
 ```
 
-Since only the `local` and `local_threadsafe` service variants are supported
-for now, the `service_types_local_pubsub` example can be used to verify that
-iceoryx2 indeed works on Android:
+The `service_types_local_pubsub` example can be used to verify that local
+communication works on Android without configuring shared memory:
 
 ```bash
 cargo build --example service_types_local_pubsub --target x86_64-linux-android
@@ -189,3 +189,29 @@ cmake -S . \
       -DBUILD_EXAMPLES=ON \
       -DRUST_BUILD_ARTIFACT_PATH="$(pwd)/target/x86_64-linux-android/release"
 ```
+
+## Configure IPC Shared Memory
+
+Android does not provide a POSIX named shared-memory namespace. iceoryx2 uses
+regular files with `MAP_SHARED` mappings in a caller-provided private directory.
+
+Before starting IPC, set `IOX2_ANDROID_SHM_DIRECTORY` to an existing, absolute
+directory owned by the process UID with permission mode 0700. In an Android
+application, use a dedicated subdirectory of `Context.getFilesDir()`. All
+participating processes must use the same directory and Android UID. The
+backend does not create or choose the directory automatically. This does not
+enable IPC between independently sandboxed Android apps.
+
+## Test Shared Memory
+
+The existing POSIX test harness currently requires watchdog timer APIs that
+are not yet exposed by the Android platform abstraction. The Android-specific
+PAL regression executable can be built with:
+
+```bash
+cargo test --locked -p iceoryx2-pal-posix --features std \
+      --test android_shared_memory_tests --target aarch64-linux-android --no-run
+```
+
+Deploy the executable reported by Cargo to the Android device and run it with
+`IOX2_ANDROID_SHM_DIRECTORY` set to a private directory owned by the test UID.
