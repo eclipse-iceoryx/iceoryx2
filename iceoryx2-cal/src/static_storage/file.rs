@@ -12,6 +12,10 @@
 
 //! File based implementation of [`StaticStorage`].
 //!
+//! `create` initializes a private file and publishes it atomically without
+//! replacing an existing storage. Explicit `create_locked` reservations remain
+//! visible before initialization and retain their reservation semantics.
+//!
 //! # Example
 //!
 //! ```
@@ -486,10 +490,70 @@ impl crate::named_concept::NamedConceptBuilder<Storage> for Builder {
     }
 }
 
+impl Builder {
+    fn create_staging_storage(&self) -> Result<Locked, StaticStorageCreateError> {
+        // SAFETY: The literal is nonempty, fits in FileName and contains no path separator.
+        const STAGING_SUFFIX: FileName = unsafe { FileName::new_unchecked_const(b".creation_tmp") };
+        let id = fail!(from self,
+            when iceoryx2_bb_posix::unique_system_id::UniqueSystemId::new(),
+            with StaticStorageCreateError::InternalError,
+            "Unable to generate a unique ID for the static storage staging file.");
+        let name = fail!(from self,
+            when FileName::new(format!("{id}").as_bytes()),
+            with StaticStorageCreateError::InternalError,
+            "Unable to construct the static storage staging file name.");
+        let config = self.config.clone().suffix(&STAGING_SUFFIX);
+        Builder::new(&name)
+            .config(&config)
+            .has_ownership(true)
+            .create_locked()
+    }
+}
+
 impl crate::static_storage::StaticStorageBuilder<Storage> for Builder {
     fn has_ownership(mut self, value: bool) -> Self {
         self.has_ownership = value;
         self
+    }
+
+    fn create(self, contents: &[u8]) -> Result<Storage, StaticStorageCreateError> {
+        // Do not expose the reserved final name before its contents and final
+        // permissions are complete. A creator killed during initialization can
+        // leave only a private staging file, never a permanently locked service.
+        let temporary = fail!(from self,
+            when self.create_staging_storage()?.unlock(contents),
+            with StaticStorageCreateError::Write,
+            "Unable to initialize the static storage staging file.");
+        let source = temporary.config.path_for(&temporary.name);
+        let destination = self.config.path_for(&self.storage_name);
+        match File::publish(&source, &destination) {
+            Ok(()) => (),
+            Err(FileCreationError::FileAlreadyExists) => {
+                fail!(from self, with StaticStorageCreateError::AlreadyExists,
+                    "Unable to publish static storage at \"{}\" since it already exists.", destination);
+            }
+            Err(FileCreationError::InsufficientPermissions) => {
+                fail!(from self, with StaticStorageCreateError::InsufficientPermissions,
+                    "Unable to publish static storage at \"{}\" due to insufficient permissions.", destination);
+            }
+            Err(FileCreationError::Interrupt) => {
+                fail!(from self, with StaticStorageCreateError::Interrupt,
+                    "Unable to publish static storage at \"{}\" since an interrupt signal was received.", destination);
+            }
+            Err(e) => {
+                fail!(from self, with StaticStorageCreateError::InternalError,
+                    "Unable to publish static storage at \"{}\" due to an internal error. [{e:?}]", destination);
+            }
+        }
+        temporary.release_ownership();
+        Ok(Storage {
+            name: self.storage_name,
+            config: self.config,
+            has_ownership: AtomicBool::new(self.has_ownership),
+            view: StorageView {
+                content: contents.to_vec(),
+            },
+        })
     }
 
     fn create_locked(self) -> Result<Locked, StaticStorageCreateError> {

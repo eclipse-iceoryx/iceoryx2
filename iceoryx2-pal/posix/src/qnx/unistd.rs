@@ -141,3 +141,16 @@ mod internal {
         unsafe { crate::internal::ftruncate64(fd, length) }
     }
 }
+
+/// Atomically publish a file without replacing an existing destination.
+pub unsafe fn rename_noreplace(oldpath: *const c_char, newpath: *const c_char) -> int {
+    unsafe {
+        if crate::internal::link(oldpath, newpath) != 0 {
+            return -1;
+        }
+        // Publication has succeeded. A failed unlink leaves only a private
+        // staging name; it must not make the caller delete the published file.
+        let _ = crate::internal::unlink(oldpath);
+        0
+    }
+}
