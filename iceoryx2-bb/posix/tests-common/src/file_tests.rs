@@ -83,7 +83,7 @@ pub fn opening_non_existing_file_fails() {
     assert_that!(result.err().unwrap(), eq FileOpenError::FileDoesNotExist);
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 #[test]
 pub fn publishing_a_missing_source_reports_enoent_without_creating_destination() {
     let source = TestFixture::new();
@@ -94,6 +94,40 @@ pub fn publishing_a_missing_source_reports_enoent_without_creating_destination()
         eq Err(FileCreationError::UnknownError(Errno::ENOENT as i32))
     );
     assert_that!(File::does_exist(destination.file()).unwrap(), eq false);
+}
+
+#[cfg(all(target_os = "windows", feature = "std"))]
+#[test]
+pub fn publication_can_be_retried_after_the_source_handle_closes() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    const PAYLOAD: &[u8] = b"publication retry";
+    let source = TestFixture::new();
+    let destination = TestFixture::new();
+    {
+        let mut file = source.create_file(source.file());
+        assert_that!(file.write(PAYLOAD).unwrap(), eq PAYLOAD.len() as u64);
+    }
+
+    // Without delete sharing, Windows cannot rename the file while this handle is open.
+    let handle = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(source.file().as_str())
+        .unwrap();
+    let failed = File::publish(source.file(), destination.file());
+    drop(handle);
+
+    assert_that!(failed, is_err);
+    assert_that!(File::does_exist(source.file()).unwrap(), eq true);
+    assert_that!(File::does_exist(destination.file()).unwrap(), eq false);
+
+    File::publish(source.file(), destination.file()).unwrap();
+    assert_that!(File::does_exist(source.file()).unwrap(), eq false);
+    let published = destination.open_file(destination.file());
+    let mut bytes = [0; PAYLOAD.len()];
+    assert_that!(published.read(&mut bytes).unwrap(), eq PAYLOAD.len() as u64);
+    assert_that!(bytes.as_slice(), eq PAYLOAD);
 }
 
 #[cfg(target_os = "linux")]
