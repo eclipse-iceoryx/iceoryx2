@@ -10,18 +10,20 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+//! A queue similar to [`alloc::collections::vec_deque::VecDeque`]
+//!
 //! Three queue variations that are similar to [`alloc::collections::vec_deque::VecDeque`].
 //!
-//!  * [`FixedSizeQueue`](crate::queue::FixedSizeQueue), compile-time fixed size queue that
-//!     is self-contained.
-//!  * [`RelocatableQueue`](crate::queue::RelocatableQueue), run-time fixed size queue that
-//!     acquires the required memory from a custom user-provided allocator.
-//!  * [`Queue`](crate::queue::Queue), run-time fixed size queue that uses by default
-//!     heap memory.
+//!  * [`FixedSizeQueue`], compile-time fixed size queue that
+//!    is self-contained.
+//!  * [`RelocatableQueue`], run-time fixed size queue that
+//!    acquires the required memory from a custom user-provided allocator.
+//!  * [`Queue`], run-time fixed size queue that uses by default
+//!    heap memory.
 //!
 //! # Basic Examples
 //!
-//! ## Use the [`FixedSizeQueue`](crate::queue::FixedSizeQueue)
+//! ## Use the [`FixedSizeQueue`]
 //!
 //! ```
 //! # extern crate iceoryx2_bb_loggers;
@@ -39,7 +41,7 @@
 //! println!("pop from queue {}", queue.pop().unwrap());
 //! ```
 //!
-//! ## Use the [`Queue`](crate::queue::Queue)
+//! ## Use the [`Queue`]
 //!
 //! ```
 //! # extern crate iceoryx2_bb_loggers;
@@ -56,7 +58,7 @@
 //!
 //! # Advanced Examples
 //!
-//! ## Create [`RelocatableQueue`](crate::queue::RelocatableQueue) inside constructs which provides memory
+//! ## Create [`RelocatableQueue`] inside constructs which provides memory
 //!
 //! ```
 //! # extern crate iceoryx2_bb_loggers;
@@ -93,7 +95,7 @@
 //! }
 //! ```
 //!
-//! ## Create [`RelocatableQueue`](crate::queue::RelocatableQueue) with allocator
+//! ## Create [`RelocatableQueue`] with allocator
 //!
 //! ```
 //! # extern crate iceoryx2_bb_loggers;

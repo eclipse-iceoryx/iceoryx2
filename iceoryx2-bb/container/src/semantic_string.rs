@@ -10,8 +10,11 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! The [`SemanticString`](crate::semantic_string::SemanticString) is a trait for
-//! [`StaticString`](crate::string::StaticString) to create
+//! Extends the [`StaticString`] so that custom string types with a semantic
+//! ruleset on their content can be realized.
+//!
+//! The [`SemanticString`] is a trait for
+//! [`StaticString`] to create
 //! strong string types with semantic content contracts. They can be created
 //! with the help of the [`semantic_string`](crate::semantic_string!) macro.
 //!

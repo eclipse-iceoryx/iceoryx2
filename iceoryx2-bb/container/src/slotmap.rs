@@ -10,15 +10,17 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+//! A container with persistent unique keys to access values.
+//!
 //! A SlotMap is a container that has a static unique key for every stored value. Adding or
 //! removing values to the SlotMap do not change the unique key of the remaining values.
 //! Multiple variationes of that container are available.
 //!
-//!  * [`SlotMap`](crate::slotmap::SlotMap), run-time fixed-size slotmap that is not shared-memory
+//!  * [`SlotMap`], run-time fixed-size slotmap that is not shared-memory
 //!    compatible since the memory resides in the heap.
-//!  * [`FixedSizeSlotMap`](crate::slotmap::FixedSizeSlotMap), compile-time fixed-size slotmap that
+//!  * [`FixedSizeSlotMap`], compile-time fixed-size slotmap that
 //!    is self-contained and shared-memory compatible.
-//!  * [`RelocatableSlotMap`](crate::slotmap::RelocatableSlotMap), run-time fixed-size slotmap that
+//!  * [`RelocatableSlotMap`], run-time fixed-size slotmap that
 //!    is shared-memory compatible.
 //!
 //! The SlotMap shall satisfy the following requirements:

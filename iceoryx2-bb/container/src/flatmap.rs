@@ -10,14 +10,16 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+//! A container to store key-value pairs.
+//!
 //! A FlatMap is a data structure to store key-value pairs. Multiple variations of that container
 //! are available.
 //!
-//!  * [`FixedSizeFlatMap`](crate::flatmap::FixedSizeFlatMap), compile-time fixed-size flatmap
+//!  * [`FixedSizeFlatMap`], compile-time fixed-size flatmap
 //!    that is self-contained and shared-memory compatible.
-//!  * [`RelocatableFlatMap`](crate::flatmap::RelocatableFlatMap), run-time fixed-size flatmap that
+//!  * [`RelocatableFlatMap`], run-time fixed-size flatmap that
 //!    is shared-memory compatible.
-//!  * [`FlatMap`](crate::flatmap::FlatMap), run-time fixed-size flatmap that is not shared-memory
+//!  * [`FlatMap`], run-time fixed-size flatmap that is not shared-memory
 //!    compatible since the memory resides in the heap.
 //!
 //! # User Examples

@@ -10,6 +10,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+//! A wrapper that provides byte-wise atomic read and write accesses on the inner type.
+//!
 //! A ByteAtomic is a wrapper type that provides byte-wise atomic read and write accesses on the
 //! inner type `T`. It only guarantees atomicity at the byte level; it does not provide
 //! higher-level thread-safety guarantees. Users must still enforce proper synchronization, i.e.
@@ -17,14 +19,14 @@
 //! does only ensure that the memory copy does not cause undefined behavior, but does not care
 //! about data integrity.
 //!
-//!  * [`FixedSizeByteAtomic`](crate::byte_atomic::FixedSizeByteAtomic): compile-time fixed-size
+//!  * [`FixedSizeByteAtomic`]: compile-time fixed-size
 //!    ByteAtomic that is self-contained and shared-memory compatible.
-//!  * [`RelocatableByteAtomic`](crate::byte_atomic::RelocatableByteAtomic): runtime fixed-size
+//!  * [`RelocatableByteAtomic`]: runtime fixed-size
 //!    ByteAtomic that is shared-memory compatible.
 //!
 //! # User Examples
 //!
-//! ## Use the [`FixedSizeByteAtomic`](crate::byte_atomic::FixedSizeByteAtomic)
+//! ## Use the [`FixedSizeByteAtomic`]
 //!
 //! ```
 //! use iceoryx2_bb_container::byte_atomic::FixedSizeByteAtomic;
@@ -50,7 +52,7 @@
 //! }
 //! ```
 //!
-//! ## Use the [`RelocatableByteAtomic`](crate::byte_atomic::RelocatableByteAtomic)
+//! ## Use the [`RelocatableByteAtomic`]
 //!
 //! ```
 //! extern crate alloc;
