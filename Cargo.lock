@@ -1479,6 +1479,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "iceoryx2-integration-tests"
+version = "0.10.999"
+dependencies = [
+ "iceoryx2",
+ "serde_json",
+]
+
+[[package]]
 name = "iceoryx2-link"
 version = "0.11.999"
 dependencies = [

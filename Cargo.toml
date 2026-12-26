@@ -65,6 +65,7 @@ members = [
 
     "iceoryx2",
     "iceoryx2/testing",
+    "iceoryx2/integration-tests",
     "iceoryx2/tests-common",
     "iceoryx2/tests-nostd",
     "iceoryx2/conformance-tests",
