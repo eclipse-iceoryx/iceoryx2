@@ -10,14 +10,15 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! The [`Node`](crate::node::Node) is the central entry point of iceoryx2. It is the owner of all communication
+//! Central instance that owns all service entities and can handle incoming event in an event loop
+//! The [`Node`] is the central entry point of iceoryx2. It is the owner of all communication
 //! entities and provides additional memory to them to perform reference counting amongst other
 //! things.
 //!
 //! It allows also the system to monitor the state of processes and cleanup stale resources of
 //! dead processes.
 //!
-//! # Create a [`Node`](crate::node::Node)
+//! # Create a [`Node`]
 //!
 //! ```
 //! use iceoryx2::prelude::*;
@@ -32,7 +33,7 @@
 //! # }
 //! ```
 //!
-//! # List all existing [`Node`](crate::node::Node)s
+//! # List all existing [`Node`]s
 //!
 //! ```
 //! use iceoryx2::prelude::*;
@@ -43,7 +44,7 @@
 //! });
 //! ```
 //!
-//! # Cleanup stale resources of all dead [`Node`](crate::node::Node)s
+//! # Cleanup stale resources of all dead [`Node`]s
 //!
 //! ```
 //! use iceoryx2::prelude::*;
@@ -83,10 +84,10 @@
 //!
 //! ## Simple Event Loop With Disabled [`Signal`](iceoryx2_bb_posix::signal::Signal) Handling
 //!
-//! This example demonstrates how the [`Node`](crate::node::Node) can be used when system signals
+//! This example demonstrates how the [`Node`] can be used when system signals
 //! are being handled elsewhere. The builder parameter
 //! [`NodeBuilder::signal_handling_mode()`](crate::node::NodeBuilder::signal_handling_mode())
-//! can be used to disable signal handling in all [`Node`](crate::node::Node) calls like
+//! can be used to disable signal handling in all [`Node`] calls like
 //! [`Node::wait()`](crate::node::Node::wait()).
 //!
 //! ```no_run

@@ -10,6 +10,9 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+//! The foundation of communication the service with its
+//! [`MessagingPattern`]
+//!
 //! # Example
 //!
 //! ## Publish-Subscribe
@@ -130,7 +133,7 @@
 //!
 //! ## Service With Custom Service Attributes
 //!
-//! Every [`Service`](crate::service::Service) can be created with a set of attributes.
+//! Every [`Service`] can be created with a set of attributes.
 //!
 //! ```
 //! use iceoryx2::prelude::*;
@@ -209,8 +212,6 @@ pub mod dynamic_config;
 /// [`MessagingPattern`]s
 pub mod header;
 
-/// The messaging patterns with their custom
-/// [`StaticConfig`]
 pub mod messaging_pattern;
 
 /// After the [`Service`] is created the user owns this factory to create the endpoints of the

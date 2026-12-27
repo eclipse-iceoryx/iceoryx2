@@ -15,11 +15,6 @@
 #![warn(clippy::std_instead_of_alloc)]
 #![warn(clippy::std_instead_of_core)]
 #![warn(missing_docs)]
-// NOTE: probably a false positive with Rust 1.99.0;
-//       there is not output with a location;
-//       retry with Rust 1.100.0;
-//       corresponding issue https://github.com/eclipse-iceoryx/iceoryx2/issues/2088
-#![allow(rustdoc::redundant_explicit_links)]
 
 //! # iceoryx2
 //!
@@ -520,7 +515,6 @@ pub mod constants;
 /// Handles iceoryx2s global configuration
 pub mod config;
 
-/// Central instance that owns all service entities and can handle incoming event in an event loop
 pub mod node;
 
 /// The ports or communication endpoints of iceoryx2
@@ -568,8 +562,6 @@ pub mod sample_mut;
 /// The uninitialized payload that is sent by a [`Publisher`](crate::port::publisher::Publisher).
 pub mod sample_mut_uninit;
 
-/// The foundation of communication the service with its
-/// [`MessagingPattern`](crate::service::messaging_pattern::MessagingPattern)
 pub mod service;
 
 /// Defines how constructs like the [`Node`](crate::node::Node) or the
@@ -582,8 +574,6 @@ pub mod prelude;
 #[doc(hidden)]
 pub mod testing;
 
-/// Event handling mechanism to wait on multiple [`Listener`](crate::port::listener::Listener)s
-/// in one call, realizing the reactor pattern. (Event multiplexer)
 pub mod waitset;
 
 pub(crate) mod payload;
@@ -595,5 +585,4 @@ pub mod unique_id_generator;
 /// [`PortName`](crate::port::port_name::PortName)s.
 pub mod name_generator;
 
-/// Wakes up a [`WaitSet`](crate::waitset::WaitSet) from any thread of the process.
 pub mod user_trigger;

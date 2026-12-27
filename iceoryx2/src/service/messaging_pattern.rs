@@ -10,6 +10,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+//! The messaging patterns with their custom
+//! [`StaticConfig`](crate::service::static_config::StaticConfig)
 //! Defines the messaging pattern used in a [`Service`](crate::service::Service)-based
 //! communication.
 //!

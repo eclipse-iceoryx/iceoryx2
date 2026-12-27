@@ -27,7 +27,6 @@ pub use details::data_segment::DataSegmentType;
 pub mod client;
 /// Defines the event id used to identify the source of an event.
 pub mod event_id;
-/// Receiving endpoint (port) for event based communication
 pub mod listener;
 /// Sending endpoint (port) for event based communication
 pub mod notifier;
