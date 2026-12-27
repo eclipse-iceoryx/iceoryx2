@@ -678,3 +678,11 @@ impl<T: Send + Sync + Debug + ZeroCopySend> DynamicStorage<T> for Storage<T> {
         config.type_name = type_name.to_string()
     }
 }
+
+/// Implements [`DynamicStorageFamily`] for [`DynamicStorage`] based on a [`File`].
+#[derive(Debug)]
+pub struct FileDynamicStorageFamily {}
+
+impl DynamicStorageFamily for FileDynamicStorageFamily {
+    type Storage<T: Send + Sync + ZeroCopySend + Debug + 'static> = Storage<T>;
+}

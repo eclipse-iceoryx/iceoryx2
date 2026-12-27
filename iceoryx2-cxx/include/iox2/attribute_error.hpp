@@ -28,6 +28,10 @@ enum class AttributeVerificationError : uint8_t {
 enum class AttributeDefinitionError : uint8_t {
     /// The new [`Attribute`] would exceed the maximum supported number of [`Attribute`]s
     ExceedsMaxSupportedAttributes,
+    /// The key is empty
+    InvalidKey,
+    /// The value is empty
+    InvalidValue,
 };
 } // namespace iox2
 #endif

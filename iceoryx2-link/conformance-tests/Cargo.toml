@@ -10,6 +10,9 @@ repository = { workspace = true }
 rust-version = { workspace = true }
 version = { workspace = true }
 
+[lints]
+workspace = true
+
 [features]
 default = []
 std = [
@@ -28,7 +31,8 @@ std = [
 ]
 
 [[test]]
-name = "tests"
+name = "iceoryx2-link-conformance-tests-tests"
+path = "tests/tests.rs"
 harness = false
 
 [dependencies]

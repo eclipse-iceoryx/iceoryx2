@@ -18,7 +18,6 @@ default = []
 std = [
   "iceoryx2-bb-lock-free/std",
   "iceoryx2-bb-elementary/std",
-  "iceoryx2-bb-derive-macros/std",
   "iceoryx2-bb-concurrency/std",
   "iceoryx2-bb-posix/std",
   "iceoryx2-bb-testing/std",
@@ -39,3 +38,6 @@ iceoryx2-bb-testing = { workspace = true }
 iceoryx2-pal-print = { workspace = true }
 iceoryx2-pal-concurrency-sync = { workspace = true }
 iceoryx2-bb-testing-macros = { workspace = true }
+
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+iceoryx2-bb-testing = { workspace = true, features = ["std"] }

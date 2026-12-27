@@ -248,9 +248,17 @@ impl<T: Send + Sync + Debug + ZeroCopySend> Builder<'_, T> {
                         msg, self.timeout);
                     }
                 }
+                // A mapping size of zero means that even the 8 byte header is not written, which contains
+                // the version number to ensure that incompatible versions are not accessed.
                 Err(SharedMemoryCreationError::MemoryMappingCreationError(
                     MemoryMappingCreationError::MappingSizeIsZero,
-                )) => (),
+                )) => {
+                    if elapsed_time >= self.timeout {
+                        fail!(from self, with DynamicStorageOpenError::InitializationNotYetFinalized,
+                                  "{} since it size is still zero after {:?}.",
+                                  msg, self.timeout);
+                    }
+                }
                 Err(e) => {
                     fail!(from self, with DynamicStorageOpenError::InternalError, "{} since the underlying shared memory could not be opened. Error: {:?}", msg, e);
                 }
@@ -586,4 +594,12 @@ impl<T: Send + Sync + Debug + ZeroCopySend> DynamicStorage<T> for Storage<T> {
     ) {
         config.type_name = type_name.to_string()
     }
+}
+
+/// Implements [`DynamicStorageFamily`] for POSIX shared memory.
+#[derive(Debug)]
+pub struct PosixShmDynamicStorageFamily {}
+
+impl DynamicStorageFamily for PosixShmDynamicStorageFamily {
+    type Storage<T: Send + Sync + ZeroCopySend + Debug + 'static> = Storage<T>;
 }

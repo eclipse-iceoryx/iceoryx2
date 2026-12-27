@@ -20,17 +20,52 @@ pub const fn unaligned_mem_size<T>(array_capacity: usize) -> usize {
 }
 
 /// Aligns value to alignment. It increments value to the next multiple of alignment.
+///
+/// The alignment must be nonzero and the rounded-up value must fit in `usize`.
 pub const fn align(value: usize, alignment: usize) -> usize {
+    // Type alignments are powers of two: mask instead of a hardware divide on the hot path.
+    // `value + mask` cannot overflow when the rounded-up value fits in `usize` (API contract requirement).
+    if alignment.is_power_of_two() {
+        let mask = alignment - 1;
+        return (value + mask) & !mask;
+    }
+
     if value.is_multiple_of(alignment) {
         value
     } else {
-        value + alignment - value % alignment
+        value + (alignment - value % alignment)
     }
 }
 
 /// Aligns value to the alignment of T.
 pub const fn align_to<T>(value: usize) -> usize {
     align(value, core::mem::align_of::<T>())
+}
+
+#[cfg(kani)]
+mod verification {
+    use super::align;
+
+    #[kani::proof]
+    #[kani::solver(z3)]
+    fn align_returns_the_least_representable_multiple() {
+        let value: usize = kani::any();
+        let alignment: usize = kani::any();
+        kani::assume(alignment > 0);
+
+        let remainder = value % alignment;
+        let previous_multiple = value - remainder;
+        let expected = if remainder == 0 {
+            previous_multiple
+        } else {
+            // Admit every input whose next multiple fits in usize.
+            kani::assume(previous_multiple <= usize::MAX - alignment);
+            previous_multiple + alignment
+        };
+
+        let result = align(value, alignment);
+        assert!(result == expected);
+    }
 }
 
 pub trait ToB64 {

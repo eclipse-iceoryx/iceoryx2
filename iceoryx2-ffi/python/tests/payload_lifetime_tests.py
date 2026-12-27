@@ -204,3 +204,139 @@ def test_payload_survives_slice_reallocation(
         assert (
             payload[0] == i * 10
         ), f"iox2-1548: payload[{i-1}][0] = {payload[0]}, expected {i*10}"
+
+
+class Pair(ctypes.Structure):
+    _fields_ = [("first", ctypes.c_uint64), ("second", ctypes.c_uint64)]
+
+
+@pytest.mark.parametrize("service_type", service_types)
+def test_memory_view_keeps_sample_alive_until_it_is_dropped(
+    service_type: iox2.ServiceType,
+) -> None:
+    config = iox2.testing.generate_isolated_config()
+    node = iox2.NodeBuilder.new().config(config).create(service_type)
+    service_name = iox2.testing.generate_service_name()
+    service = (
+        node.service_builder(service_name)
+        .publish_subscribe(iox2.Slice[ctypes.c_uint64])
+        .subscriber_max_borrowed_samples(1)
+        .subscriber_max_buffer_size(2)
+        .open_or_create()
+    )
+    publisher = service.publisher_builder().initial_max_slice_len(4).create()
+    subscriber = service.subscriber_builder().create()
+
+    for value in [1, 2]:
+        loan = publisher.loan_slice_uninit(4)
+        for i in range(4):
+            loan.payload()[i] = value
+        loan.assume_init().send()
+
+    view = subscriber.receive().payload().as_memory_view().cast("B").cast("Q")[1:]
+    gc.collect()
+
+    with pytest.raises(iox2.ReceiveError):
+        subscriber.receive()
+    assert view[0] == 1
+
+    del view
+    gc.collect()
+
+    sample = subscriber.receive()
+    assert sample is not None
+    assert sample.payload()[0] == 2
+
+
+@pytest.mark.parametrize("service_type", service_types)
+def test_structure_element_keeps_sample_alive_until_it_is_dropped(
+    service_type: iox2.ServiceType,
+) -> None:
+    config = iox2.testing.generate_isolated_config()
+    node = iox2.NodeBuilder.new().config(config).create(service_type)
+    service_name = iox2.testing.generate_service_name()
+    service = (
+        node.service_builder(service_name)
+        .publish_subscribe(iox2.Slice[Pair])
+        .subscriber_max_borrowed_samples(1)
+        .subscriber_max_buffer_size(2)
+        .open_or_create()
+    )
+    publisher = service.publisher_builder().initial_max_slice_len(2).create()
+    subscriber = service.subscriber_builder().create()
+
+    for value in [1, 2]:
+        loan = publisher.loan_slice_uninit(2)
+        for i in range(2):
+            loan.payload()[i] = Pair(first=value, second=value)
+        loan.assume_init().send()
+
+    element = subscriber.receive().payload()[1]
+    gc.collect()
+
+    with pytest.raises(iox2.ReceiveError):
+        subscriber.receive()
+    assert element.second == 1
+
+    del element
+    gc.collect()
+
+    sample = subscriber.receive()
+    assert sample is not None
+    assert sample.payload()[1].second == 2
+
+
+@pytest.mark.parametrize("service_type", service_types)
+def test_memory_view_keeps_active_request_and_response_alive_until_it_is_dropped(
+    service_type: iox2.ServiceType,
+) -> None:
+    config = iox2.testing.generate_isolated_config()
+    node = iox2.NodeBuilder.new().config(config).create(service_type)
+    service_name = iox2.testing.generate_service_name()
+    service = (
+        node.service_builder(service_name)
+        .request_response(iox2.Slice[ctypes.c_uint64], iox2.Slice[ctypes.c_uint64])
+        .max_borrowed_responses_per_pending_response(1)
+        .max_response_buffer_size(2)
+        .open_or_create()
+    )
+    client = service.client_builder().initial_max_slice_len(1).create()
+    server = service.server_builder().initial_max_slice_len(1).create()
+
+    request = client.loan_slice_uninit(1)
+    request.payload()[0] = 5
+    pending_response = request.assume_init().send()
+    active_request = server.receive()
+    assert active_request is not None
+
+    for value in [1, 2]:
+        response = active_request.loan_slice_uninit(1)
+        response.payload()[0] = value
+        response.assume_init().send()
+
+    response_view = pending_response.receive().payload().as_memory_view()
+    response_view = response_view.cast("B").cast("Q")
+    gc.collect()
+
+    with pytest.raises(iox2.ReceiveError):
+        pending_response.receive()
+    assert response_view[0] == 1
+
+    del response_view
+    gc.collect()
+
+    received_response = pending_response.receive()
+    assert received_response is not None
+    assert received_response.payload()[0] == 2
+
+    request_view = active_request.payload().as_memory_view().cast("B").cast("Q")
+    del active_request
+    gc.collect()
+
+    assert pending_response.is_connected
+    assert request_view[0] == 5
+
+    del request_view
+    gc.collect()
+
+    assert not pending_response.is_connected

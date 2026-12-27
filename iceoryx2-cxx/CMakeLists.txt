@@ -12,7 +12,7 @@
 
 cmake_minimum_required(VERSION 3.22)
 
-set(IOX2_VERSION 0.10.999)
+set(IOX2_VERSION 0.11.999)
 project(iceoryx2-cxx VERSION ${IOX2_VERSION} LANGUAGES CXX)
 
 set(PREFIX iceoryx2/v${CMAKE_PROJECT_VERSION})
@@ -152,6 +152,8 @@ target_link_libraries(static-lib-cxx
     iceoryx2-bb-cxx::iceoryx2-bb-cxx
     iceoryx2-c::static-lib
     iceoryx2-cxx::includes-only-cxx
+    ${ICEORYX2_SANITIZER_FLAGS}
+    ${ICEORYX2_COVERAGE_FLAGS}
 )
 
 if(${IOX2_FEATURE_FLATBUFFERS})
@@ -175,6 +177,8 @@ target_link_libraries(shared-lib-cxx
     iceoryx2-bb-cxx::iceoryx2-bb-cxx
     iceoryx2-c::shared-lib
     iceoryx2-cxx::includes-only-cxx
+    ${ICEORYX2_SANITIZER_FLAGS}
+    ${ICEORYX2_COVERAGE_FLAGS}
 )
 
 if(${IOX2_FEATURE_FLATBUFFERS})

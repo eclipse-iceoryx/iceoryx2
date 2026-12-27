@@ -500,8 +500,11 @@ impl ThreadBuilder {
         );
 
         let mut cpuset = posix::cpu_set_t::new_zeroed();
-        for i in 0..core::cmp::min(posix::CPU_SETSIZE, SystemInfo::NumberOfCpuCores.value()) {
-            if self.affinity[i] {
+        for (i, affinity) in self.affinity.iter().enumerate().take(core::cmp::min(
+            posix::CPU_SETSIZE,
+            SystemInfo::NumberOfCpuCores.value(),
+        )) {
+            if *affinity {
                 cpuset.set(i);
             }
         }
@@ -971,7 +974,7 @@ impl ScopedThreadBuilder<'_> {
     }
 }
 
-/// Creates a scoped thread. In contrast to the [`std::thread::scope()`] variant this
+/// Creates a scoped thread. In contrast to the `std::thread::scope()` variant this
 /// implementation allows the user to configure the thread properties in detail and set
 /// cpu affinity, priority and scheduler but the number of threads that can be spawned in
 /// the scope is limited to [`MAX_SCOPED_THREADS`].

@@ -281,11 +281,11 @@ impl Drop for SignalGuard {
     }
 }
 
-#[cfg(not(all(test, loom, feature = "std")))]
+#[cfg(not(loom))]
 static LAST_SIGNAL: AtomicUsize = AtomicUsize::new(posix::MAX_SIGNAL_VALUE);
 
-#[cfg(all(test, loom, feature = "std"))]
-static LAST_SIGNAL: std::sync::LazyLock<IoxAtomicUsize> = std::sync::LazyLock::new(|| {
+#[cfg(loom)]
+static LAST_SIGNAL: std::sync::LazyLock<AtomicUsize> = std::sync::LazyLock::new(|| {
     unimplemented!("loom does not provide const-initialization for atomic variables.")
 });
 
@@ -310,8 +310,13 @@ impl Debug for SignalHandler {
 impl Display for SignalHandler {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let mut registered_signals: Vec<FetchableSignal> = vec![];
-        for i in 0..posix::MAX_SIGNAL_VALUE {
-            if self.registered_signals[i].is_some() {
+        for (i, signal) in self
+            .registered_signals
+            .iter()
+            .enumerate()
+            .take(posix::MAX_SIGNAL_VALUE)
+        {
+            if signal.is_some() {
                 registered_signals.push((i as i32).into());
             }
         }

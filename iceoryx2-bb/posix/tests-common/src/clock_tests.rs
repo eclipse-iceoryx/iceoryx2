@@ -97,3 +97,20 @@ pub fn converting_monotonic_time_to_realtime_time_results_in_nearly_the_same_tim
 
     assert_that!(time_diff_in_ms, le 1);
 }
+
+#[test]
+pub fn duration_as_timeval_is_at_least_one_microsecond_unless_zero() {
+    for (duration, sec, usec) in [
+        (Duration::ZERO, 0, 0),
+        (Duration::from_nanos(1), 0, 1),
+        (Duration::from_nanos(999), 0, 1),
+        (Duration::from_nanos(1_000), 0, 1),
+        (Duration::from_nanos(1_001), 0, 1),
+        (Duration::new(3, 999_999_001), 3, 999_999),
+    ] {
+        let timeval = duration.as_timeval();
+
+        assert_that!(timeval.tv_sec, eq sec);
+        assert_that!(timeval.tv_usec, eq usec);
+    }
+}

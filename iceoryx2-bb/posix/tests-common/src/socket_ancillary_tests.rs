@@ -71,7 +71,8 @@ impl Drop for TestFixture {
 pub fn is_empty_when_created() {
     test_requires!(POSIX_SUPPORT_UNIX_DATAGRAM_SOCKETS_ANCILLARY_DATA);
 
-    let sut = SocketAncillary::new();
+    let mut buffer = SocketAncillaryBuffer::new();
+    let sut = SocketAncillary::new(&mut buffer);
     assert_that!(sut.is_full(), eq false);
     assert_that!(sut, is_empty);
 }
@@ -80,7 +81,8 @@ pub fn is_empty_when_created() {
 pub fn credentials_work() {
     test_requires!(POSIX_SUPPORT_UNIX_DATAGRAM_SOCKETS_ANCILLARY_DATA);
 
-    let mut sut = SocketAncillary::new();
+    let mut buffer = SocketAncillaryBuffer::new();
+    let mut sut = SocketAncillary::new(&mut buffer);
 
     let mut credentials = SocketCred::new();
     credentials.set_pid(ProcessId::new(123));
@@ -108,7 +110,8 @@ pub fn add_file_descriptors_work() {
     test_requires!(POSIX_SUPPORT_UNIX_DATAGRAM_SOCKETS_ANCILLARY_DATA);
 
     let mut test = TestFixture::new();
-    let mut sut = SocketAncillary::new();
+    let mut buffer = SocketAncillaryBuffer::new();
+    let mut sut = SocketAncillary::new(&mut buffer);
 
     create_test_directory();
     for _i in 0..MAX_FILE_DESCRIPTORS_PER_MESSAGE - 1 {

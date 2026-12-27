@@ -15,9 +15,12 @@ use iceoryx2_bb_testing_macros::conformance_tests;
 #[allow(clippy::module_inception)]
 #[conformance_tests]
 pub mod gateway_request_response {
+    use alloc::vec;
+    use alloc::vec::Vec;
     use core::time::Duration;
 
     use iceoryx2::service::Service;
+    use iceoryx2::service::port_factory::PortFactory;
     use iceoryx2_bb_testing::assert_that;
     use iceoryx2_bb_testing_macros::conformance_test;
     use iceoryx2_link::Link;
@@ -235,6 +238,107 @@ pub mod gateway_request_response {
 
         // The injected request does not come back to the remote endpoints.
         assert_that!(remote.receive_request(), is_none);
+    }
+
+    #[conformance_test]
+    pub fn requests_from_remote_clients_above_the_active_request_limit_wait_for_a_free_slot<
+        S: Service,
+        X: RequestResponseService,
+        F: GatewayFixture<
+                S,
+                RemoteEndpoints: Discoverable
+                                     + PropagatesRequestResponse<RequestValue<X>, ResponseValue<X>>,
+            >,
+    >() {
+        let response = X::Response::value(9);
+
+        let mut fixture = F::new();
+
+        // === SETUP ===
+        // Remote endpoints mirrored by the link, and a local application
+        // serving the mirror.
+        let Side {
+            config,
+            node,
+            mut link,
+        } = side::<S, _>(fixture.config(), |_| fixture.gateway());
+        let remote = fixture.remote_endpoints_on(&X::describe::<S>(&X::service_name(), &config));
+        retry(
+            || {
+                link.discover().expect("discovery succeeds");
+                match link.bridges().contains(&remote.service().hash()) {
+                    true => Ok(()),
+                    false => Err("the remote endpoint is not mirrored"),
+                }
+            },
+            TIMEOUT,
+        )
+        .expect("the remote endpoint is mirrored");
+        assert_that!(remote.sync(TIMEOUT), eq true);
+        let service = X::open_service::<RequestHeader<X>, ResponseHeader<X>, S>(
+            &node,
+            &remote.service().name(),
+        );
+        let server = X::create_server(&service);
+        let limit = service.static_config().max_active_requests_per_client();
+
+        // === REQUEST ===
+        // One request more than the link's client may have active at once.
+        let ids: Vec<_> = (0..=limit)
+            .map(|n| remote.send_request(X::Request::value(n as u64)))
+            .collect();
+        let mut active = Vec::new();
+        retry(
+            || {
+                link.propagate().expect("propagation succeeds");
+                active.extend(core::iter::from_fn(|| X::receive_request(&server)));
+                match active.len() {
+                    n if n == limit => Ok(()),
+                    n if n < limit => Err("not every request up to the limit arrived locally"),
+                    _ => Err("more requests than the limit arrived locally"),
+                }
+            },
+            TIMEOUT,
+        )
+        .expect("the requests up to the limit reach the local server");
+
+        // === RESPOND ===
+        // Answering frees the slots, and the waiting request follows.
+        for request in active.drain(..) {
+            X::send_response(&request, ResponseHeader::<X>::default(), response.clone());
+        }
+        let last = retry(
+            || {
+                link.propagate().expect("propagation succeeds");
+                X::receive_request(&server).ok_or("the waiting request has not arrived locally")
+            },
+            TIMEOUT,
+        )
+        .expect("the waiting request reaches the local server");
+        X::send_response(&last, ResponseHeader::<X>::default(), response.clone());
+        drop(last);
+
+        let mut received = Vec::new();
+        retry(
+            || {
+                link.propagate().expect("propagation succeeds");
+                received.extend(core::iter::from_fn(|| remote.receive_response()));
+                match received.len() == 2 * ids.len() {
+                    true => Ok(()),
+                    false => Err("not every response and end arrived remotely"),
+                }
+            },
+            TIMEOUT,
+        )
+        .expect("every response and end reaches the remote endpoints");
+        for id in ids {
+            let messages: Vec<_> = received
+                .iter()
+                .filter(|(received_id, _)| *received_id == id)
+                .map(|(_, message)| message.clone())
+                .collect();
+            assert_that!(messages, eq vec![ResponseMessage::Response(response.clone()), ResponseMessage::End]);
+        }
     }
 
     #[conformance_test]

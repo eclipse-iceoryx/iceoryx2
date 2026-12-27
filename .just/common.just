@@ -14,6 +14,31 @@
 # Utility Recipes
 # =============================================================================
 
+# Downloads the artifact `name` of `version` to `file`.
+[private]
+[no-exit-message]
+_download name version file:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    ROW=$(awk -v name="{{name}}" -v version="{{version}}" \
+        '$1 == name && $2 == version { print $3, $4 }' "{{ARTIFACTS_FILE}}")
+    if [ -z "$ROW" ]; then
+        echo "Error: no download pinned for {{name}} {{version}} in {{ARTIFACTS_FILE}}" >&2
+        echo "  Add a row with the URL and the sha256 the release lists" >&2
+        exit 1
+    fi
+    read -r PINNED_SHA256 URL <<< "$ROW"
+
+    mkdir -p "$(dirname "{{file}}")"
+    curl -sSfL -o "{{file}}" "$URL"
+    DOWNLOADED_SHA256=$(sha256sum "{{file}}" | cut -d ' ' -f 1)
+    if [ "$DOWNLOADED_SHA256" != "$PINNED_SHA256" ]; then
+        rm -f "{{file}}"
+        echo "Error: the download of {{name}} {{version}} has the sha256 ${DOWNLOADED_SHA256}, not the ${PINNED_SHA256} pinned in {{ARTIFACTS_FILE}}" >&2
+        exit 1
+    fi
+
 [private]
 [no-exit-message]
 _discover-nostd-test-crates:
@@ -96,17 +121,32 @@ _find-crate-manifest package:
     fi
 
     if [[ -z "$MANIFEST" ]]; then
+        MANIFEST=$(cargo metadata --format-version=1 --no-deps --manifest-path {{INTEGRATIONS_ROS2_PROTOCOL_DIR}}/Cargo.toml 2>/dev/null \
+            | jq -r --arg pkg "{{package}}" \
+              '.packages[] | select(.name == $pkg) | .manifest_path')
+    fi
+
+    if [[ -z "$MANIFEST" ]]; then
         MANIFEST=$(cargo metadata --format-version=1 --no-deps --manifest-path {{INTEGRATIONS_ROS2_DIR}}/Cargo.toml 2>/dev/null \
             | jq -r --arg pkg "{{package}}" \
               '.packages[] | select(.name == $pkg) | .manifest_path')
     fi
 
     if [[ -z "$MANIFEST" ]]; then
-        echo "Error: crate '{{package}}' not found in sdk, integrations-zenoh, or integrations-ros2 workspace" >&2
+        echo "Error: crate '{{package}}' not found in sdk, integrations-zenoh, integrations-ros2-protocol, or integrations-ros2 workspace" >&2
         exit 1
     fi
 
     echo "$MANIFEST"
+
+# The absolute `path` relative to the repository root.
+[private]
+_path-in-tree path:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    FULL_PATH="{{path}}"
+    echo "${FULL_PATH#{{justfile_directory()}}/}"
 
 [private]
 [no-exit-message]
@@ -129,6 +169,7 @@ _find-package-workspace package:
     case "$MANIFEST" in
         {{INTEGRATIONS_ROS2_DIR}}/*)  echo "integrations-ros2" ;;
         {{INTEGRATIONS_ZENOH_DIR}}/*) echo "integrations-zenoh" ;;
+        {{INTEGRATIONS_ROS2_PROTOCOL_DIR}}/*) echo "integrations-ros2-protocol" ;;
         *)               echo "sdk" ;;
     esac
 
@@ -137,10 +178,10 @@ _find-package-workspace package:
 _parse-workspace workspace:
     #!/usr/bin/env bash
     case "{{workspace}}" in
-        sdk|integrations-zenoh|integrations-ros2) echo "{{workspace}}" ;;
+        sdk|integrations-zenoh|integrations-ros2-protocol|integrations-ros2) echo "{{workspace}}" ;;
         all)            echo "sdk integrations-zenoh" ;;
         *)
-            echo "Error: unknown workspace '{{workspace}}' (expected: sdk|integrations-zenoh|integrations-ros2|all)" >&2
+            echo "Error: unknown workspace '{{workspace}}' (expected: sdk|integrations-zenoh|integrations-ros2-protocol|integrations-ros2|all)" >&2
             exit 1
             ;;
     esac
@@ -152,9 +193,10 @@ _workspace-manifest-arg workspace:
     case "{{workspace}}" in
         sdk)                echo "" ;;
         integrations-zenoh) echo "--manifest-path {{INTEGRATIONS_ZENOH_DIR}}/Cargo.toml" ;;
+        integrations-ros2-protocol) echo "--manifest-path {{INTEGRATIONS_ROS2_PROTOCOL_DIR}}/Cargo.toml" ;;
         integrations-ros2)  echo "--manifest-path {{INTEGRATIONS_ROS2_DIR}}/Cargo.toml" ;;
         *)
-            echo "Error: unknown workspace '{{workspace}}' (expected: sdk|integrations-zenoh|integrations-ros2)" >&2
+            echo "Error: unknown workspace '{{workspace}}' (expected: sdk|integrations-zenoh|integrations-ros2-protocol|integrations-ros2)" >&2
             exit 1
             ;;
     esac

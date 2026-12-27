@@ -15,12 +15,12 @@ import ctypes
 # fmt: off
 import iceoryx2 as iox2
 import pytest
-from flatbuffer_types.BoundedData import BoundedData
+from bounded_data_generated import BoundedData
 from flatbuffer_types.Helper import (create_bounded_data,
                                      create_unbounded_data,
                                      flatbuffer_tests_schema_path,
                                      get_schema_file)
-from flatbuffer_types.UnboundedData import UnboundedData
+from unbounded_data_generated import UnboundedData
 
 # fmt: on
 
@@ -28,6 +28,7 @@ service_types = [iox2.ServiceType.Ipc, iox2.ServiceType.Local]
 
 schema_bounded = "bounded_data.bfbs"
 schema_unbounded = "unbounded_data.bfbs"
+schema_unbounded_alt = "unbounded_data_alt.bfbs"
 schema_incompatible = "incompatible_data.bfbs"
 
 
@@ -272,6 +273,47 @@ def test_open_succeeds_when_schema_content_is_identical(
 
 
 @pytest.mark.parametrize("service_type", service_types)
+def test_open_succeeds_when_schema_content_differs_but_root_type_matches(
+    service_type: iox2.ServiceType,
+) -> None:
+    schema_file_path = get_schema_file(schema_unbounded)
+    alt_schema_file_path = get_schema_file(schema_unbounded_alt)
+    config = iox2.testing.generate_isolated_config()
+    node = iox2.NodeBuilder.new().config(config).create(service_type)
+    service_name = iox2.testing.generate_service_name()
+
+    try:
+        _sut = (
+            node.service_builder(service_name)
+            .request_response(
+                iox2.Flatbuffer[UnboundedData],
+                iox2.Flatbuffer[UnboundedData],
+            )
+            .request_flatbuffer_schema_path(schema_file_path)
+            .response_flatbuffer_schema_path(alt_schema_file_path)
+            .create()
+        )
+    except iox2.RequestResponseCreateError:
+        assert False
+
+    try:
+        node.service_builder(service_name).request_response(
+            iox2.Flatbuffer[UnboundedData],
+            iox2.Flatbuffer[UnboundedData],
+        ).request_flatbuffer_schema_path(
+            alt_schema_file_path
+        ).response_flatbuffer_schema_path(
+            schema_file_path
+        ).request_flatbuffer_schema_compatibility_check(
+            iox2.FlatbufferSchemaCompatibilityCheck.RootType
+        ).response_flatbuffer_schema_compatibility_check(
+            iox2.FlatbufferSchemaCompatibilityCheck.RootType
+        ).open()
+    except iox2.RequestResponseOpenError:
+        assert False
+
+
+@pytest.mark.parametrize("service_type", service_types)
 def test_schema_path_lookup_works_when_creating_a_service(
     service_type: iox2.ServiceType,
 ) -> None:
@@ -431,7 +473,7 @@ def test_request_response_works(
     response_received = pending_response.receive()
     assert response_received is not None
     data = response_received.payload_root()
-    assert data.Data() == 321
+    assert data.Entries(0).Data1() == 321
 
 
 @pytest.mark.parametrize("service_type", service_types)
@@ -488,7 +530,7 @@ def test_client_and_server_allocate_more_memory_when_initial_reserve_is_out_with
     response_received = pending_response.receive()
     assert response_received is not None
     data = response_received.payload_root()
-    assert data.Data() == 45
+    assert data.Entries(0).Data1() == 45
 
 
 @pytest.mark.parametrize("service_type", service_types)
@@ -545,7 +587,7 @@ def test_client_and_server_allocate_more_memory_when_initial_reserve_is_out_with
     response_received = pending_response.receive()
     assert response_received is not None
     data = response_received.payload_root()
-    assert data.Data() == 119
+    assert data.Entries(0).Data1() == 119
 
 
 @pytest.mark.parametrize("service_type", service_types)
@@ -664,7 +706,9 @@ def test_data_can_be_reconstructed_from_payload_bytes(
 
     active_request = server.receive()
     assert active_request is not None
-    data = BoundedData.GetRootAs(active_request.payload_bytes().as_memory_view(), 0)
+    view = active_request.payload_bytes().as_memory_view()
+    assert view.readonly
+    data = BoundedData.GetRootAs(view, 0)
     assert data.Data() == 951
 
     response = active_request.loan_flatbuffer()
@@ -675,10 +719,10 @@ def test_data_can_be_reconstructed_from_payload_bytes(
 
     response_received = pending_response.receive()
     assert response_received is not None
-    data = UnboundedData.GetRootAs(
-        response_received.payload_bytes().as_memory_view(), 0
-    )
-    assert data.Data() == 159
+    view = response_received.payload_bytes().as_memory_view()
+    assert view.readonly
+    data = UnboundedData.GetRootAs(view, 0)
+    assert data.Entries(0).Data1() == 159
 
 
 @pytest.mark.parametrize("service_type", service_types)
@@ -726,7 +770,7 @@ def test_client_and_server_can_read_their_own_serialized_data(
     response = response.assume_init(response_data)
 
     data = UnboundedData.GetRootAs(response.payload_bytes().as_memory_view(), 0)
-    assert data.Data() == 159
+    assert data.Entries(0).Data1() == 159
 
 
 @pytest.mark.parametrize("service_type", service_types)
@@ -779,7 +823,7 @@ def test_request_response_with_user_header_works(
     assert response_received is not None
     assert response_received.user_header().contents.value == 555
     data = response_received.payload_root()
-    assert data.Data() == 12321
+    assert data.Entries(0).Data1() == 12321
 
 
 @pytest.mark.parametrize("service_type", service_types)
@@ -842,7 +886,7 @@ def test_request_response_with_user_header_and_payload_resize_works(
     assert response_received is not None
     assert response_received.user_header().contents.value == 565
     data = response_received.payload_root()
-    assert data.Data() == 21312
+    assert data.Entries(0).Data1() == 21312
 
 
 @pytest.mark.parametrize("service_type", service_types)

@@ -12,65 +12,24 @@
 
 use core::alloc::Layout;
 
-use iceoryx2_bb_concurrency::atomic::{AtomicU64, AtomicUsize, Ordering};
+use iceoryx2_bb_container::slotmap::SlotMapKey;
 use iceoryx2_bb_elementary_traits::allocator::{AllocationGrowError, Grow};
-use iceoryx2_bb_elementary_traits::testing::abandonable::Abandonable;
 use iceoryx2_bb_flatbuffers::{ResizableMemory, ResizableMemoryBuilder};
 use iceoryx2_bb_memory::pool_allocator::ContentPlacement;
 use iceoryx2_cal::{
-    arc_sync_policy::{ArcSyncPolicy, ArcSyncPolicyCreationError},
-    shared_memory::ShmPointer,
-    shm_allocator::PointerOffset,
+    arc_sync_policy::ArcSyncPolicy, shared_memory::ShmPointer, shm_allocator::PointerOffset,
 };
-use iceoryx2_log::fail;
+use iceoryx2_log::fatal_panic;
 
 use crate::port::details::chunk::ChunkMut;
 use crate::port::details::data_segment_shared_state::DataSegmentSharedState;
 
 #[derive(Debug)]
-pub struct ChunkMutInnerSharedState<Service: crate::service::Service, T: DataSegmentSharedState> {
-    port_shared_state: Service::ArcThreadSafetyPolicy<T>,
-    offset_to_chunk: AtomicU64,
-    shm_raw_ptr: AtomicUsize,
-    slice_len: AtomicUsize,
-}
-
-impl<Service: crate::service::Service, T: DataSegmentSharedState>
-    ChunkMutInnerSharedState<Service, T>
-{
-    pub fn offset_to_chunk(&self) -> PointerOffset {
-        PointerOffset::from_value(self.offset_to_chunk.load(Ordering::Relaxed))
-    }
-}
-
-unsafe impl<Service: crate::service::Service, T: DataSegmentSharedState> Send
-    for ChunkMutInnerSharedState<Service, T>
-{
-}
-
-impl<Service: crate::service::Service, T: DataSegmentSharedState> Abandonable
-    for ChunkMutInnerSharedState<Service, T>
-{
-    unsafe fn abandon_in_place(mut this: core::ptr::NonNull<Self>) {
-        let this = unsafe { this.as_mut() };
-        unsafe {
-            Service::ArcThreadSafetyPolicy::<T>::abandon_in_place(core::ptr::NonNull::from_mut(
-                &mut this.port_shared_state,
-            ));
-        }
-    }
-}
-
-impl<Service: crate::service::Service, T: DataSegmentSharedState> Drop
-    for ChunkMutInnerSharedState<Service, T>
-{
-    fn drop(&mut self) {
-        self.port_shared_state
-            .lock()
-            .return_loan(PointerOffset::from_value(
-                self.offset_to_chunk.load(Ordering::Relaxed),
-            ));
-    }
+pub struct ChunkMutInnerSharedState {
+    offset_to_chunk: PointerOffset,
+    shm_raw_ptr: usize,
+    slice_len: usize,
+    ref_count: usize,
 }
 
 pub struct MemoryStructure {
@@ -81,68 +40,97 @@ pub struct MemoryStructure {
 
 #[derive(Debug)]
 pub struct ChunkMutSharedState<Service: crate::service::Service, T: DataSegmentSharedState> {
-    pub(crate) state: Service::ArcThreadSafetyPolicy<ChunkMutInnerSharedState<Service, T>>,
+    port_shared_state: Service::ArcThreadSafetyPolicy<T>,
+    index: SlotMapKey,
 }
 
 impl<Service: crate::service::Service, T: DataSegmentSharedState> Clone
     for ChunkMutSharedState<Service, T>
 {
     fn clone(&self) -> Self {
+        let port_state = self.port_shared_state.lock();
+        self.inner_state(&port_state).ref_count += 1;
+
         Self {
-            state: self.state.clone(),
+            port_shared_state: self.port_shared_state.clone(),
+            index: self.index,
+        }
+    }
+}
+
+impl<Service: crate::service::Service, T: DataSegmentSharedState> Drop
+    for ChunkMutSharedState<Service, T>
+{
+    fn drop(&mut self) {
+        let port_state = self.port_shared_state.lock();
+        let state = self.inner_state(&port_state);
+        state.ref_count -= 1;
+
+        if state.ref_count == 0 {
+            port_state.return_loan(state.offset_to_chunk);
+            port_state.loaned_chunks().remove(self.index);
         }
     }
 }
 
 impl<Service: crate::service::Service, T: DataSegmentSharedState> ChunkMutSharedState<Service, T> {
-    pub fn new(
-        port_shared_state: &Service::ArcThreadSafetyPolicy<T>,
-        chunk: &ChunkMut,
-    ) -> Result<Self, ArcSyncPolicyCreationError> {
-        let state = match Service::ArcThreadSafetyPolicy::new(ChunkMutInnerSharedState {
-            port_shared_state: port_shared_state.clone(),
-            offset_to_chunk: AtomicU64::new(chunk.offset().as_value()),
-            shm_raw_ptr: AtomicUsize::new(chunk.header_ptr() as usize),
-            slice_len: AtomicUsize::new(chunk.size()),
-        }) {
-            Ok(v) => v,
-            Err(e) => {
-                fail!(from "ChunkMutSharedState::new()", with e,
-                      "Unable to create new shared state since the thread safety policy creation failed. [{e:?}]");
+    pub fn new(port_shared_state: &Service::ArcThreadSafetyPolicy<T>, chunk: &ChunkMut) -> Self {
+        let index = match port_shared_state.lock().loaned_chunks().insert(
+            ChunkMutInnerSharedState {
+                offset_to_chunk: chunk.offset(),
+                shm_raw_ptr: chunk.header_ptr() as usize,
+                slice_len: chunk.size(),
+                ref_count: 1,
+            },
+        ) {
+            Some(index) => index,
+            None => {
+                fatal_panic!(from "ChunkMutSharedState::new()",
+                    "This should never happen! The list of loaned chunks is full although the sender limits the number of loans to its capacity.");
             }
         };
 
-        Ok(Self { state })
+        Self {
+            port_shared_state: port_shared_state.clone(),
+            index,
+        }
+    }
+
+    fn inner_state<'a>(&self, port_state: &'a T) -> &'a mut ChunkMutInnerSharedState {
+        match port_state.loaned_chunks().get_mut(self.index) {
+            Some(state) => state,
+            None => {
+                fatal_panic!(from self,
+                    "This should never happen! The loaned chunk is not contained in the list of loaned chunks.");
+            }
+        }
     }
 
     pub fn clone_shared_port_state(&self) -> Service::ArcThreadSafetyPolicy<T> {
-        self.state.lock().port_shared_state.clone()
+        self.port_shared_state.clone()
     }
 
     pub fn call<SuccVal, ErrVal, F: FnOnce(&T) -> Result<SuccVal, ErrVal>>(
         &self,
         callback: F,
     ) -> Result<SuccVal, ErrVal> {
-        callback(&self.state.lock().port_shared_state.lock())
+        callback(&self.port_shared_state.lock())
     }
 
     pub fn payload_size(&self) -> usize {
-        self.state.lock().port_shared_state.lock().payload_size()
+        self.port_shared_state.lock().payload_size()
     }
 
     pub fn create_resizable_memory(
         &self,
         chunk: &ChunkMut,
     ) -> ResizableMemory<ShmPointer, ChunkMutSharedState<Service, T>> {
-        let state = self.state.lock();
-        let port_state = state.port_shared_state.lock();
+        let port_state = self.port_shared_state.lock();
         let allocation_strategy = port_state.allocation_strategy();
         let reserved_header_len = port_state.header_len();
         let available_payload_memory = chunk.size() - port_state.header_len();
 
-        state
-            .slice_len
-            .store(available_payload_memory, Ordering::Relaxed);
+        self.inner_state(&port_state).slice_len = available_payload_memory;
 
         ResizableMemoryBuilder::new(chunk.to_shm_pointer())
             .allocation_strategy(allocation_strategy)
@@ -157,11 +145,11 @@ impl<Service: crate::service::Service, T: DataSegmentSharedState> ChunkMutShared
     }
 
     pub fn memory_structure(&self, payload_ptr: *const u8) -> MemoryStructure {
-        let state = self.state.lock();
-        let port_state = state.port_shared_state.lock();
+        let port_state = self.port_shared_state.lock();
+        let state = self.inner_state(&port_state);
 
         let message_type_details = port_state.message_type_details();
-        let header = state.shm_raw_ptr.load(Ordering::Relaxed) as *mut u8;
+        let header = state.shm_raw_ptr as *mut u8;
         let user_header = message_type_details
             .user_header_ptr_from_header(header)
             .cast_mut();
@@ -170,9 +158,9 @@ impl<Service: crate::service::Service, T: DataSegmentSharedState> ChunkMutShared
             .cast_mut();
         let header_len = message_type_details.all_headers_len();
 
-        let payload_size = state.slice_len.load(Ordering::Relaxed);
+        let payload_size = state.slice_len;
         let chunk = ChunkMut {
-            offset: PointerOffset::from_value(state.offset_to_chunk.load(Ordering::Relaxed)),
+            offset: state.offset_to_chunk,
             size: payload_size + header_len,
             header,
             user_header,
@@ -199,22 +187,15 @@ impl<Service: crate::service::Service, T: DataSegmentSharedState> Grow<ShmPointe
         new_layout: Layout,
         content_placement: ContentPlacement,
     ) -> Result<ShmPointer, AllocationGrowError> {
-        let state = self.state.lock();
-        let port_state = state.port_shared_state.lock();
+        let port_state = self.port_shared_state.lock();
         let ptr = unsafe { port_state.grow(ptr, old_layout, new_layout, content_placement) }?;
+        let state = self.inner_state(&port_state);
 
-        state
-            .offset_to_chunk
-            .store(ptr.offset.as_value(), Ordering::Relaxed);
-        state
-            .shm_raw_ptr
-            .store(ptr.data_ptr as usize, Ordering::Relaxed);
+        state.offset_to_chunk = ptr.offset;
+        state.shm_raw_ptr = ptr.data_ptr as usize;
 
         // The layout covers the headers, the slice length only the payload.
-        state.slice_len.store(
-            new_layout.size() - port_state.header_len(),
-            Ordering::Relaxed,
-        );
+        state.slice_len = new_layout.size() - port_state.header_len();
 
         Ok(ptr)
     }

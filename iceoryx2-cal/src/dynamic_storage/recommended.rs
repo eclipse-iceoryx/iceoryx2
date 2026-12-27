@@ -32,3 +32,30 @@ pub type Local<T> = crate::dynamic_storage::process_local::Storage<T>;
 /// [`DynamicStorage`](crate::dynamic_storage::DynamicStorage) concept
 /// implementation for the target.
 pub type PersistentLocal<T> = crate::dynamic_storage::process_local::Storage<T>;
+
+/// Provides the recommended inter-process
+/// [`DynamicStorageFamily`](crate::dynamic_storage::DynamicStorageFamily)
+/// implementation for the target.
+pub type IpcDynamicStorageFamily =
+    crate::dynamic_storage::posix_shared_memory::PosixShmDynamicStorageFamily;
+
+/// Provides the recommended persistent inter-process
+/// [`DynamicStorageFamily`](crate::dynamic_storage::DynamicStorageFamily)
+/// implementation for the target.
+#[cfg(not(target_os = "windows"))]
+pub type PersistentIpcDynamicStorageFamily =
+    crate::dynamic_storage::posix_shared_memory::PosixShmDynamicStorageFamily;
+#[cfg(target_os = "windows")]
+pub type PersistentIpcDynamicStorageFamily = crate::dynamic_storage::file::FileDynamicStorageFamily;
+
+/// Provides the recommended process-local
+/// [`DynamicStorageFamily`](crate::dynamic_storage::DynamicStorageFamily)
+/// implementation for the target.
+pub type LocalDynamicStorageFamily =
+    crate::dynamic_storage::process_local::ProcessLocalDynamicStorageFamily;
+
+/// Provides the recommended persistent process-local
+/// [`DynamicStorageFamily`](crate::dynamic_storage::DynamicStorageFamily)
+/// implementation for the target.
+pub type PersistentLocalDynamicStorageFamily =
+    crate::dynamic_storage::process_local::ProcessLocalDynamicStorageFamily;

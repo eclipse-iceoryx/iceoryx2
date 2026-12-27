@@ -24,6 +24,8 @@ using namespace iox2;
 // NOLINTBEGIN(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access) fine to use in tests
 
 TEST(AttributeVerifier, require_is_listed_in_attributes) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     auto key = *Attribute::Key::from_utf8("some_key");
     auto value = *Attribute::Value::from_utf8("oh my god, its a value");
     auto attribute_verifier = AttributeVerifier();
@@ -37,6 +39,8 @@ TEST(AttributeVerifier, require_is_listed_in_attributes) {
 }
 
 TEST(AttributeVerifier, required_keys_are_listed_in_keys) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     auto key_1 = *Attribute::Key::from_utf8("where is my key");
     auto key_2 = *Attribute::Key::from_utf8("Nala, find my keys!");
     auto attribute_verifier = AttributeVerifier();
@@ -51,6 +55,8 @@ TEST(AttributeVerifier, required_keys_are_listed_in_keys) {
 }
 
 TEST(AttributeVerifier, verify_requirements_successful_for_compatible_setups) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     auto key = *Attribute::Key::from_utf8("the secret to happiness");
     auto value = *Attribute::Value::from_utf8("is on the nose of an iceoryx");
     auto attribute_verifier = AttributeVerifier();
@@ -64,6 +70,8 @@ TEST(AttributeVerifier, verify_requirements_successful_for_compatible_setups) {
 }
 
 TEST(AttributeVerifier, verify_requirements_returns_key_for_incompatible_setups) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     auto key = *Attribute::Key::from_utf8("is there a fireoryx");
     auto value = *Attribute::Value::from_utf8("or a windoryx");
     auto missing_key = *Attribute::Key::from_utf8("or a earthoryx");
@@ -81,7 +89,39 @@ TEST(AttributeVerifier, verify_requirements_returns_key_for_incompatible_setups)
     ASSERT_THAT(result.error(), Eq(missing_key));
 }
 
+TEST(AttributeVerifier, require_with_empty_key_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto attribute_verifier = AttributeVerifier();
+    auto result = attribute_verifier.require(Attribute::Key(), *Attribute::Value::from_utf8("value"));
+
+    ASSERT_THAT(result.has_value(), Eq(false));
+    ASSERT_THAT(result.error(), Eq(AttributeDefinitionError::InvalidKey));
+}
+
+TEST(AttributeVerifier, require_with_empty_value_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto attribute_verifier = AttributeVerifier();
+    auto result = attribute_verifier.require(*Attribute::Key::from_utf8("key"), Attribute::Value());
+
+    ASSERT_THAT(result.has_value(), Eq(false));
+    ASSERT_THAT(result.error(), Eq(AttributeDefinitionError::InvalidValue));
+}
+
+TEST(AttributeVerifier, require_key_with_empty_key_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto attribute_verifier = AttributeVerifier();
+    auto result = attribute_verifier.require_key(Attribute::Key());
+
+    ASSERT_THAT(result.has_value(), Eq(false));
+    ASSERT_THAT(result.error(), Eq(AttributeDefinitionError::InvalidKey));
+}
+
 TEST(AttributeSpecifier, all_defined_attributes_are_set) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     auto key_1 = *Attribute::Key::from_utf8("our goal:");
     auto value_1 = *Attribute::Value::from_utf8("iceoryx runs on the uss enterprise");
     auto key_2 = *Attribute::Key::from_utf8("wouldn't it be cool if");
@@ -99,7 +139,29 @@ TEST(AttributeSpecifier, all_defined_attributes_are_set) {
     ASSERT_THAT(attributes[1].value(), Eq(value_2));
 }
 
+TEST(AttributeSpecifier, define_with_empty_key_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto attribute_specifier = AttributeSpecifier();
+    auto result = attribute_specifier.define(Attribute::Key(), *Attribute::Value::from_utf8("value"));
+
+    ASSERT_THAT(result.has_value(), Eq(false));
+    ASSERT_THAT(result.error(), Eq(AttributeDefinitionError::InvalidKey));
+}
+
+TEST(AttributeSpecifier, define_with_empty_value_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto attribute_specifier = AttributeSpecifier();
+    auto result = attribute_specifier.define(*Attribute::Key::from_utf8("key"), Attribute::Value());
+
+    ASSERT_THAT(result.has_value(), Eq(false));
+    ASSERT_THAT(result.error(), Eq(AttributeDefinitionError::InvalidValue));
+}
+
 TEST(AttributeSet, all_key_values_can_be_listed) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     auto key = *Attribute::Key::from_utf8("shall zero-copy");
     auto value_1 = *Attribute::Value::from_utf8("be with you");
     auto value_2 = *Attribute::Value::from_utf8("or not be with you");
@@ -117,6 +179,8 @@ TEST(AttributeSet, all_key_values_can_be_listed) {
 }
 
 TEST(AttributeSet, all_key_values_can_be_acquired) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     auto key = *Attribute::Key::from_utf8("santa clauses slide is actually run");
     std::vector<Attribute::Value> values = { *Attribute::Value::from_utf8("by one iceoryx"),
                                              *Attribute::Value::from_utf8("reindeers are retired") };
@@ -136,6 +200,8 @@ TEST(AttributeSet, all_key_values_can_be_acquired) {
 }
 
 TEST(AttributeSet, get_key_value_len_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     auto empty_key = *Attribute::Key::from_utf8("fuu");
     auto key = *Attribute::Key::from_utf8("whatever");
     auto value_1 = *Attribute::Value::from_utf8("you");
@@ -152,6 +218,8 @@ TEST(AttributeSet, get_key_value_len_works) {
 
 //NOLINTBEGIN(readability-function-cognitive-complexity), false positive caused by ASSERT_THAT
 TEST(AttributeSet, get_key_value_at_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     auto key = *Attribute::Key::from_utf8("schmu whatever");
     auto value_1 = *Attribute::Value::from_utf8("fuu you");
     auto value_2 = *Attribute::Value::from_utf8("blue want");
@@ -180,6 +248,8 @@ TEST(AttributeSet, get_key_value_at_works) {
 //NOLINTEND(readability-function-cognitive-complexity)
 
 TEST(AttributeSet, to_owned_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     auto key = *Attribute::Key::from_utf8("your mind becomes a galaxy");
     auto value_1 = *Attribute::Value::from_utf8("shiny and bright");
     auto value_2 = *Attribute::Value::from_utf8("with spice aroma");
@@ -195,6 +265,45 @@ TEST(AttributeSet, to_owned_works) {
     ASSERT_THAT(attributes_owned[1].key(), Eq(key));
     ASSERT_THAT(attributes_owned[0].value(), Eq(value_1));
     ASSERT_THAT(attributes_owned[1].value(), Eq(value_2));
+}
+
+TEST(AttributeSet, full_length_key_and_value_are_read_completely) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto key = Attribute::Key();
+    auto value = Attribute::Value();
+    while (key.try_push_back('k')) {
+    }
+    while (value.try_push_back('v')) {
+    }
+
+    auto attribute_specifier = AttributeSpecifier();
+    attribute_specifier.define(key, value).value();
+    auto attributes = attribute_specifier.attributes();
+    auto key_value = attributes.key_value(key, 0);
+
+    ASSERT_THAT(attributes[0].key(), Eq(key));
+    ASSERT_THAT(attributes[0].value(), Eq(value));
+    ASSERT_THAT(key_value.has_value(), Eq(true));
+    ASSERT_THAT(*key_value, Eq(value));
+}
+
+TEST(AttributeVerifier, full_length_key_is_read_completely) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    auto key = Attribute::Key();
+    while (key.try_push_back('k')) {
+    }
+
+    auto attribute_verifier = AttributeVerifier();
+    attribute_verifier.require_key(key).value();
+    auto attribute_specifier = AttributeSpecifier();
+    auto keys = attribute_verifier.keys();
+    auto result = attribute_verifier.verify_requirements(attribute_specifier.attributes());
+
+    ASSERT_THAT(keys.unchecked_access()[0], Eq(key));
+    ASSERT_THAT(result.has_value(), Eq(false));
+    ASSERT_THAT(result.error(), Eq(key));
 }
 
 // NOLINTEND(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access)

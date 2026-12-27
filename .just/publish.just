@@ -35,6 +35,8 @@ SDK_CRATES_TO_PUBLISH := `echo \
     iceoryx2-bb-container               \
     iceoryx2-bb-system-types            \
     iceoryx2-bb-posix                   \
+    iceoryx2-bb-flatbuffers-reflection  \
+    iceoryx2-bb-flatbuffers-dev-support \
     iceoryx2-bb-flatbuffers             \
     iceoryx2-bb-linux                   \
     iceoryx2-bb-lock-free               \
@@ -64,9 +66,11 @@ SDK_CRATES_TO_IGNORE := `echo \
     benchmark-queue                                 \
     component-tests_rust                            \
     example                                         \
+    example-custom-service                          \
     iceoryx2-ffi-c                                  \
     iceoryx2-ffi-macros                             \
     iceoryx2-ffi-python                             \
+    iceoryx2-ffi-service-types                      \
     iceoryx2-link-testing                           \
     iceoryx2-link-host-to-host-tests                \
     iceoryx2-link-conformance-tests-common          \

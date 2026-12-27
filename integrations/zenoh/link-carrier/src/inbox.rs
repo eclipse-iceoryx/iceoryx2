@@ -22,6 +22,8 @@ use zenoh::sample::Sample;
 /// If not contiguous, the parts are reconstructed in a heap buffer to be
 /// referenced. Otherwise, the bytes are referenced directly from the buffer
 /// they were written to.
+/// We allow here a larger difference between the sizes
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum ReceivedBytes {
     Contiguous(Sample),
     Joined(Vec<u8>),

@@ -15,16 +15,17 @@ workspace = true
 
 [features]
 default = []
+dev_permissions = ["iceoryx2-cal/dev_permissions"]
 std = [
   "iceoryx2-cal/std",
   "iceoryx2-bb-loggers/std",
   "iceoryx2-bb-concurrency/std",
   "iceoryx2-bb-container/std",
   "iceoryx2-bb-elementary/std",
+  "iceoryx2-bb-lock-free/std",
   "iceoryx2-bb-memory/std",
   "iceoryx2-bb-system-types/std",
   "iceoryx2-bb-posix/std",
-  "iceoryx2-bb-si-units/std",
   "iceoryx2-bb-testing/std",
   "iceoryx2-bb-testing-macros/std",
 ]
@@ -36,9 +37,13 @@ iceoryx2-bb-concurrency = { workspace = true }
 iceoryx2-bb-container = { workspace = true }
 iceoryx2-bb-elementary = { workspace = true }
 iceoryx2-bb-elementary-traits = { workspace = true }
+iceoryx2-bb-lock-free = { workspace = true }
 iceoryx2-bb-memory = { workspace = true }
 iceoryx2-bb-si-units = { workspace = true }
 iceoryx2-bb-system-types = { workspace = true }
 iceoryx2-bb-posix = { workspace = true }
 iceoryx2-bb-testing = { workspace = true }
 iceoryx2-bb-testing-macros = { workspace = true }
+
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+iceoryx2-bb-testing = { workspace = true, features = ["std"] }

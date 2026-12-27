@@ -19,6 +19,10 @@
 
 namespace iox2 {
 namespace testing {
+auto has_builtin_service_types() -> bool {
+    return iox2_testing_has_builtin_service_types();
+}
+
 void create_test_directory() {
     iox2_testing_create_test_directory();
 }
@@ -55,6 +59,15 @@ auto generate_service_name() -> ServiceName {
                                 + "_" + std::to_string(random_number))
                                    .c_str())
         .value();
+}
+
+
+auto set_executable(NodeBuilder& node_builder, const bb::FileName& name) -> bool {
+    if (iox2_testing_set_executable(&node_builder.m_handle, name.as_string().unchecked_access().c_str()) != IOX2_OK) {
+        return false;
+    }
+
+    return false;
 }
 } // namespace testing
 } // namespace iox2

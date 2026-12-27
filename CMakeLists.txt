@@ -12,7 +12,7 @@
 
 cmake_minimum_required(VERSION 3.22)
 
-set(IOX2_VERSION 0.10.999)
+set(IOX2_VERSION 0.11.999)
 project(iceoryx2-workspace VERSION ${IOX2_VERSION})
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON) # "Create compile_commands.json file"
@@ -59,6 +59,12 @@ add_option(
 add_param(
     NAME RUST_TARGET_TRIPLET
     DESCRIPTION "The target triplet for cross compilation when 'RUST_BUILD_ARTIFACT_PATH' is not set, e.g. 'aarch64-unknown-linux-gnu'"
+    DEFAULT_VALUE ""
+)
+
+add_param(
+    NAME RUST_CUSTOM_FFI_SERVICE_TYPES
+    DESCRIPTION "The full path to the crate with the custom ffi service types when 'RUST_BUILD_ARTIFACT_PATH' is not set"
     DEFAULT_VALUE ""
 )
 
@@ -186,10 +192,24 @@ else()
 
     include(iceoryx2-c/cmake/rust-ffi-c-byproduct-definitions.cmake)
 
+    set(CUSTOM_FFI_SERVICE_TYPES_OVERRIDE "")
+    set(CONFIG_OPTION "")
+    if(NOT "${RUST_CUSTOM_FFI_SERVICE_TYPES}" STREQUAL "")
+        set(CUSTOM_FFI_SERVICE_TYPES_OVERRIDE "patch.crates-io.iceoryx2-customization-ffi-service-types.path=\"${RUST_CUSTOM_FFI_SERVICE_TYPES}\"")
+        set(CONFIG_OPTION "--config")
+    endif()
+
     # run cargo
     add_custom_target(
         iceoryx2-ffi-c-build-step ALL
-        COMMAND cargo build ${RUST_BUILD_TYPE_FLAG} --no-default-features ${RUST_FEATURE_FLAGS} --package iceoryx2-ffi-c --target-dir=${RUST_TARGET_DIR} ${RUST_TARGET_TRIPLET_FLAG}
+        COMMAND cargo build
+                      ${RUST_BUILD_TYPE_FLAG}
+                      --no-default-features
+                      ${RUST_FEATURE_FLAGS}
+                      --package iceoryx2-ffi-c
+                      --target-dir=${RUST_TARGET_DIR}
+                      ${RUST_TARGET_TRIPLET_FLAG}
+                      ${CONFIG_OPTION} ${CUSTOM_FFI_SERVICE_TYPES_OVERRIDE}
         BYPRODUCTS
             ${ICEORYX2_C_INCLUDE_DIR}/iox2/iceoryx2.h
             ${ICEORYX2_C_STATIC_LIB_LINK_FILE}

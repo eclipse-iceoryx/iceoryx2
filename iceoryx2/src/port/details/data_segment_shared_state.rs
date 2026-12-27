@@ -12,12 +12,14 @@
 
 use core::fmt::Debug;
 
+use iceoryx2_bb_container::slotmap::SlotMap;
 use iceoryx2_bb_elementary_traits::allocator::Grow;
 use iceoryx2_bb_elementary_traits::testing::abandonable::Abandonable;
 use iceoryx2_bb_flatbuffers::AllocationStrategy;
 use iceoryx2_cal::shared_memory::ShmPointer;
 use iceoryx2_cal::shm_allocator::PointerOffset;
 
+use crate::port::details::chunk_mut_shared_state::ChunkMutInnerSharedState;
 use crate::service::static_config::message_type_details::MessageTypeDetails;
 
 pub trait DataSegmentSharedState: Abandonable + Send + Debug + Grow<ShmPointer> {
@@ -26,4 +28,6 @@ pub trait DataSegmentSharedState: Abandonable + Send + Debug + Grow<ShmPointer> 
     fn message_type_details(&self) -> MessageTypeDetails;
     fn allocation_strategy(&self) -> AllocationStrategy;
     fn payload_size(&self) -> usize;
+    #[allow(clippy::mut_from_ref)]
+    fn loaned_chunks(&self) -> &mut SlotMap<ChunkMutInnerSharedState>;
 }

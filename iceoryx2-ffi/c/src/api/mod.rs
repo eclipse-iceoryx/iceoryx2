@@ -104,6 +104,7 @@ mod unique_reader_id;
 mod unique_server_id;
 mod unique_subscriber_id;
 mod unique_writer_id;
+mod user_trigger;
 mod waitset;
 mod waitset_attachment_id;
 mod waitset_builder;
@@ -195,6 +196,7 @@ pub use unique_reader_id::*;
 pub use unique_server_id::*;
 pub use unique_subscriber_id::*;
 pub use unique_writer_id::*;
+pub use user_trigger::*;
 pub use waitset::*;
 pub use waitset_attachment_id::*;
 pub use waitset_builder::*;
@@ -297,7 +299,7 @@ impl IntoCInt for SemanticStringError {
 ///     }
 /// }
 /// ```
-trait IntoCInt {
+pub(crate) trait IntoCInt {
     fn into_c_int(self) -> c_int;
 }
 

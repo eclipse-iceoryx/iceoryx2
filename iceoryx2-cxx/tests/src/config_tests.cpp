@@ -182,14 +182,6 @@ TEST(Config, defaults_publish_subscribe_subscriber_expired_connection_buffer) {
     ASSERT_THAT(config.defaults().publish_subscribe().subscriber_expired_connection_buffer(), Eq(test_value));
 }
 
-TEST(Config, global_service_directory) {
-    const auto test_value = iox2::bb::Path::create("look/there/flies/a/dead/pidgin").value();
-    auto config = Config();
-
-    config.global().service().set_directory(test_value);
-    ASSERT_THAT(config.global().service().directory(), StrEq(test_value.as_string().unchecked_access().c_str()));
-}
-
 TEST(Config, global_service_flatbuffer_schema_path) {
     const auto test_value = iox2::bb::Path::create("strawberry/of/eternal/blissfulness").value();
     auto config = Config();
@@ -204,33 +196,6 @@ TEST(Config, global_service_flatbuffer_schema_path) {
     ASSERT_THAT(config.global().service().flatbuffer_schema_path().has_value(), Eq(false));
 }
 
-TEST(Config, global_service_data_segment_suffix) {
-    const auto test_value = iox2::bb::FileName::create("no_touchy_fishy").value();
-    auto config = Config();
-
-    config.global().service().set_data_segment_suffix(test_value);
-    ASSERT_THAT(config.global().service().data_segment_suffix(),
-                StrEq(test_value.as_string().unchecked_access().c_str()));
-}
-
-TEST(Config, global_service_static_config_storage_suffix) {
-    const auto test_value = iox2::bb::FileName::create("its_a_smelly_fishy").value();
-    auto config = Config();
-
-    config.global().service().set_static_config_storage_suffix(test_value);
-    ASSERT_THAT(config.global().service().static_config_storage_suffix(),
-                StrEq(test_value.as_string().unchecked_access().c_str()));
-}
-
-TEST(Config, global_service_dynamic_config_storage_suffix) {
-    const auto test_value = iox2::bb::FileName::create("nala_runs_while_dreaming").value();
-    auto config = Config();
-
-    config.global().service().set_dynamic_config_storage_suffix(test_value);
-    ASSERT_THAT(config.global().service().dynamic_config_storage_suffix(),
-                StrEq(test_value.as_string().unchecked_access().c_str()));
-}
-
 TEST(Config, global_creation_timeout) {
     const auto test_value = iox2::bb::Duration::from_secs(1234);
     auto config = Config();
@@ -239,79 +204,12 @@ TEST(Config, global_creation_timeout) {
     ASSERT_THAT(config.global().creation_timeout(), Eq(test_value));
 }
 
-TEST(Config, global_service_connection_suffix) {
-    const auto test_value = iox2::bb::FileName::create("what_dinosaur_ancester_has_the_pidgin").value();
-    auto config = Config();
-
-    config.global().service().set_connection_suffix(test_value);
-    ASSERT_THAT(config.global().service().connection_suffix(),
-                StrEq(test_value.as_string().unchecked_access().c_str()));
-}
-
-TEST(Config, global_service_event_connection_suffix) {
-    const auto test_value = iox2::bb::FileName::create("dont_eat_elephants").value();
-    auto config = Config();
-
-    config.global().service().set_event_connection_suffix(test_value);
-    ASSERT_THAT(config.global().service().event_connection_suffix(),
-                StrEq(test_value.as_string().unchecked_access().c_str()));
-}
-
 TEST(Config, global_service_cleanup_dead_nodes_on_open) {
     const auto test_value = false;
     auto config = Config();
 
     config.global().service().set_cleanup_dead_nodes_on_open(test_value);
     ASSERT_THAT(config.global().service().cleanup_dead_nodes_on_open(), Eq(test_value));
-}
-
-TEST(Config, global_node_directory) {
-    const auto test_value = iox2::bb::Path::create("eat/the/carrototier").value();
-    auto config = Config();
-
-    config.global().node().set_directory(test_value);
-    ASSERT_THAT(config.global().node().directory(), StrEq(test_value.as_string().unchecked_access().c_str()));
-}
-
-TEST(Config, global_node_monitor_suffix) {
-    const auto test_value = iox2::bb::FileName::create("why_i_am_so_happy_so_happy_oh_so_blurpy").value();
-    auto config = Config();
-
-    config.global().node().set_monitor_suffix(test_value);
-    ASSERT_THAT(config.global().node().monitor_suffix(), StrEq(test_value.as_string().unchecked_access().c_str()));
-}
-
-TEST(Config, global_node_global_mgmt_suffix) {
-    const auto test_value = iox2::bb::FileName::create("dooo_daaaa").value();
-    auto config = Config();
-
-    config.global().node().set_global_mgmt_suffix(test_value);
-    ASSERT_THAT(config.global().node().global_mgmt_suffix(), StrEq(test_value.as_string().unchecked_access().c_str()));
-}
-
-TEST(Config, global_node_static_config_suffix) {
-    const auto test_value = iox2::bb::FileName::create("spin_me_like_a_vinyl_record").value();
-    auto config = Config();
-
-    config.global().node().set_static_config_suffix(test_value);
-    ASSERT_THAT(config.global().node().static_config_suffix(),
-                StrEq(test_value.as_string().unchecked_access().c_str()));
-}
-
-TEST(Config, global_node_service_tag_suffix) {
-    const auto test_value = iox2::bb::FileName::create("who_is_fluffy").value();
-    auto config = Config();
-
-    config.global().node().set_service_tag_suffix(test_value);
-    ASSERT_THAT(config.global().node().service_tag_suffix(), StrEq(test_value.as_string().unchecked_access().c_str()));
-}
-
-TEST(Config, global_node_port_tag_suffix) {
-    const auto test_value = iox2::bb::FileName::create("i_am_the_mighty_fluffy_rocket_named_nala").value();
-    auto config = Config();
-
-    config.global().node().set_port_tag_suffix(test_value);
-    ASSERT_THAT(config.global().node().port_tag_suffix(), StrEq(test_value.as_string().unchecked_access().c_str()));
 }
 
 TEST(Config, global_node_cleanup_dead_nodes_on_creation) {

@@ -106,16 +106,40 @@ impl<T: Default> PlacementDefault for RefCell<T> {
 pub struct UnsafeCell<T>(internal::UnsafeCell<T>);
 
 impl<T> UnsafeCell<T> {
+    #[cfg(not(loom))]
     pub const fn new(value: T) -> Self {
         Self(internal::UnsafeCell::new(value))
     }
 
+    // loom does not provide const-initialization for its cells
+    #[cfg(loom)]
+    pub fn new(value: T) -> Self {
+        Self(internal::UnsafeCell::new(value))
+    }
+
+    #[cfg(not(loom))]
     pub fn get(&self) -> *mut T {
         self.0.get()
     }
 
+    /// Under loom, every call is recorded as a mutable access, so loom
+    /// reports any access to the same cell that is not ordered by a
+    /// happens-before relationship. The access is recorded when `get()` is
+    /// called and ends before the pointer is used, so callers must not
+    /// perform a synchronization operation between `get()` and the access.
+    #[cfg(loom)]
+    pub fn get(&self) -> *mut T {
+        unsafe { self.0.get_mut().deref() as *mut T }
+    }
+
+    #[cfg(not(loom))]
     pub fn get_mut(&mut self) -> &mut T {
         self.0.get_mut()
+    }
+
+    #[cfg(loom)]
+    pub fn get_mut(&mut self) -> &mut T {
+        unsafe { &mut *(self.0.get_mut().deref() as *mut T) }
     }
 }
 
@@ -135,5 +159,8 @@ mod internal {
     pub use iceoryx2_pal_concurrency_sync::cell::Ref;
     pub use iceoryx2_pal_concurrency_sync::cell::RefCell;
     pub use iceoryx2_pal_concurrency_sync::cell::RefMut;
+    #[cfg(not(loom))]
     pub use iceoryx2_pal_concurrency_sync::cell::UnsafeCell;
+    #[cfg(loom)]
+    pub use loom::cell::UnsafeCell;
 }

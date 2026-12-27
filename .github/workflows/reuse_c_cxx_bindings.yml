@@ -1,4 +1,4 @@
-name: Reusable workflow for stable
+name: Reusable workflow for C/C++-Bindings
 
 on:
   workflow_call:
@@ -12,10 +12,15 @@ on:
       profile:
         required: true
         type: string
+      unstable:
+        required: false
+        type: boolean
+        default: false
 
 jobs:
-  stable:
+  cxx-bindings:
     timeout-minutes: 90
+    continue-on-error: ${{ inputs.unstable }}
     runs-on: ${{ inputs.os }}
     steps:
       - name: Checkout sources
@@ -40,6 +45,8 @@ jobs:
 
       - name: Setup sccache
         uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # version: v0.0.11
+        with:
+          version: "v0.16.0" # upgrade once sccache is fixed: https://github.com/eclipse-iceoryx/iceoryx2/issues/809#issuecomment-5264837759
 
       - name: Set caching env vars on non-Windows
         if: ${{ runner.os != 'Windows' }}
@@ -118,6 +125,14 @@ jobs:
                 --parallel ${{ steps.cpu.outputs.count }}
           cmake --install target/ff/cc/build \
                 ${{ steps.set-build-flags.outputs.cmake-build-config }}
+
+      - name: Check the install name of the shared C library on macOS
+        if: ${{ runner.os == 'macOS' }}
+        shell: bash
+        run: |
+          install_name="$(otool -D target/ff/cc/install/lib/libiceoryx2_ffi_c.dylib | tail -n 1)"
+          echo "install name: ${install_name}"
+          test "${install_name}" = "@rpath/libiceoryx2_ffi_c.dylib"
 
       - name: Run C++ iceoryx2-bb tests
         run: target/ff/cc/build/tests/iceoryx2-bb-cxx-tests

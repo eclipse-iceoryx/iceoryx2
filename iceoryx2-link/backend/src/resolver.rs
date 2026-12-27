@@ -26,7 +26,8 @@ pub enum Resolution<E, F> {
     /// A mirror is created from this description and bridged, under
     /// this description on the opposing side.
     Imported(ServiceDescription, E),
-    /// Nothing is bridged, and why.
+    /// Nothing is bridged, and why. Asked again whenever the opposing
+    /// side's listing changes.
     Refused(F),
     /// Nothing is bridged, the backend does not cover the service. Not a
     /// refusal, there is nothing to warn about.

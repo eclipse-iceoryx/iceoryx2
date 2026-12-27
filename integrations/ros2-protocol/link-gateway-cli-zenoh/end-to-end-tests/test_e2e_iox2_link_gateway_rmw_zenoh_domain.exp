@@ -1,0 +1,83 @@
+#!/usr/bin/expect
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache Software License 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0, or the MIT license
+# which is available at https://opensource.org/licenses/MIT.
+#
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+#### Common Setup
+
+set REPO_ROOT [exec git rev-parse --show-toplevel]
+cd ${REPO_ROOT}
+
+source ${REPO_ROOT}/internal/end-to-end-testing/common.exp
+
+require_env RMW_IMPLEMENTATION "rmw_zenoh_cpp"
+
+#### Test Setup
+
+set timeout 30
+
+exec cargo build --manifest-path integrations/ros2-protocol/Cargo.toml \
+    --bin iox2-link-gateway-rmw_zenoh 2>@1
+exec cargo build --manifest-path integrations/ros2-protocol/Cargo.toml \
+    --example subscriber 2>@1
+
+#### Test
+
+set env(ROS_DOMAIN_ID) 7
+
+spawn ros2 run demo_nodes_cpp talker
+set id_talker $spawn_id
+drain_output $id_talker
+expect_output_from $id_talker "Publishing:"
+
+set env(ROS_TYPE) [exec -ignorestderr ros2 topic type /chatter --no-daemon --spin-time 5]
+
+spawn cargo run --manifest-path integrations/ros2-protocol/Cargo.toml \
+    --bin iox2-link-gateway-rmw_zenoh
+set id_gateway $spawn_id
+drain_output $id_gateway
+
+expect_output_from $id_gateway "Gateway started"
+
+spawn cargo run --manifest-path integrations/ros2-protocol/Cargo.toml \
+    --example subscriber -- 5
+set id_subscriber $spawn_id
+unset env(ROS_TYPE)
+
+#### Test Assertion
+
+expect_output_from $id_subscriber "RECEIVED 5 DISTINCT 5"
+expect -i $id_subscriber eof
+
+set nodes_on_7 [regexp -all -line {^/iceoryx2_link_gateway$} \
+    [exec -ignorestderr ros2 node list --no-daemon --spin-time 5]]
+set env(ROS_DOMAIN_ID) 0
+set nodes_on_0 [regexp -all -line {^/iceoryx2_link_gateway$} \
+    [exec -ignorestderr ros2 node list --no-daemon --spin-time 5]]
+unset env(ROS_DOMAIN_ID)
+
+if { ${nodes_on_7} != 1 || ${nodes_on_0} != 0 } {
+    puts "${C_RED}Test failed!${C_OFF}"
+    puts "${C_YELLOW}Expected:${C_OFF} the gateway node once on domain 7 and not on domain 0"
+    puts "${C_YELLOW}Actual:${C_OFF} ${nodes_on_7} on domain 7, ${nodes_on_0} on domain 0"
+    exit 1
+}
+
+#### Shutdown
+
+send -i $id_talker $SIGINT
+expect -i $id_talker eof
+
+send -i $id_gateway $SIGINT
+expect_output_from $id_gateway "Gateway stopped"
+expect -i $id_gateway eof
+
+show_test_passed

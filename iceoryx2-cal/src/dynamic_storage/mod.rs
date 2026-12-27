@@ -230,3 +230,9 @@ pub trait DynamicStorage<T: Send + Sync + ZeroCopySend>:
     ///   * DO NOT OPEN IT
     unsafe fn __internal_set_type_name_in_config(config: &mut Self::Configuration, type_name: &str);
 }
+
+/// The [`DynamicStorageFamily`] trait provides the associated type for the [`DynamicStorage`]
+/// implementation without specifying its generic parameter.
+pub trait DynamicStorageFamily {
+    type Storage<T: Send + Sync + ZeroCopySend + Debug + 'static>: DynamicStorage<T>;
+}

@@ -172,9 +172,14 @@ impl HandleTranslator {
             HANDLE_TRANSLATOR.lock();
             // double check to avoid unnecessary locks
             if !IS_INITIALIZED.load(Ordering::Relaxed) {
-                for i in 0..MAX_SUPPORTED_FD_HANDLES {
+                for (i, fd2handle_iter) in HANDLE_TRANSLATOR
+                    .fd2handle
+                    .iter()
+                    .enumerate()
+                    .take(MAX_SUPPORTED_FD_HANDLES)
+                {
                     unsafe {
-                        *HANDLE_TRANSLATOR.fd2handle[i].get() = FdHandleEntry::NextFreeFd(i + 1);
+                        *fd2handle_iter.get() = FdHandleEntry::NextFreeFd(i + 1);
                     }
                 }
                 IS_INITIALIZED.store(true, Ordering::Relaxed);
@@ -257,9 +262,9 @@ impl HandleTranslator {
 
     pub(crate) fn update(&self, entry: FdHandleEntry) {
         self.lock();
-        for i in 0..MAX_SUPPORTED_FD_HANDLES {
-            if unsafe { *self.fd2handle[i].get() == entry } {
-                unsafe { *self.fd2handle[i].get() = entry };
+        for fd2handle_iter in self.fd2handle.iter().take(MAX_SUPPORTED_FD_HANDLES) {
+            if unsafe { *fd2handle_iter.get() == entry } {
+                unsafe { *fd2handle_iter.get() = entry };
                 break;
             }
         }
@@ -325,6 +330,17 @@ impl HandleTranslator {
     pub(crate) fn remove(&self, fd: int) {
         self.lock();
         self.remove_impl(fd);
+        self.unlock();
+    }
+
+    /// Frees the fd of a closed unix datagram socket. Unlike [`HandleTranslator::remove()`],
+    /// the socket's name stays registered, like a socket file stays on POSIX until it is
+    /// removed with [`HandleTranslator::remove_uds()`].
+    pub(crate) fn release_uds_datagram_socket(&self, fd: int) {
+        self.lock();
+        if let FdHandleEntry::UdsDatagramSocket(_) = unsafe { *self.fd2handle[fd as usize].get() } {
+            self.release_fd(fd);
+        }
         self.unlock();
     }
 
@@ -434,7 +450,13 @@ impl HandleTranslator {
                         .reset(s.port())
                 }
             }
+        }
 
+        self.release_fd(fd);
+    }
+
+    fn release_fd(&self, fd: int) {
+        unsafe {
             *self.fd2handle[fd as usize].get() =
                 FdHandleEntry::NextFreeFd(*self.free_fd_list_start.get());
             *self.free_fd_list_start.get() = fd as usize;

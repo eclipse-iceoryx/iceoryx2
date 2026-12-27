@@ -66,11 +66,13 @@ proc expect_outputs_from_any_order { SPAWN_ID EXPECTED_OUTPUTS } {
     set remaining ${EXPECTED_OUTPUTS}
 
     while { [llength ${remaining}] > 0 } {
-        expect {
-            -i ${SPAWN_ID} -ex [lindex ${remaining} 0] { }
-            timeout { handle_timeout ${remaining} }
-            eof { handle_end_of_file ${remaining} }
+        set cases {}
+        foreach pattern ${remaining} {
+            lappend cases -i ${SPAWN_ID} -ex ${pattern} { }
         }
+        lappend cases timeout { handle_timeout ${remaining} }
+        lappend cases eof { handle_end_of_file ${remaining} }
+        expect {*}${cases}
 
         set consumed $expect_out(buffer)
         set still_expected {}

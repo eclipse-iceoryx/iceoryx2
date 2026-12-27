@@ -19,13 +19,18 @@ mod node_builder_tests;
 mod node_name_tests;
 mod node_tests;
 mod notifier_tests;
+mod service_builder_blackboard_tests;
 mod service_builder_event_tests;
 mod service_builder_pub_sub_tests;
+mod service_builder_request_response_tests;
 mod service_name_tests;
+mod user_trigger_tests;
 
 use crate::api::*;
 use iceoryx2::prelude::*;
 use iceoryx2_bb_testing::assert_that;
+
+pub use iceoryx2_ffi_service_types::BUILTIN_SERVICE_TYPES;
 
 trait ServiceTypeMapping {
     fn service_type() -> iox2_service_type_e;

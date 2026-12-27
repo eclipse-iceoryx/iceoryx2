@@ -23,6 +23,7 @@
 #include "iox2/service_builder_publish_subscribe_error.hpp"
 #include "iox2/service_error_enums.hpp"
 #include "iox2/subscriber_error.hpp"
+#include "iox2/user_trigger_error.hpp"
 #include "iox2/waitset_enums.hpp"
 
 namespace {
@@ -247,6 +248,22 @@ TEST(EnumConversionTest, subscriber_create_into_c_str) {
     using Sut = iox2::SubscriberCreateError;
     ASSERT_GT(strlen(iox2::bb::into<const char*>(Sut::ExceedsMaxSupportedSubscribers)), 1U);
     ASSERT_GT(strlen(iox2::bb::into<const char*>(Sut::BufferSizeExceedsMaxSupportedBufferSizeOfService)), 1U);
+}
+
+TEST(EnumConversionTest, user_trigger_create_into_c_str) {
+    using Sut = iox2::UserTriggerCreateError;
+    ASSERT_GT(strlen(iox2::bb::into<const char*>(Sut::InsufficientResources)), 1U);
+    ASSERT_GT(strlen(iox2::bb::into<const char*>(Sut::InternalError)), 1U);
+}
+
+TEST(EnumConversionTest, user_trigger_notify_into_c_str) {
+    using Sut = iox2::UserTriggerNotifyError;
+    ASSERT_GT(strlen(iox2::bb::into<const char*>(Sut::InternalError)), 1U);
+}
+
+TEST(EnumConversionTest, user_trigger_reset_into_c_str) {
+    using Sut = iox2::UserTriggerResetError;
+    ASSERT_GT(strlen(iox2::bb::into<const char*>(Sut::InternalError)), 1U);
 }
 
 TEST(EnumConversionTest, waitset_create_into_c_str) {

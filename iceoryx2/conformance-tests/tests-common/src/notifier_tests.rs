@@ -35,3 +35,9 @@ instantiate_conformance_tests_with_module!(
     iceoryx2_conformance_tests::notifier,
     iceoryx2::service::local_threadsafe::Service
 );
+
+instantiate_conformance_tests_with_module!(
+    ipc_testable_simulated_clock,
+    iceoryx2_conformance_tests::notifier,
+    iceoryx2::testing::ipc_testable_simulated_clock::Service
+);

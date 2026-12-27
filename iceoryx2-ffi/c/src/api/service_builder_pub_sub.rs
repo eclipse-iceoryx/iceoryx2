@@ -14,8 +14,8 @@
 
 use crate::api::{
     AssertNonNullHandle, HandleToType, IOX2_OK, IntoCInt, PayloadFfi, PortFactoryPubSubUnion,
-    ServiceBuilderUnion, UserHeaderFfi, c_size_t, iox2_port_factory_pub_sub_h,
-    iox2_port_factory_pub_sub_t, iox2_service_builder_pub_sub_h,
+    ServiceBuilderUnion, UserHeaderFfi, c_size_t, iox2_flatbuffer_schema_compatibility_check_e,
+    iox2_port_factory_pub_sub_h, iox2_port_factory_pub_sub_t, iox2_service_builder_pub_sub_h,
     iox2_service_builder_pub_sub_h_ref, iox2_service_type_e,
 };
 use crate::{create_type_details, iox2_config_ptr};
@@ -87,6 +87,8 @@ pub enum iox2_pub_sub_open_or_create_error_e {
     O_UNABLE_TO_ACQUIRE_TYPE_DEFINITION,
     #[CStr = "invalid type definition"]
     O_INVALID_TYPE_DEFINITION,
+    #[CStr = "type definition has no root type"]
+    O_TYPE_DEFINITION_HAS_NO_ROOT_TYPE,
     #[CStr = "service in corrupted state"]
     C_SERVICE_IN_CORRUPTED_STATE,
     #[CStr = "subscriber buffer must be larger than history size"]
@@ -111,6 +113,8 @@ pub enum iox2_pub_sub_open_or_create_error_e {
     C_UNABLE_TO_ACQUIRE_TYPE_DEFINITION,
     #[CStr = "invalid type definition"]
     C_INVALID_TYPE_DEFINITION,
+    #[CStr = "type definition has no root type"]
+    C_TYPE_DEFINITION_HAS_NO_ROOT_TYPE,
     #[CStr = "same service is created and removed repeatedly"]
     SYSTEM_IN_FLUX,
     #[CStr = "unique service id could not be generated"]
@@ -121,6 +125,7 @@ impl IntoCInt for PublishSubscribeOpenError {
     fn into_c_int(self) -> c_int {
         (match self {
             PublishSubscribeOpenError::InvalidTypeDefinition => iox2_pub_sub_open_or_create_error_e::O_INVALID_TYPE_DEFINITION,
+            PublishSubscribeOpenError::TypeDefinitionHasNoRootType => iox2_pub_sub_open_or_create_error_e::O_TYPE_DEFINITION_HAS_NO_ROOT_TYPE,
             PublishSubscribeOpenError::Interrupt => iox2_pub_sub_open_or_create_error_e::O_INTERRUPT,
             PublishSubscribeOpenError::DoesNotExist => iox2_pub_sub_open_or_create_error_e::O_DOES_NOT_EXIST,
          PublishSubscribeOpenError::InternalFailure => {
@@ -186,6 +191,7 @@ impl IntoCInt for PublishSubscribeCreateError {
     fn into_c_int(self) -> c_int {
         (match self {
             PublishSubscribeCreateError::InvalidTypeDefinition => iox2_pub_sub_open_or_create_error_e::C_INVALID_TYPE_DEFINITION,
+            PublishSubscribeCreateError::TypeDefinitionHasNoRootType => iox2_pub_sub_open_or_create_error_e::C_TYPE_DEFINITION_HAS_NO_ROOT_TYPE,
             PublishSubscribeCreateError::Interrupt => iox2_pub_sub_open_or_create_error_e::C_INTERRUPT,
             PublishSubscribeCreateError::ServiceInCorruptedState => {
                 iox2_pub_sub_open_or_create_error_e::C_SERVICE_IN_CORRUPTED_STATE
@@ -231,7 +237,9 @@ impl IntoCInt for PublishSubscribeOpenOrCreateError {
             PublishSubscribeOpenOrCreateError::PublishSubscribeCreateError(error) => {
                 error.into_c_int()
             }
-            e => e.into_c_int(),
+            PublishSubscribeOpenOrCreateError::SystemInFlux => {
+                iox2_pub_sub_open_or_create_error_e::SYSTEM_IN_FLUX as c_int
+            }
         }
     }
 }
@@ -439,7 +447,7 @@ pub unsafe extern "C" fn iox2_service_builder_pub_sub_set_payload_type_details(
 ///   obtained by [`iox2_service_builder_pub_sub`](crate::iox2_service_builder_pub_sub).
 /// * `path_str` - Null-terminated string of the flatbuffer path.
 ///
-/// Returns IOX2_OK on success, an [`iox2_type_detail_error_e`] otherwise.
+/// Returns IOX2_OK on success, an [`iox2_semantic_string_error_e`](crate::api::iox2_semantic_string_error_e) otherwise.
 ///
 /// # Safety
 ///
@@ -482,6 +490,54 @@ pub unsafe extern "C" fn iox2_service_builder_pub_sub_set_flatbuffer_schema_path
         }
     }
     IOX2_OK
+}
+
+/// Sets flatbuffer schema compatibility check for the builder. Only allowed when the payload is a flatbuffer.
+///
+/// # Arguments
+///
+/// * `service_builder_handle` - Must be a valid [`iox2_service_builder_pub_sub_h_ref`]
+///   obtained by [`iox2_service_builder_pub_sub`](crate::iox2_service_builder_pub_sub).
+/// * `compatibility_check` - The [`iox2_flatbuffer_schema_compatibility_check_e`] check to perform.
+///
+/// # Safety
+///
+/// * `service_builder_handle` must be valid handles
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn iox2_service_builder_pub_sub_set_flatbuffer_schema_compatibility_check(
+    service_builder_handle: iox2_service_builder_pub_sub_h_ref,
+    compatibility_check: iox2_flatbuffer_schema_compatibility_check_e,
+) {
+    service_builder_handle.assert_non_null();
+
+    unsafe {
+        let service_builder_struct = &mut *service_builder_handle.as_type();
+
+        match service_builder_struct.service_type {
+            iox2_service_type_e::IPC => {
+                let service_builder =
+                    ManuallyDrop::take(&mut service_builder_struct.value.as_mut().ipc);
+
+                let service_builder = ManuallyDrop::into_inner(service_builder.pub_sub);
+                service_builder_struct.set(ServiceBuilderUnion::new_ipc_pub_sub(
+                    service_builder.__internal_flatbuffer_schema_compatibility_check(
+                        compatibility_check.into(),
+                    ),
+                ));
+            }
+            iox2_service_type_e::LOCAL => {
+                let service_builder =
+                    ManuallyDrop::take(&mut service_builder_struct.value.as_mut().local);
+
+                let service_builder = ManuallyDrop::into_inner(service_builder.pub_sub);
+                service_builder_struct.set(ServiceBuilderUnion::new_local_pub_sub(
+                    service_builder.__internal_flatbuffer_schema_compatibility_check(
+                        compatibility_check.into(),
+                    ),
+                ));
+            }
+        }
+    }
 }
 
 /// Sets the max nodes for the builder
@@ -827,6 +883,43 @@ pub unsafe extern "C" fn iox2_service_builder_pub_sub_set_enable_safe_overflow(
                 service_builder_struct.set(ServiceBuilderUnion::new_local_pub_sub(
                     service_builder.enable_safe_overflow(value),
                 ));
+            }
+        }
+    }
+}
+
+/// Drops a [`iox2_service_builder_pub_sub_h`] and calls all corresponding cleanup functions.
+///
+/// # Safety
+///
+/// * `service_builder_handle` must be acquired with [`iox2_service_builder_pub_sub`](crate::iox2_service_builder_pub_sub)
+/// * `service_builder_handle` must not have been passed to an open or create function
+/// * `service_builder_handle` is invalid after the return of this function and leads to undefined behavior if used in another function call!
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn iox2_service_builder_pub_sub_drop(
+    service_builder_handle: iox2_service_builder_pub_sub_h,
+) {
+    service_builder_handle.assert_non_null();
+    unsafe {
+        let service_builder_struct = &mut *service_builder_handle.as_type();
+        let service_type = service_builder_struct.service_type;
+        let service_builder = service_builder_struct
+            .value
+            .as_option_mut()
+            .take()
+            .unwrap_or_else(|| {
+                panic!("Trying to use an invalid 'iox2_service_builder_pub_sub_h'!");
+            });
+        (service_builder_struct.deleter)(service_builder_struct);
+
+        match service_type {
+            iox2_service_type_e::IPC => {
+                let service_builder = ManuallyDrop::into_inner(service_builder.ipc);
+                drop(ManuallyDrop::into_inner(service_builder.pub_sub));
+            }
+            iox2_service_type_e::LOCAL => {
+                let service_builder = ManuallyDrop::into_inner(service_builder.local);
+                drop(ManuallyDrop::into_inner(service_builder.pub_sub));
             }
         }
     }

@@ -203,35 +203,25 @@ where
             IceoryxNodeState::Alive(view) => NodeDescription {
                 state: NodeState::Alive,
                 id: NodeIdString::from(view.id()),
-                pid: view
-                    .id()
-                    .pid::<T>()
-                    .map_or_else(|_| None, |v| Some(v.value())),
+                pid: view.id().pid::<T>().map_or(None, |v| Some(v.value())),
                 details: view.details().clone(),
             },
             IceoryxNodeState::Dead(view) => NodeDescription {
                 state: NodeState::Dead,
                 id: NodeIdString::from(view.id()),
-                pid: view
-                    .id()
-                    .pid::<T>()
-                    .map_or_else(|_| None, |v| Some(v.value())),
+                pid: view.id().pid::<T>().map_or(None, |v| Some(v.value())),
                 details: view.details().clone(),
             },
             IceoryxNodeState::Inaccessible(node_id) => NodeDescription {
                 state: NodeState::Inaccessible,
                 id: NodeIdString::from(node_id),
-                pid: node_id
-                    .pid::<T>()
-                    .map_or_else(|_| None, |v| Some(v.value())),
+                pid: node_id.pid::<T>().map_or(None, |v| Some(v.value())),
                 details: None,
             },
             IceoryxNodeState::Undefined(node_id) => NodeDescription {
                 state: NodeState::Undefined,
                 id: NodeIdString::from(node_id),
-                pid: node_id
-                    .pid::<T>()
-                    .map_or_else(|_| None, |v| Some(v.value())),
+                pid: node_id.pid::<T>().map_or(None, |v| Some(v.value())),
                 details: None,
             },
         }

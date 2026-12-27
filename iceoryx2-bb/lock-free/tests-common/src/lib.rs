@@ -11,6 +11,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 #![cfg_attr(not(feature = "std"), no_std)]
+// loom atomics panic outside of `loom::model`; loom tests live in their own test targets
+#![cfg(not(loom))]
 
 extern crate alloc;
 extern crate iceoryx2_bb_loggers;

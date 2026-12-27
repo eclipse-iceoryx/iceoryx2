@@ -31,9 +31,15 @@
 #include "iox2/service_type.hpp"
 #include "iox2/signal_handling_mode.hpp"
 #include "iox2/unique_node_id.hpp"
+#include "iox2/user_trigger.hpp"
 #include "iox2/waitset.hpp"
 
 namespace iox2 {
+
+namespace testing {
+auto set_executable(NodeBuilder& node_builder, const bb::FileName& name) -> bool;
+}
+
 /// The central entry point of iceoryx2. Represents a node of the iceoryx2
 /// system. One process can have arbitrary many nodes but usually it should be
 /// only one node per process.
@@ -62,6 +68,9 @@ class Node {
 
     /// Returns the [`WaitSetBuilder`] to create a new [`WaitSet`].
     auto waitset_builder() const -> WaitSetBuilder<T>;
+
+    /// Creates a [`UserTrigger`] that wakes up a [`WaitSet`] from any thread of the process.
+    auto create_user_trigger() const -> bb::Expected<UserTrigger<T>, UserTriggerCreateError>;
 
     /// Waits for a given `cycle_time`.
     auto wait(iox2::bb::Duration cycle_time) const -> bb::Expected<void, NodeWaitFailure>;
@@ -143,18 +152,22 @@ class NodeBuilder {
 
   public:
     NodeBuilder();
-    NodeBuilder(NodeBuilder&&) = default;
-    auto operator=(NodeBuilder&&) -> NodeBuilder& = default;
-    ~NodeBuilder() = default;
+    NodeBuilder(NodeBuilder&& rhs) noexcept;
+    auto operator=(NodeBuilder&& rhs) noexcept -> NodeBuilder&;
+    ~NodeBuilder();
 
     NodeBuilder(const NodeBuilder&) = delete;
     auto operator=(const NodeBuilder&) -> NodeBuilder& = delete;
 
     /// Creates a new [`Node`] for a specified [`ServiceType`].
     template <ServiceType T>
-    auto create() const&& -> bb::Expected<Node<T>, NodeCreationFailure>;
+    auto create() && -> bb::Expected<Node<T>, NodeCreationFailure>;
 
   private:
+    void drop();
+
+    friend auto ::iox2::testing::set_executable(NodeBuilder& node_builder, const bb::FileName& name) -> bool;
+
     iox2_node_builder_h m_handle = nullptr;
 };
 } // namespace iox2

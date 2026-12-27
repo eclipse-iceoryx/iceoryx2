@@ -15,6 +15,7 @@
 
 #include "iox2/service_name.hpp"
 #include "iox2/service_type.hpp"
+#include "iox2/testing.hpp"
 
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
@@ -34,5 +35,11 @@ using ServiceTypeLocal = TypeServiceType<ServiceType::Local>;
 
 using ServiceTypes = ::testing::Types<ServiceTypeIpc, ServiceTypeLocal>;
 } // namespace iox2_testing
+
+
+#define IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE                                                                  \
+    if (!iox2::testing::has_builtin_service_types()) {                                                                 \
+        GTEST_SKIP() << "Test skipped because used service types are not builtin!";                                    \
+    }
 
 #endif // IOX2_CXX_TESTS_TEST_HPP

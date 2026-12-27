@@ -327,3 +327,24 @@ create_exception!(
     PyException,
     "Errors caused when using a unique id."
 );
+
+create_exception!(
+    iceoryx2_ffi_python,
+    UserTriggerCreateError,
+    PyException,
+    "Errors caused when creating a new UserTrigger."
+);
+
+create_exception!(
+    iceoryx2_ffi_python,
+    UserTriggerNotifyError,
+    PyException,
+    "Errors caused when notifying a UserTrigger."
+);
+
+create_exception!(
+    iceoryx2_ffi_python,
+    UserTriggerResetError,
+    PyException,
+    "Errors caused when resetting a UserTrigger."
+);
