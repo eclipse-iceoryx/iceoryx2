@@ -10,7 +10,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! A [`UserTrigger`](crate::user_trigger::UserTrigger) wakes up a
+//! Wakes up a [`WaitSet`](crate::waitset::WaitSet) from any thread of the process.
+//! A [`UserTrigger`] wakes up a
 //! [`WaitSet`](crate::waitset::WaitSet) from any thread of the process. It is created by a
 //! [`Node`](crate::node::Node) with
 //! [`Node::create_user_trigger()`](crate::node::Node::create_user_trigger) and attached to a

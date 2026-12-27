@@ -40,7 +40,7 @@
     conflicts when merging.
 -->
 
-* [#1](https://github.com/eclipse-iceoryx/iceoryx2/issues/1) Example text
+* [#2088](https://github.com/eclipse-iceoryx/iceoryx2/issues/2088) Fix module documentation links so that individual crates build with rustdoc warnings treated as errors
 
 ### New API features
 

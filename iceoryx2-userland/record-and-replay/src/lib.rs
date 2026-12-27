@@ -136,7 +136,6 @@ pub mod record;
 /// The header of the record file which contains all necessary type information.
 pub mod record_header;
 
-/// Contains the [`Recorder`](crate::recorder::Recorder) to write captured payload into a file.
 pub mod recorder;
 
 /// Contains the [`Replayer`](crate::replayer::Replayer) to read captured payload from a file.
