@@ -208,8 +208,9 @@ pub fn from_mode_to_security_attributes(mode: mode_t) -> OwnedSecurityAttributes
 
     let mut buffer = [0u8; 1024];
 
-    // deny everything
-    add_to_ace_string!(&mut buffer, b"D:");
+    // Do not inherit permissions from the parent directory. POSIX modes describe the complete
+    // permission set of the created object.
+    add_to_ace_string!(&mut buffer, b"D:P");
 
     // local system allow everything
     add_to_ace_string!(
@@ -450,6 +451,13 @@ fn is_owner(account_sid: &[u8]) -> bool {
 }
 
 pub fn from_security_attributes_to_mode(value: &SECURITY_ATTRIBUTES) -> mode_t {
+    try_from_security_attributes_to_mode(value).unwrap_or(0)
+}
+
+pub(crate) fn try_from_security_attributes_to_mode(value: &SECURITY_ATTRIBUTES) -> Option<mode_t> {
+    if value.lpSecurityDescriptor.is_null() {
+        return None;
+    }
     let mut mode: mode_t = 0;
     let mut raw_string: *mut u8 = core::ptr::null_mut();
     let mut raw_string_length = 0;
@@ -464,7 +472,7 @@ pub fn from_security_attributes_to_mode(value: &SECURITY_ATTRIBUTES) -> mode_t {
         }
     };
     if convert_result == FALSE {
-        return mode;
+        return None;
     }
 
     let _string = LocalAllocation(raw_string.cast());
@@ -500,7 +508,7 @@ pub fn from_security_attributes_to_mode(value: &SECURITY_ATTRIBUTES) -> mode_t {
     mode |= (group_perms as u64) << 3;
     mode |= (owner_perms as u64) << 6;
 
-    mode
+    Some(mode)
 }
 
 #[cfg(test)]
@@ -533,6 +541,18 @@ mod tests {
                 "the POSIX owner identity must be able to delete: {dacl}"
             );
         });
+    }
+
+    #[test]
+    fn invalid_descriptor_is_distinct_from_a_valid_empty_mode() {
+        let invalid = SECURITY_ATTRIBUTES {
+            nLength: core::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: core::ptr::null_mut(),
+            bInheritHandle: FALSE,
+        };
+        assert_eq!(try_from_security_attributes_to_mode(&invalid), None);
+        let empty = from_mode_to_security_attributes(0);
+        assert_eq!(try_from_security_attributes_to_mode(&empty), Some(0));
     }
 
     #[test]
