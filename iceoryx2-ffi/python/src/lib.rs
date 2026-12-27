@@ -48,6 +48,8 @@ pub mod node_builder;
 pub mod node_name;
 pub mod node_state;
 pub mod notifier;
+mod notifier_access;
+mod notifier_callback;
 pub mod parc;
 pub mod path;
 pub mod pending_response;
@@ -192,6 +194,7 @@ mod _iceoryx2 {
         node_state::NodeDetails,
         node_state::NodeState,
         notifier::Notifier,
+        notifier_callback::{CallbackProgression, ListenerDetails, ListenerKey, Monofier},
         path::Path,
         pending_response::PendingResponse,
         port_factory_blackboard::PortFactoryBlackboard,
