@@ -301,6 +301,42 @@ pub fn monitor_transitions_from_guard_to_cleaner_works() {
 }
 
 #[test]
+pub fn monitor_detects_cleaner_when_guard_was_created_by_another_process() {
+    create_test_directory();
+    let path = generate_file_path();
+    let mut owner_lock_path = path;
+    owner_lock_path.push_bytes(b"_owner_lock").unwrap();
+    let mut context_path = path;
+    context_path.push_bytes(b"_context").unwrap();
+
+    for file_path in [&path, &owner_lock_path] {
+        FileBuilder::new(file_path)
+            .creation_mode(CreationMode::PurgeAndCreate)
+            .create()
+            .unwrap();
+    }
+    FileBuilder::new(&context_path)
+        .creation_mode(CreationMode::PurgeAndCreate)
+        .create()
+        .unwrap()
+        .write_val(&UniqueProcessId::new_zeroed())
+        .unwrap();
+
+    let monitor = ProcessMonitor::new(&path).unwrap();
+    assert_that!(monitor.state().unwrap(), eq ProcessState::Dead);
+    let cleaner = ProcessCleaner::new(&path).unwrap();
+    assert_that!(monitor.state().unwrap(), eq ProcessState::CleaningUp);
+    assert_that!(
+        ProcessCleaner::new(&path).err(), eq
+        Some(ProcessCleanerCreateError::ProcessIsBeingCleanedUpOrCrashedDuringCleanup)
+    );
+    cleaner.abandon();
+    assert_that!(monitor.state().unwrap(), eq ProcessState::Dead);
+    drop(ProcessCleaner::new(&path).unwrap());
+    assert_that!(monitor.state().unwrap(), eq ProcessState::DoesNotExist);
+}
+
+#[test]
 pub fn owner_lock_cannot_be_created_when_process_does_not_exist() {
     create_test_directory();
     let path = generate_file_path();
