@@ -13,7 +13,7 @@
     conflicts when merging.
 -->
 
-* [#1](https://github.com/eclipse-iceoryx/iceoryx2/issues/1) Example text
+* [#2001](https://github.com/eclipse-iceoryx/iceoryx2/issues/2001) Add listener traversal and single-listener notification APIs to C, C++, and Python bindings, with request-response event examples for C++ and Python
 
 ### Bugfixes
 
@@ -49,7 +49,7 @@
     conflicts when merging.
 -->
 
-* [#1](https://github.com/eclipse-iceoryx/iceoryx2/issues/1) Example text
+* [#2001](https://github.com/eclipse-iceoryx/iceoryx2/issues/2001) Add retainable listener keys, callback-scoped mono notifiers, and listener names for filtering
 
 ### API Breaking Changes
 

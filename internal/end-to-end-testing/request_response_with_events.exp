@@ -1,0 +1,104 @@
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache Software License 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0, or the MIT license
+# which is available at https://opensource.org/licenses/MIT.
+#
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+source ${REPO_ROOT}/internal/end-to-end-testing/common.exp
+set timeout 10
+
+proc start_peer {command ready} {
+    upvar 1 children children
+    spawn {*}$command
+    lappend children $spawn_id
+    expect {
+        -i $spawn_id -ex $ready {}
+        timeout { error "Timed out waiting for: $ready" }
+        eof { error "$command exited before: $ready" }
+    }
+    return $spawn_id
+}
+
+# Check a complete request/notification/response cycle. Matching the entire
+# cycle prevents a later response from hiding a missed response or notification.
+proc expect_response { ID REQUEST } {
+    set pattern [format {send request %d \.\.\.\r?\n  number of received notifications from server: ([0-9]+)\r?\n  received response %d for request %d *: TransmissionData \{[^\r\n]+\}\r?\n} $REQUEST $REQUEST $REQUEST]
+    expect {
+        -i $ID -re $pattern {
+            if {[regexp -all {received response [0-9]+ for request } $expect_out(buffer)] != 1} {
+                error "Unexpected extra response before request $REQUEST"
+            }
+            if {$expect_out(1,string) != 1} {
+                error "Request $REQUEST received $expect_out(1,string) notifications, expected exactly one"
+            }
+        }
+        -i $ID "Timeout while waiting for response from server" {
+            error "Request $REQUEST timed out"
+        }
+        timeout { error "Timed out waiting for request $REQUEST and its response" }
+        eof { error "Client exited before request $REQUEST received its response" }
+    }
+}
+
+proc cleanup {IDS cycles} {
+    foreach id $IDS {
+        catch {exec kill -INT [exp_pid -i $id]}
+    }
+    set errors {}
+    foreach id $IDS {
+        if {[catch {
+            expect {
+                -i $id -re {received response [0-9]+ for request ([0-9]+) *:} {
+                    if {$expect_out(1,string) < $cycles} {
+                        lappend errors "Child $id emitted an extra response for request $expect_out(1,string)"
+                    }
+                    exp_continue -continue_timer
+                }
+                -i $id eof {}
+                timeout {
+                    lappend errors "Child $id did not exit after SIGINT"
+                    catch {exec kill -KILL [exp_pid -i $id]}
+                    close -i $id
+                }
+            }
+        } message]} {
+            lappend errors "Could not monitor child $id: $message"
+        }
+        if {[catch {wait -i $id} status]} {
+            lappend errors "Could not wait for child $id: $status"
+        } elseif {[lindex $status 2] != 0 || [lindex $status 3] != 0 || [llength $status] > 4} {
+            lappend errors "Child $id failed: $status"
+        }
+    }
+    return $errors
+}
+
+proc run_request_response_with_events {idle server client} {
+    set cycles 3
+    set children {}
+    set failed [catch {
+        start_peer $idle "Idle listener ready!"
+        start_peer $server "Server ready to receive requests!"
+        set first [start_peer $client "Client ready to send requests!"]
+        set second [start_peer $client "Client ready to send requests!"]
+
+        # The idle listener sends no requests and fails on any notification.
+        for {set request 0} {$request < $cycles} {incr request} {
+            expect_response $first $request
+            expect_response $second $request
+        }
+    } message]
+
+    # Stop the idle listener last so it observes both clients throughout the test.
+    set errors [cleanup [lreverse $children] $cycles]
+    if {$failed} { puts stderr "Test failed: $message" }
+    if {[llength $errors]} { puts stderr "Child cleanup failed: $errors" }
+    if {$failed || [llength $errors]} { exit 1 }
+    show_test_passed
+}
