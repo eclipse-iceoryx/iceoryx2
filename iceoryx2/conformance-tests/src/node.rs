@@ -115,28 +115,6 @@ pub mod node {
     }
 
     #[conformance_test]
-    pub fn multiple_nodes_with_the_same_name_can_be_created<S: Service>() {
-        const NUMBER_OF_NODES: usize = 16;
-        let test = Test::<S>::new();
-        let node_name = NodeName::new("but what does an electron taste like?").unwrap();
-
-        let mut nodes = vec![];
-        for _ in 0..NUMBER_OF_NODES {
-            nodes.push(
-                NodeBuilder::new()
-                    .config(test.config())
-                    .name(&node_name)
-                    .create::<S>()
-                    .unwrap(),
-            );
-        }
-
-        for node in nodes {
-            assert_that!(*node.name(), eq node_name);
-        }
-    }
-
-    #[conformance_test]
     pub fn without_custom_config_global_config_is_used<S: Service>() {
         let _test = Test::<S>::new_with_custom_config(Config::global_config().clone());
         let sut = NodeBuilder::new().create::<S>().unwrap();
@@ -210,52 +188,6 @@ pub mod node {
                     .unwrap(),
             );
             assert_that!(node_ids.insert(*nodes.last().unwrap().id()), eq true);
-        }
-    }
-
-    #[conformance_test]
-    pub fn nodes_with_disjunct_config_are_separated<S: Service>() {
-        const NUMBER_OF_NODES: usize = 16;
-        let test = Test::<S>::new();
-
-        let mut nodes_1 = VecDeque::new();
-        let mut node_details_1 = VecDeque::new();
-        let mut nodes_2 = VecDeque::new();
-        let mut node_details_2 = VecDeque::new();
-
-        let mut config_1 = test.config().clone();
-        config_1.global.node.directory = Path::new(b"node2").unwrap();
-        let mut config_2 = test.config().clone();
-        config_2.global.node.directory = Path::new(b"bud_spencer").unwrap();
-
-        for i in 0..NUMBER_OF_NODES {
-            let node_name_1 = generate_node_name(i, "gravity should be illegal");
-            let node_name_2 = generate_node_name(i, "i like to name it name it");
-            let node_1 = NodeBuilder::new()
-                .config(&config_1)
-                .name(&node_name_1)
-                .create::<S>()
-                .unwrap();
-            let node_2 = NodeBuilder::new()
-                .config(&config_2)
-                .name(&node_name_2)
-                .create::<S>()
-                .unwrap();
-
-            node_details_1.push_back(Details::from_node(&node_1));
-            node_details_2.push_back(Details::from_node(&node_2));
-            nodes_1.push_back(node_1);
-            nodes_2.push_back(node_2);
-        }
-
-        for _ in 0..NUMBER_OF_NODES {
-            nodes_1.pop_back();
-            nodes_2.pop_front();
-            node_details_1.pop_back();
-            node_details_2.pop_front();
-
-            assert_node_presence::<S>(&node_details_1, &config_1);
-            assert_node_presence::<S>(&node_details_2, &config_2);
         }
     }
 

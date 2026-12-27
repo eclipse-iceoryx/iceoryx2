@@ -22,6 +22,7 @@ use crate::{
     listener::{Listener, ListenerType},
     parc::Parc,
     signal_handling_mode::SignalHandlingMode,
+    user_trigger::{UserTrigger, UserTriggerType},
     waitset_attachment_id::{WaitSetAttachmentId, WaitSetAttachmentIdType},
     waitset_guard::{StorageType, WaitSetGuard, WaitSetGuardType},
     waitset_run_result::WaitSetRunResult,
@@ -106,6 +107,76 @@ impl WaitSet {
                 }
             }
             _ => fatal_panic!(from "WaitSet::attach_notification()",
+                "Accessing a deleted WaitSet."),
+        }
+    }
+
+    /// Attaches a `UserTrigger` as notification to the `WaitSet`. Whenever an event is received on the
+    /// object the `WaitSet` informs the user in `WaitSet.wait_and_process` to handle the event.
+    /// The object cannot be attached twice and the
+    /// `WaitSet.capacity` is limited by the underlying implementation.
+    pub fn attach_notification_user_trigger(
+        &self,
+        attachment: &UserTrigger,
+    ) -> PyResult<WaitSetGuard> {
+        match &*self.0.lock() {
+            WaitSetType::Ipc(Some(v)) => {
+                if let UserTriggerType::Ipc(attachment) = &attachment.0 {
+                    let guard = v
+                        .attach_notification(attachment.deref())
+                        .map_err(|e| WaitSetAttachmentError::new_err(format!("{e:?}")))?;
+                    Ok(WaitSetGuard(WaitSetGuardType::Ipc(StorageType {
+                        // safe since the waitset arc and the attachment arc become a member of the
+                        // guard and therefore the waitset and the attachment always lives at least
+                        // as long as the guard
+                        guard: Some(unsafe {
+                            core::mem::transmute::<
+                                iceoryx2::waitset::WaitSetGuard<'_, '_, crate::IpcService>,
+                                iceoryx2::waitset::WaitSetGuard<
+                                    'static,
+                                    'static,
+                                    crate::IpcService,
+                                >,
+                            >(guard)
+                        }),
+                        waitset: self.0.clone(),
+                        _attachment: Some(attachment.clone()),
+                    })))
+                } else {
+                    Err(WaitSetAttachmentError::new_err(
+                        "The attachment has the wrong service type.",
+                    ))
+                }
+            }
+            WaitSetType::Local(Some(v)) => {
+                if let UserTriggerType::Local(attachment) = &attachment.0 {
+                    let guard = v
+                        .attach_notification(attachment.deref())
+                        .map_err(|e| WaitSetAttachmentError::new_err(format!("{e:?}")))?;
+                    Ok(WaitSetGuard(WaitSetGuardType::Local(StorageType {
+                        // safe since the waitset arc and the attachment arc become a member of the
+                        // guard and therefore the waitset and the attachment always lives at least
+                        // as long as the guard
+                        guard: Some(unsafe {
+                            core::mem::transmute::<
+                                iceoryx2::waitset::WaitSetGuard<'_, '_, crate::LocalService>,
+                                iceoryx2::waitset::WaitSetGuard<
+                                    'static,
+                                    'static,
+                                    crate::LocalService,
+                                >,
+                            >(guard)
+                        }),
+                        waitset: self.0.clone(),
+                        _attachment: Some(attachment.clone()),
+                    })))
+                } else {
+                    Err(WaitSetAttachmentError::new_err(
+                        "The attachment has the wrong service type.",
+                    ))
+                }
+            }
+            _ => fatal_panic!(from "WaitSet::attach_notification_user_trigger()",
                 "Accessing a deleted WaitSet."),
         }
     }

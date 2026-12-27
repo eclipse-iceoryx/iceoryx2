@@ -171,7 +171,13 @@ def request_payload(self: Any) -> Any:
     assert self.__request_payload_type_details is not None
     if get_origin(self.__request_payload_type_details) is Slice:
         (contained_type,) = get_args(self.__request_payload_type_details)
-        return Slice(self.payload_ptr, self.__slice_len, contained_type, owner=self)
+        return Slice(
+            self.payload_ptr,
+            self.__slice_len,
+            contained_type,
+            owner=self,
+            read_only=isinstance(self, (ActiveRequest, PendingResponse)),
+        )
 
     ptr = ctypes.cast(
         self.payload_ptr, ctypes.POINTER(self.__request_payload_type_details)
@@ -190,7 +196,13 @@ def response_payload(self: Any) -> Any:
     assert self.__response_payload_type_details is not None
     if get_origin(self.__response_payload_type_details) is Slice:
         (contained_type,) = get_args(self.__response_payload_type_details)
-        return Slice(self.payload_ptr, self.__slice_len, contained_type, owner=self)
+        return Slice(
+            self.payload_ptr,
+            self.__slice_len,
+            contained_type,
+            owner=self,
+            read_only=isinstance(self, Response),
+        )
 
     ptr = ctypes.cast(
         self.payload_ptr, ctypes.POINTER(self.__response_payload_type_details)
@@ -236,6 +248,7 @@ def request_payload_bytes(self: Any) -> Slice[ctypes.c_uint8]:
         number_of_elements - offset,
         ctypes.c_uint8,
         owner=self,
+        read_only=isinstance(self, (ActiveRequest, PendingResponse)),
     )
 
 
@@ -255,6 +268,7 @@ def response_payload_bytes(self: Any) -> Slice[ctypes.c_uint8]:
         number_of_elements - offset,
         ctypes.c_uint8,
         owner=self,
+        read_only=isinstance(self, Response),
     )
 
 
@@ -378,6 +392,30 @@ def loan_slice_uninit_response(
     assert get_origin(self.__response_payload_type_details) is Slice
 
     return self.__loan_slice_uninit(number_of_elements)
+
+
+def truncate_request(self: Any, number_of_elements: int) -> None:
+    """
+    Shortens the payload to its first `number_of_elements` elements, so that only those are sent.
+
+    It has no effect when `number_of_elements` is not smaller than the current number of elements.
+    Fails when it is called for data types which are not a slice.
+    """
+    assert get_origin(self.__request_payload_type_details) is Slice
+
+    self.__truncate(number_of_elements)
+
+
+def truncate_response(self: Any, number_of_elements: int) -> None:
+    """
+    Shortens the payload to its first `number_of_elements` elements, so that only those are sent.
+
+    It has no effect when `number_of_elements` is not smaller than the current number of elements.
+    Fails when it is called for data types which are not a slice.
+    """
+    assert get_origin(self.__response_payload_type_details) is Slice
+
+    self.__truncate(number_of_elements)
 
 
 def loan_flatbuffer_request(self: Client) -> RequestMutUninit:
@@ -634,6 +672,40 @@ def response_flatbuffer_schema_path(
     return self.__internal_response_flatbuffer_schema_path(value)
 
 
+def request_flatbuffer_schema_compatibility_check(
+    self: ServiceBuilderRequestResponse,
+    compatibility_check: FlatbufferSchemaCompatibilityCheck,
+) -> ServiceBuilderRequestResponse:
+    """
+    Sets the compatibility check for the request flatbuffer schema.
+
+    If this is not explicitly defined, iceoryx2 will require that the schema files for the
+    service must have an exact match.
+    """
+    assert get_origin(self.__get_request_payload_type_details) is Flatbuffer
+
+    return self.__internal_request_flatbuffer_schema_compatibility_check(
+        compatibility_check
+    )
+
+
+def response_flatbuffer_schema_compatibility_check(
+    self: ServiceBuilderRequestResponse,
+    compatibility_check: FlatbufferSchemaCompatibilityCheck,
+) -> ServiceBuilderRequestResponse:
+    """
+    Sets the compatibility check for the response flatbuffer schema.
+
+    If this is not explicitly defined, iceoryx2 will require that the schema files for the
+    service must have an exact match.
+    """
+    assert get_origin(self.__get_response_payload_type_details) is Flatbuffer
+
+    return self.__internal_response_flatbuffer_schema_compatibility_check(
+        compatibility_check
+    )
+
+
 def initial_reserved_memory_request(
     self: PortFactoryClient, value: int
 ) -> PortFactoryClient:
@@ -661,6 +733,12 @@ ServiceBuilderRequestResponse.request_flatbuffer_schema_path = (
 ServiceBuilderRequestResponse.response_flatbuffer_schema_path = (
     response_flatbuffer_schema_path
 )
+ServiceBuilderRequestResponse.request_flatbuffer_schema_compatibility_check = (
+    request_flatbuffer_schema_compatibility_check
+)
+ServiceBuilderRequestResponse.response_flatbuffer_schema_compatibility_check = (
+    response_flatbuffer_schema_compatibility_check
+)
 
 ActiveRequest.send_copy = send_response_copy
 ActiveRequest.payload = request_payload
@@ -687,12 +765,14 @@ RequestMut.payload = request_payload
 RequestMut.user_header = request_header
 RequestMut.payload_bytes = request_payload_bytes
 RequestMut.payload_root = request_payload_root
+RequestMut.truncate = truncate_request
 
 RequestMutUninit.payload = request_payload
 RequestMutUninit.user_header = request_header
 RequestMutUninit.flatbuffer_builder = flatbuffer_builder_request
 RequestMutUninit.assume_init = assume_init_request
 RequestMutUninit.write_payload = write_request_payload
+RequestMutUninit.truncate = truncate_request
 RequestMutUninit.__del__ = _request_mut_uninit_del
 
 Response.payload = response_payload
@@ -704,12 +784,14 @@ ResponseMut.payload = response_payload
 ResponseMut.user_header = response_header
 ResponseMut.payload_bytes = response_payload_bytes
 ResponseMut.payload_root = response_payload_root
+ResponseMut.truncate = truncate_response
 
 ResponseMutUninit.payload = response_payload
 ResponseMutUninit.user_header = response_header
 ResponseMutUninit.flatbuffer_builder = flatbuffer_builder_response
 ResponseMutUninit.assume_init = assume_init_response
 ResponseMutUninit.write_payload = write_response_payload
+ResponseMutUninit.truncate = truncate_response
 ResponseMutUninit.__del__ = _response_mut_uninit_del
 
 Client.loan_uninit = loan_uninit_request

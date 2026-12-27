@@ -27,6 +27,38 @@ use crate::{
     service_builder_request_response::ServiceBuilderRequestResponse,
 };
 
+#[pyclass(eq, eq_int, skip_from_py_object)]
+#[derive(PartialEq, Clone, Debug)]
+/// Which check to perform for the schema source compatibility verification.
+pub enum FlatbufferSchemaCompatibilityCheck {
+    /// The source files must match exactly.
+    Exact,
+    /// The root types must match. This can be used for schema evolution.
+    RootType,
+}
+
+#[pymethods]
+impl FlatbufferSchemaCompatibilityCheck {
+    pub fn __str__(&self) -> String {
+        format!("{self:?}")
+    }
+}
+
+impl From<FlatbufferSchemaCompatibilityCheck>
+    for iceoryx2::service::builder::FlatbufferSchemaCompatibilityCheck
+{
+    fn from(value: FlatbufferSchemaCompatibilityCheck) -> Self {
+        match value {
+            FlatbufferSchemaCompatibilityCheck::Exact => {
+                iceoryx2::service::builder::FlatbufferSchemaCompatibilityCheck::Exact
+            }
+            FlatbufferSchemaCompatibilityCheck::RootType => {
+                iceoryx2::service::builder::FlatbufferSchemaCompatibilityCheck::RootType
+            }
+        }
+    }
+}
+
 pub(crate) enum ServiceBuilderType {
     Ipc(iceoryx2::service::builder::Builder<crate::IpcService>),
     Local(iceoryx2::service::builder::Builder<crate::LocalService>),

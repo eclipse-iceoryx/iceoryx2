@@ -1,0 +1,38 @@
+[package]
+name = "iceoryx2-integrations-ros2-protocol-examples"
+description = "iceoryx2-integrations: examples for the ros2-protocol integrations"
+categories = { workspace = true }
+edition = { workspace = true }
+homepage = { workspace = true }
+keywords = { workspace = true }
+license = { workspace = true }
+repository = { workspace = true }
+rust-version = { workspace = true }
+version = { workspace = true }
+publish = false
+
+[dependencies]
+iceoryx2 = { workspace = true, features = ["std"] }
+
+[lib]
+path = "lib.rs"
+
+[[example]]
+name = "publish_subscribe_publisher"
+path = "publish_subscribe/publisher.rs"
+
+[[example]]
+name = "publish_subscribe_subscriber"
+path = "publish_subscribe/subscriber.rs"
+
+[[example]]
+name = "request_response_client"
+path = "request_response/client.rs"
+
+[[example]]
+name = "request_response_server"
+path = "request_response/server.rs"
+
+[[example]]
+name = "discovery"
+path = "discovery/discovery.rs"

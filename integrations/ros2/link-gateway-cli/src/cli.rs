@@ -66,6 +66,24 @@ pub struct Cli {
 
     #[clap(
         long,
+        value_name = "DIR",
+        help = "Look up the binary flatbuffer schema of a ROS 2 topic's type in this directory \
+                with the Flatbuffer translator. Defaults to the flatbuffer schema path of the \
+                iceoryx2 config."
+    )]
+    pub schema_path: Option<PathBuf>,
+
+    #[clap(
+        long,
+        value_name = "TOML",
+        action = clap::ArgAction::Append,
+        help = "Apply the overlays of this file when translating between flatbuffer tables \
+                and ROS 2 messages with the Flatbuffer translator (repeatable)."
+    )]
+    pub overlays: Vec<PathBuf>,
+
+    #[clap(
+        long,
         help = "Create the services mirroring ROS 2 topics with the RosHeader user header. \
                 It carries the ROS 2 message info of each sample."
     )]
@@ -132,4 +150,7 @@ pub enum Translator {
     /// typesupport libraries. Only supports fixed-sized structs that can be
     /// placed in shared memory.
     PlainStruct,
+    /// Converts flatbuffer payloads to ROS 2 messages and back through the
+    /// schema's reflection and the ROS 2 typesupport libraries.
+    Flatbuffer,
 }

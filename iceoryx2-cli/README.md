@@ -117,6 +117,8 @@ Commands:
 * **Tunnel over Zenoh**, `cargo install iceoryx2-integrations-zenoh-link-tunnel-cli`
 * **Gateway to ROS 2**, built from source inside a sourced ROS 2 environment,
   see `integrations/ros2/link-gateway-cli`
+* **Gateway to ROS 2 on `rmw_zenoh_cpp`**, built from source,
+  see `integrations/ros2-protocol/link-gateway-cli-zenoh`
 
 Once installed, an implementation is listed under its backend:
 

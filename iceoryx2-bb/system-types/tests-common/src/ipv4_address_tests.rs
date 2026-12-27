@@ -10,6 +10,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+use core::str::FromStr;
+
 use iceoryx2_bb_system_types::ipv4_address::{
     BROADCAST, Ipv4Address, Ipv4AddressParseError, LOCALHOST, UNSPECIFIED,
 };
@@ -103,8 +105,18 @@ pub fn try_from_str_works() {
 }
 
 #[test]
+pub fn from_str_works() {
+    assert_that!(Ipv4Address::from_str("51.52.53.54"), eq Ok(Ipv4Address::new(51,52,53,54)));
+}
+
+#[test]
 pub fn try_from_fails_with_wrong_format_when_too_few_parts_are_given() {
     assert_that!(Ipv4Address::try_from("61.62.63"), eq Err(Ipv4AddressParseError::WrongFormat));
+}
+
+#[test]
+pub fn from_str_fails_with_wrong_format_when_too_few_parts_are_given() {
+    assert_that!(Ipv4Address::from_str("61.62.63"), eq Err(Ipv4AddressParseError::WrongFormat));
 }
 
 #[test]
@@ -113,11 +125,26 @@ pub fn try_from_fails_with_wrong_format_when_too_many_parts_are_given() {
 }
 
 #[test]
+pub fn from_str_fails_with_wrong_format_when_too_many_parts_are_given() {
+    assert_that!(Ipv4Address::from_str("61.62.63.71.72"), eq Err(Ipv4AddressParseError::WrongFormat));
+}
+
+#[test]
 pub fn try_from_fails_with_wrong_format_when_it_ends_with_a_dot() {
     assert_that!(Ipv4Address::try_from("61.62.63.71."), eq Err(Ipv4AddressParseError::WrongFormat));
 }
 
 #[test]
+pub fn from_str_fails_with_wrong_format_when_it_ends_with_a_dot() {
+    assert_that!(Ipv4Address::from_str("61.62.63.71."), eq Err(Ipv4AddressParseError::WrongFormat));
+}
+
+#[test]
 pub fn try_from_fails_when_part_is_not_an_u8_number() {
     assert_that!(Ipv4Address::try_from("61.62.aa.71"), is_err);
+}
+
+#[test]
+pub fn from_str_fails_when_part_is_not_an_u8_number() {
+    assert_that!(Ipv4Address::from_str("61.62.aa.71"), is_err);
 }

@@ -74,6 +74,7 @@
 
 use crate::active_request::RequestId;
 use crate::port::details::chunk::ChunkMut;
+use crate::port::details::chunk_mut_shared_state::ChunkMutInnerSharedState;
 use crate::port::details::data_segment_shared_state::DataSegmentSharedState;
 use crate::port::port_lifetime_tag::PortLifetimeTag;
 use crate::service::header::request_response::RequestHeader;
@@ -211,6 +212,10 @@ impl<Service: service::Service> DataSegmentSharedState for ClientSharedState<Ser
 
     fn return_loan(&self, offset: PointerOffset) {
         self.request_sender.return_loaned_chunk(offset);
+    }
+
+    fn loaned_chunks(&self) -> &mut SlotMap<ChunkMutInnerSharedState> {
+        self.request_sender.loaned_chunks()
     }
 }
 
@@ -577,6 +582,7 @@ impl<
             service_state: service.clone(),
             tagger: CyclicTagger::new(),
             loan_counter: AtomicUsize::new(0),
+            loaned_chunks: UnsafeCell::new(SlotMap::new(sender_max_borrowed_chunks)),
             sender_max_borrowed_chunks,
             backpressure_strategy: client_factory.config.backpressure_strategy,
             message_type_details: static_config.request_message_type_details,

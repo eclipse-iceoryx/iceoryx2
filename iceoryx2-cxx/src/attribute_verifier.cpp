@@ -13,6 +13,7 @@
 #include "iox2/attribute_verifier.hpp"
 #include "iox2/bb/expected.hpp"
 #include "iox2/bb/static_vector.hpp"
+#include "iox2/internal/helper.hpp"
 
 namespace iox2 {
 AttributeVerifier::AttributeVerifier() {
@@ -74,8 +75,9 @@ auto AttributeVerifier::keys() const -> iox2::bb::StaticVector<Attribute::Key, I
     iox2::bb::StaticVector<Attribute::Key, IOX2_MAX_ATTRIBUTES_PER_SERVICE> attributes;
     for (uint64_t i = 0; i < number_of_keys; ++i) {
         // NOLINTNEXTLINE(hicpp-avoid-c-arrays, cppcoreguidelines-avoid-c-arrays, modernize-avoid-c-arrays) used as an uninitialized buffer
-        char buffer[Attribute::Key::capacity()];
-        iox2_attribute_verifier_key(&m_handle, i, &buffer[0], Attribute::Key::capacity());
+        char buffer[Attribute::Key::capacity() + internal::NULL_TERMINATOR_SIZE];
+        iox2_attribute_verifier_key(
+            &m_handle, i, &buffer[0], Attribute::Key::capacity() + internal::NULL_TERMINATOR_SIZE);
         attributes.try_push_back(Attribute::Key::from_utf8_unchecked(buffer));
     }
 
@@ -84,8 +86,9 @@ auto AttributeVerifier::keys() const -> iox2::bb::StaticVector<Attribute::Key, I
 
 auto AttributeVerifier::verify_requirements(const AttributeSetView& rhs) const -> bb::Expected<void, Attribute::Key> {
     // NOLINTNEXTLINE(hicpp-avoid-c-arrays, cppcoreguidelines-avoid-c-arrays, modernize-avoid-c-arrays) used as an uninitialized buffer
-    char buffer[Attribute::Key::capacity()];
-    if (iox2_attribute_verifier_verify_requirements(&m_handle, rhs.m_handle, &buffer[0], Attribute::Key::capacity())
+    char buffer[Attribute::Key::capacity() + internal::NULL_TERMINATOR_SIZE];
+    if (iox2_attribute_verifier_verify_requirements(
+            &m_handle, rhs.m_handle, &buffer[0], Attribute::Key::capacity() + internal::NULL_TERMINATOR_SIZE)
         == IOX2_OK) {
         return {};
     }

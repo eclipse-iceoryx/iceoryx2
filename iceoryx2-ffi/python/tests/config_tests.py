@@ -28,13 +28,6 @@ def test_global_prefix_can_be_set() -> None:
     assert sut.global_cfg.prefix == path
 
 
-def test_global_service_directory_can_be_set() -> None:
-    sut = iox2.config.default()
-    path = iox2.Path.new("/path/to/funky")
-    sut.global_cfg.service.directory = path
-    assert sut.global_cfg.service.directory == path
-
-
 def test_global_creation_timeout_can_be_set() -> None:
     sut = iox2.config.default()
     value = iox2.Duration.from_millis(123)
@@ -42,88 +35,11 @@ def test_global_creation_timeout_can_be_set() -> None:
     assert sut.global_cfg.creation_timeout == value
 
 
-def test_global_service_data_segment_suffix_can_be_set() -> None:
-    sut = iox2.config.default()
-    path = iox2.FileName.new(".let_suf_the_fix")
-    sut.global_cfg.service.data_segment_suffix = path
-    assert sut.global_cfg.service.data_segment_suffix == path
-
-
-def test_global_service_static_config_storage_suffix_can_be_set() -> None:
-    sut = iox2.config.default()
-    path = iox2.FileName.new(".its_a_fix_for_the_suf")
-    sut.global_cfg.service.static_config_storage_suffix = path
-    assert sut.global_cfg.service.static_config_storage_suffix == path
-
-
-def test_global_service_dynamic_config_storage_suffix_can_be_set() -> None:
-    sut = iox2.config.default()
-    path = iox2.FileName.new(".flufn_fluff")
-    sut.global_cfg.service.dynamic_config_storage_suffix = path
-    assert sut.global_cfg.service.dynamic_config_storage_suffix == path
-
-
 def test_global_service_cleanup_dead_nodes_on_open_can_be_set() -> None:
     sut = iox2.config.default()
     value = False
     sut.global_cfg.service.cleanup_dead_nodes_on_open = value
     assert sut.global_cfg.service.cleanup_dead_nodes_on_open == value
-
-
-def test_global_service_connection_suffix_can_be_set() -> None:
-    sut = iox2.config.default()
-    path = iox2.FileName.new(".fuldaba")
-    sut.global_cfg.service.connection_suffix = path
-    assert sut.global_cfg.service.connection_suffix == path
-
-
-def test_global_service_event_connection_suffix_can_be_set() -> None:
-    sut = iox2.config.default()
-    path = iox2.FileName.new(".blarb")
-    sut.global_cfg.service.event_connection_suffix = path
-    assert sut.global_cfg.service.event_connection_suffix == path
-
-
-def test_global_node_directory_can_be_set() -> None:
-    sut = iox2.config.default()
-    value = iox2.Path.new("/dir/to/somewher")
-    sut.global_cfg.node.directory = value
-    assert sut.global_cfg.node.directory == value
-
-
-def test_global_node_monitor_suffix_can_be_set() -> None:
-    sut = iox2.config.default()
-    value = iox2.FileName.new(".suf_le_fix_le")
-    sut.global_cfg.node.monitor_suffix = value
-    assert sut.global_cfg.node.monitor_suffix == value
-
-
-def test_global_node_global_mgmt_suffix_can_be_set() -> None:
-    sut = iox2.config.default()
-    value = iox2.FileName.new(".back_to_the_chopper")
-    sut.global_cfg.node.global_mgmt_suffix = value
-    assert sut.global_cfg.node.global_mgmt_suffix == value
-
-
-def test_global_node_static_config_suffix_can_be_set() -> None:
-    sut = iox2.config.default()
-    value = iox2.FileName.new(".wuff")
-    sut.global_cfg.node.static_config_suffix = value
-    assert sut.global_cfg.node.static_config_suffix == value
-
-
-def test_global_node_port_tag_suffix_can_be_set() -> None:
-    sut = iox2.config.default()
-    value = iox2.FileName.new(".use_a_brainslug_for_ethernal_happiness")
-    sut.global_cfg.node.port_tag_suffix = value
-    assert sut.global_cfg.node.port_tag_suffix == value
-
-
-def test_global_node_service_tag_suffix_can_be_set() -> None:
-    sut = iox2.config.default()
-    value = iox2.FileName.new(".grogg")
-    sut.global_cfg.node.service_tag_suffix = value
-    assert sut.global_cfg.node.service_tag_suffix == value
 
 
 def test_global_node_cleanup_dead_nodes_on_destruction_can_be_set() -> None:

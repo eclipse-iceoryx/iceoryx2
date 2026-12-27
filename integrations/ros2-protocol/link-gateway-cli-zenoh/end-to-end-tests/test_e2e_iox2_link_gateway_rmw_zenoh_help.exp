@@ -1,0 +1,49 @@
+#!/usr/bin/expect
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache Software License 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0, or the MIT license
+# which is available at https://opensource.org/licenses/MIT.
+#
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+#### Common Setup
+
+set REPO_ROOT [exec git rev-parse --show-toplevel]
+cd ${REPO_ROOT}
+
+source ${REPO_ROOT}/internal/end-to-end-testing/common.exp
+
+#### Test Setup
+
+set timeout 10
+
+exec cargo build --bin iox2 --bin iox2-link 2>@1
+exec cargo build --manifest-path integrations/ros2-protocol/Cargo.toml \
+    --bin iox2-link-gateway-rmw_zenoh 2>@1
+
+# Installed commands are found by their name alone, build outputs carry the
+# build type as a suffix.
+set env(PATH) "${REPO_ROOT}/target/debug:${REPO_ROOT}/integrations/ros2-protocol/target/debug:$env(PATH)"
+
+#### Test
+
+spawn iox2 link gateway --list
+set id_list $spawn_id
+expect_output_from $id_list "Discovered Commands:"
+expect_output_from $id_list "rmw_zenoh"
+expect -i $id_list eof
+
+spawn iox2 link gateway rmw_zenoh --help
+set id_help $spawn_id
+
+#### Test Assertion
+
+expect_output_from $id_help "Launch an iceoryx2 gateway to ROS 2 on rmw_zenoh."
+expect -i $id_help eof
+
+show_test_passed

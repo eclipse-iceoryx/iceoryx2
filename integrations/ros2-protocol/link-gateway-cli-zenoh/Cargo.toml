@@ -1,0 +1,34 @@
+[package]
+name = "iceoryx2-integrations-ros2-protocol-link-gateway-cli-zenoh"
+description = "iceoryx2-integrations: command line interface of the gateway to ROS 2 on rmw_zenoh"
+categories = { workspace = true }
+edition = { workspace = true }
+homepage = { workspace = true }
+keywords = { workspace = true }
+license = { workspace = true }
+repository = { workspace = true }
+rust-version = { workspace = true }
+version = { workspace = true }
+
+[[bin]]
+name = "iox2-link-gateway-rmw_zenoh"
+path = "src/main.rs"
+
+[dependencies]
+iceoryx2-integrations-ros2-protocol-link-adapter-zenoh = { workspace = true }
+
+iceoryx2 = { workspace = true, features = ["std"] }
+iceoryx2-cli = { workspace = true }
+iceoryx2-link = { workspace = true, features = ["std"] }
+iceoryx2-link-backend = { workspace = true, features = ["std"] }
+iceoryx2-link-gateway = { workspace = true, features = ["std"] }
+iceoryx2-log = { workspace = true, features = ["std"] }
+
+anyhow = { workspace = true }
+better-panic = { workspace = true }
+clap = { workspace = true }
+human-panic = { workspace = true }
+zenoh = { workspace = true }
+
+[dev-dependencies]
+iceoryx2-bb-testing = { workspace = true, features = ["std"] }

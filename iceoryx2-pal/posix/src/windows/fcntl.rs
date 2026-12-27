@@ -80,7 +80,7 @@ pub unsafe fn open_with_mode(pathname: *const c_char, flags: int, mode: mode_t) 
             pathname as *const u8,
             access_mode,
             shared_mode,
-            &security_attributes,
+            &*security_attributes,
             open_mode,
             FILE_ATTRIBUTE_NORMAL,
             0,
@@ -195,6 +195,7 @@ pub unsafe fn fcntl_int(fd: int, cmd: int, arg: int) -> int {
         Some(FdHandleEntry::Socket(mut socket)) => {
             if cmd == F_SETFL && (arg & O_NONBLOCK != 0) {
                 socket.recv_timeout = None;
+                socket.send_timeout = None;
                 HandleTranslator::get_instance().update(FdHandleEntry::Socket(socket));
             }
             socket.fd

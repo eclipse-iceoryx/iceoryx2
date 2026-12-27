@@ -21,8 +21,12 @@ pub mod waitset {
     use iceoryx2::port::notifier::Notifier;
     use iceoryx2::prelude::*;
     use iceoryx2::waitset::{WaitSetAttachmentError, WaitSetRunError};
+    use iceoryx2_bb_posix::barrier::{BarrierBuilder, BarrierHandle};
     use iceoryx2_bb_posix::clock::{Time, nanosleep};
+    use iceoryx2_bb_posix::mutex::Handle;
+    use iceoryx2_bb_posix::system_configuration::SystemInfo;
     use iceoryx2_bb_posix::testing::generate_file_path;
+    use iceoryx2_bb_posix::thread::thread_scope;
     use iceoryx2_bb_posix::unix_datagram_socket::{
         UnixDatagramReceiver, UnixDatagramSender, UnixDatagramSenderBuilder,
     };
@@ -34,6 +38,7 @@ pub mod waitset {
     use iceoryx2_bb_testing::{assert_that, test_fail};
     use iceoryx2_bb_testing_macros::conformance_test;
     use iceoryx2_cal::event::Event;
+    use iceoryx2_cal::trigger::{Activator, Observer, Trigger, TriggerBuilder};
     use iceoryx2_testing::*;
 
     const TIMEOUT: Duration = Duration::from_millis(100);
@@ -202,6 +207,46 @@ pub mod waitset {
 
         assert_that!(listener_1_triggered, eq true);
         assert_that!(receiver_1_triggered, eq true);
+    }
+
+    #[conformance_test]
+    pub fn wait_and_process_once_can_be_called_in_callback<S: Service>()
+    where
+        <S::Event as Event>::Listener: SynchronousMultiplexing,
+    {
+        const NUMBER_OF_LISTENERS: usize = 2;
+        let test = Test::<S>::new();
+        let node = test.create_node();
+        let sut = node.waitset_builder().create().unwrap();
+
+        let (listener_1, notifier_1) = create_event::<S>(&node);
+        let (listener_2, notifier_2) = create_event::<S>(&node);
+        let guard_1 = sut.attach_notification(&listener_1).unwrap();
+        let guard_2 = sut.attach_notification(&listener_2).unwrap();
+        notifier_1.notify().unwrap();
+        notifier_2.notify().unwrap();
+
+        let mut outer_events = vec![];
+        sut.wait_and_process_once(|attachment_id| {
+            let mut nested_events = vec![];
+            sut.wait_and_process_once(|attachment_id| {
+                nested_events.push(attachment_id);
+                CallbackProgression::Continue
+            })
+            .unwrap();
+
+            assert_that!(nested_events, len NUMBER_OF_LISTENERS);
+            assert_that!(nested_events, contains WaitSetAttachmentId::from_guard(&guard_1));
+            assert_that!(nested_events, contains WaitSetAttachmentId::from_guard(&guard_2));
+
+            outer_events.push(attachment_id);
+            CallbackProgression::Continue
+        })
+        .unwrap();
+
+        assert_that!(outer_events, len NUMBER_OF_LISTENERS);
+        assert_that!(outer_events, contains WaitSetAttachmentId::from_guard(&guard_1));
+        assert_that!(outer_events, contains WaitSetAttachmentId::from_guard(&guard_2));
     }
 
     #[conformance_test]
@@ -674,5 +719,92 @@ pub mod waitset {
         let sut = node.waitset_builder().create().unwrap();
 
         assert_that!(sut.signal_handling_mode(), eq SignalHandlingMode::HandleTerminationRequests);
+    }
+
+    #[conformance_test]
+    pub fn listener_does_not_deadlock_with_concurrent_notify_usage<S: Service>()
+    where
+        <S::Event as Event>::Listener: SynchronousMultiplexing,
+    {
+        let _watchdog = Watchdog::new();
+        let number_of_threads = SystemInfo::NumberOfCpuCores.value().min(2);
+        const NUMBER_OF_NOTIFICATIONS: usize = 10000;
+        let test = Test::<S>::new();
+        let node = test.create_node();
+        let sut = node.waitset_builder().create().unwrap();
+        let handle = BarrierHandle::new();
+        let barrier = BarrierBuilder::new(number_of_threads as u32 + 1)
+            .create(&handle)
+            .unwrap();
+
+        let service_name = generate_service_name();
+        let service = node
+            .service_builder(&service_name)
+            .event()
+            .max_notifiers(number_of_threads)
+            .open_or_create()
+            .unwrap();
+
+        let mut event_counts = 0;
+
+        thread_scope(|t| {
+            for _ in 0..number_of_threads {
+                t.thread_builder()
+                    .spawn(|| {
+                        let notifier = service.notifier_builder().create().unwrap();
+                        barrier.wait();
+
+                        for _ in 0..NUMBER_OF_NOTIFICATIONS {
+                            notifier.notify().unwrap();
+                        }
+                    })
+                    .unwrap();
+            }
+
+            let listener = service.listener_builder().create().unwrap();
+            let attachment = sut.attach_notification(&listener).unwrap();
+
+            barrier.wait();
+
+            while event_counts != NUMBER_OF_NOTIFICATIONS * number_of_threads {
+                sut.wait_and_process_once(|trigger| {
+                    if trigger.has_event_from(&attachment) {
+                        listener
+                            .try_wait(|event| {
+                                event_counts += event.count as usize;
+                            })
+                            .unwrap();
+                    }
+                    CallbackProgression::Continue
+                })
+                .unwrap();
+            }
+
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[conformance_test]
+    pub fn local_trigger_of_the_service_variant_wakes_up_the_waitset<S: Service>() {
+        let test = Test::<S>::new();
+        let node = test.create_node();
+        let (activator, observer) = <S::LocalTrigger as Trigger>::Builder::new()
+            .create()
+            .unwrap();
+        let sut = node.waitset_builder().create().unwrap();
+        let guard = sut.attach_notification(&observer).unwrap();
+
+        activator.activate().unwrap();
+
+        let mut woken_up_by_trigger = false;
+        sut.wait_and_process_once(|attachment_id| {
+            woken_up_by_trigger = attachment_id.has_event_from(&guard);
+            CallbackProgression::Continue
+        })
+        .unwrap();
+
+        assert_that!(woken_up_by_trigger, eq true);
+        assert_that!(observer.reset(), eq Ok(true));
     }
 }

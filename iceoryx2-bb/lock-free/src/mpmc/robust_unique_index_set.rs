@@ -142,7 +142,8 @@ const GENERATION_COUNTER_LOCK_INDICATOR: u64 = u64::MAX;
 pub struct OwnerId(u64);
 
 impl OwnerId {
-    const EMPTY: OwnerId = OwnerId(u64::MAX);
+    /// Represents an invalid [`OwnerId`].
+    pub const EMPTY: OwnerId = OwnerId(u64::MAX);
 
     /// Constructs a new [`OwnerId`]. The value is not allowed to be u64::MAX.
     pub fn new(value: u64) -> Result<Self, OwnerIdNewError> {
@@ -152,6 +153,11 @@ impl OwnerId {
         }
 
         Ok(Self(value))
+    }
+
+    /// Returns the underlying value.
+    pub fn value(&self) -> u64 {
+        self.0
     }
 }
 
@@ -239,12 +245,11 @@ impl RobustUniqueIndexSet {
     }
 
     fn lock(&self) -> ReleaseState {
-        if self.is_locked() {
-            return ReleaseState::Locked;
-        }
-
         loop {
             let state = self.borrowed_indices_and_generation_counter();
+            if state.generation_counter == GENERATION_COUNTER_LOCK_INDICATOR {
+                return ReleaseState::Unlocked;
+            }
 
             // When the number of borrowed indices is 0 and the generation counter is unchanged
             // this means that either the set is empty or that another thread is currently calling
@@ -495,6 +500,7 @@ impl RobustUniqueIndexSet {
         }
 
         let cell_ptr = self.cell_ptr.as_ptr();
+        let mut has_recovered_index = false;
 
         for n in 0..self.capacity {
             let cell = unsafe { &*cell_ptr.add(n) };
@@ -515,6 +521,7 @@ impl RobustUniqueIndexSet {
                     .is_ok()
             {
                 recover_success(owner_id, n);
+                has_recovered_index = true;
                 //////////////////////////////////////
                 // SYNC POINT enforce order of:
                 //   1. cell
@@ -523,16 +530,16 @@ impl RobustUniqueIndexSet {
                 if self.increment_generation_counter(Ordering::Release)
                     == GENERATION_COUNTER_LOCK_INDICATOR
                 {
-                    return ReleaseState::Locked;
+                    return ReleaseState::Unlocked;
                 }
 
-                if mode == ReleaseMode::LockIfLastIndex {
-                    self.lock();
+                if mode == ReleaseMode::LockIfLastIndex && self.lock() == ReleaseState::Locked {
+                    return ReleaseState::Locked;
                 }
             }
         }
 
-        match self.is_locked() {
+        match self.is_locked() && !has_recovered_index {
             true => ReleaseState::Locked,
             false => ReleaseState::Unlocked,
         }
@@ -621,7 +628,10 @@ pub struct StaticRobustUniqueIndexSetData<const CAPACITY: usize> {
 impl<const CAPACITY: usize> Default for StaticRobustUniqueIndexSetData<CAPACITY> {
     fn default() -> Self {
         Self {
+            #[cfg(not(loom))]
             cells: [const { AtomicU64::new(0) }; CAPACITY],
+            #[cfg(loom)]
+            cells: core::array::from_fn(|_| AtomicU64::new(0)),
         }
     }
 }

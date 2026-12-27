@@ -185,13 +185,14 @@ impl<RemoteId: Ord + Clone + Display, RemoteDescription: PartialEq, Refusal: Dis
     }
 
     /// Prunes every remote not seen in this update and marks the listing's
-    /// generation as processed.
+    /// generation as processed. A refused service is resolved again, the
+    /// backend may resolve it now that the opposing side changed.
     pub(crate) fn finalize(self) {
         let epoch = self.epoch;
         for entry in self.entries.values_mut() {
             let before = entry.remotes.len();
             entry.remotes.retain(|_, remote| remote.seen == epoch);
-            if entry.remotes.len() != before {
+            if entry.remotes.len() != before || matches!(entry.resolution, Resolution::Refused(_)) {
                 entry.stale = true;
             }
         }

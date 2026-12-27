@@ -11,6 +11,9 @@ repository = { workspace = true }
 rust-version = { workspace = true }
 version = { workspace = true }
 
+[lints]
+workspace = true
+
 [features]
 default = ["std"]
 std = [
@@ -29,5 +32,6 @@ iceoryx2-link-backend = { workspace = true }
 iceoryx2-log = { workspace = true }
 
 [dev-dependencies]
+iceoryx2-bb-flatbuffers-dev-support = { workspace = true }
 iceoryx2-bb-posix = { workspace = true, features = ["std"] }
 iceoryx2-bb-testing = { workspace = true }

@@ -10,6 +10,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+use core::str::FromStr;
+
 use iceoryx2_bb_system_types::port::*;
 use iceoryx2_bb_testing::assert_that;
 use iceoryx2_bb_testing_macros::test;
@@ -53,6 +55,16 @@ pub fn is_dynamic_works() {
 #[test]
 pub fn try_from_str_work() {
     assert_that!(Port::try_from("1234"), eq Ok(Port::new(1234)));
+}
+
+#[test]
+pub fn from_str_str_work() {
+    assert_that!(Port::from_str("1234"), eq Ok(Port::new(1234)));
+}
+
+#[test]
+pub fn from_str_with_invalid_integer_fails() {
+    assert_that!(Port::from_str("12huh"), is_err);
 }
 
 #[test]

@@ -44,6 +44,6 @@ impl<T: Debug> Pointer<T> for NonNull<T> {
     }
 
     fn as_mut_ptr(&mut self) -> *mut T {
-        unsafe { NonNull::as_mut(self) }
+        NonNull::as_ptr(*self)
     }
 }

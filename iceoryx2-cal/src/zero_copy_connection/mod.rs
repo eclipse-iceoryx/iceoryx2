@@ -98,6 +98,7 @@ impl core::error::Error for ZeroCopySendError {}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ZeroCopyReceiveError {
     ReceiveWouldExceedMaxBorrowValue,
+    ConnectionCorrupted,
 }
 
 impl core::fmt::Display for ZeroCopyReceiveError {
@@ -362,8 +363,11 @@ pub trait ZeroCopySender: Debug + ZeroCopyPortDetails + NamedConcept + Send + Ab
         backpressure_action_for_strategy: BackpressureToReceiverAction,
     ) -> Result<Option<PointerOffset>, ZeroCopySendError>;
 
-    fn reclaim(&self, channel_id: ChannelId)
-    -> Result<Option<PointerOffset>, ZeroCopyReclaimError>;
+    fn reclaim<F: FnMut(PointerOffset)>(
+        &self,
+        channel_id: ChannelId,
+        callback: F,
+    ) -> Result<(), ZeroCopyReclaimError>;
 
     /// # Safety
     ///

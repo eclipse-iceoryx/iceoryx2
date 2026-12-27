@@ -367,6 +367,30 @@ mod tests {
     }
 
     #[test]
+    fn interrupted_local_update_keeps_old_services_and_retries_the_same_generation() {
+        let mut sut = Sut::default();
+        let old = description("state/local/old");
+        let new = description("state/local/new");
+        update_from_locals(&mut sut, FIRST_GENERATION, &[(FIRST_CREATION, &old)]);
+        resolve_to(&mut sut, Resolution::OutOfScope);
+
+        // A lookup failed after we saw the new service, before we reached the old one.
+        {
+            let mut update = sut
+                .update_locals(SECOND_GENERATION)
+                .expect("new generation");
+            update.insert(creation_id(SECOND_CREATION), new.clone());
+        }
+        assert_that!(held(&sut, &old), eq true);
+        assert_that!(held(&sut, &new), eq true);
+
+        update_from_locals(&mut sut, SECOND_GENERATION, &[(SECOND_CREATION, &new)]);
+        assert_that!(held(&sut, &old), eq false);
+        assert_that!(resolve_to(&mut sut, Resolution::OutOfScope), eq alloc::vec![new.hash()]);
+        assert_that!(resolve_to(&mut sut, Resolution::OutOfScope), len 0);
+    }
+
+    #[test]
     fn locals_are_updated_only_when_the_generation_moves() {
         let mut sut = Sut::default();
         update_from_locals(&mut sut, FIRST_GENERATION, &[]);
@@ -511,6 +535,29 @@ mod tests {
         let offered = resolve_to(&mut sut, Resolution::OutOfScope);
 
         assert_that!(offered, eq alloc::vec![service.hash()]);
+    }
+
+    #[test]
+    fn a_refused_entry_is_offered_again_when_the_remotes_change() {
+        const SERVICE: &str = "state/refused";
+        const OTHER_SERVICE: &str = "state/refused/other";
+
+        let mut sut = Sut::default();
+        let service = description(SERVICE);
+        let other = description(OTHER_SERVICE);
+        update_from_locals(&mut sut, FIRST_GENERATION, &[(FIRST_CREATION, &service)]);
+        resolve_to(&mut sut, Resolution::Refused(FakeRefusal));
+        update_from_remotes(
+            &mut sut,
+            FIRST_GENERATION,
+            &[(FIRST_REMOTE, remote(&other))],
+        );
+
+        let offered = resolve_to(&mut sut, Resolution::OutOfScope);
+
+        let mut expected = alloc::vec![service.hash(), other.hash()];
+        expected.sort();
+        assert_that!(offered, eq expected);
     }
 
     #[test]

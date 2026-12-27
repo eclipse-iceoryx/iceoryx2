@@ -14,6 +14,8 @@
 # Setup Recipes
 # =============================================================================
 
+FOXGLOVE_SDK_VERSION := "8dc7525"
+
 [private]
 [no-exit-message]
 _setup-dispatch what:
@@ -22,9 +24,16 @@ _setup-dispatch what:
         "")
             echo "Usage: just setup <what>"
             echo ""
-            echo "  all                         setup all dependencies"
-            echo "  testing-dependencies        setup testing tools (nextest, ...)"
-            echo "  script-dependencies         setup just script dependencies"
+            echo "Groups (interactive):"
+            echo "  all                         every group below"
+            echo "  dev-dependencies            development tools (flatc)"
+            echo "  script-dependencies         just script dependencies (rust-script, jq)"
+            echo "  testing-dependencies        testing tools (cargo-nextest)"
+            echo ""
+            echo "Tools:"
+            echo "  flatc                       the flatbuffers compiler"
+            echo ""
+            echo "ROS 2 workspace:"
             echo "  integrations-ros2           install the colcon build tools for cargo packages"
             echo "  integrations-ros2-messages  build the ros2 message crates from source (for installations not shipping them)"
             echo "  integrations-ros2-examples  build the ros2 examples (requires a sourced ROS 2 env)"
@@ -33,6 +42,8 @@ _setup-dispatch what:
         all) just _setup-all ;;
         script-dependencies) just _setup-script-dependencies ;;
         testing-dependencies) just _setup-testing-dependencies ;;
+        dev-dependencies) just _setup-dev-dependencies ;;
+        flatc) just _setup-flatc ;;
         integrations-ros2) just _setup-integrations-ros2 ;;
         integrations-ros2-messages) just _setup-integrations-ros2-messages ;;
         integrations-ros2-examples) just _setup-integrations-ros2-examples ;;
@@ -44,6 +55,7 @@ _setup-dispatch what:
 _setup-all:
     just _setup-script-dependencies
     just _setup-testing-dependencies
+    just _setup-dev-dependencies
 
 [private]
 [no-exit-message]
@@ -158,6 +170,71 @@ _setup-testing-dependencies:
     fi
 
 [private]
+_setup-dev-dependencies:
+    #!/usr/bin/env bash
+
+    _prompt_install() {
+        local name=$1
+        local version=$2
+
+        if which "$name" &> /dev/null && [ "$($name --version)" = "$name version $version" ]; then
+            echo "✓ $name $version already installed, skipping"
+            return 1
+        fi
+
+        read -p "Install $name $version? [y/N] " confirm
+        if [[ "$confirm" == [yY] ]]; then
+            return 0
+        else
+            echo "  Skipping $name"
+            return 1
+        fi
+    }
+
+    if _prompt_install "flatc" "$(just _flatbuffers-version)"; then
+        just _setup-flatc
+    fi
+
+# Installs the flatc release binary of the flatbuffers crate version into
+# `~/.local/bin`.
+[private]
+[no-exit-message]
+_setup-flatc:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    VERSION=$(just _flatbuffers-version)
+    if command -v flatc &> /dev/null && [ "$(flatc --version)" = "flatc version ${VERSION}" ]; then
+        echo "✓ flatc ${VERSION} already installed, skipping"
+        exit 0
+    fi
+
+    just _download-flatc "$VERSION" "${HOME}/.local/bin"
+    echo "✓ flatc ${VERSION} installed to ${HOME}/.local/bin"
+
+# Downloads the flatc release binary of flatbuffers `version` into
+# `destination`.
+[private]
+[no-exit-message]
+_download-flatc version destination:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    RELEASE="https://github.com/google/flatbuffers/releases/tag/v{{version}}"
+    if [ "$(uname -s)" != "Linux" ] || [ "$(uname -m)" != "x86_64" ]; then
+        echo "Error: no flatc release binary for $(uname -s) $(uname -m) is downloaded by this recipe" >&2
+        echo "  Install flatc {{version}} from ${RELEASE}" >&2
+        exit 1
+    fi
+
+    DOWNLOADS=$(mktemp -d)
+    trap 'rm -rf "$DOWNLOADS"' EXIT
+    ARCHIVE="${DOWNLOADS}/flatc.zip"
+    just _download flatc "{{version}}" "$ARCHIVE"
+    mkdir -p "{{destination}}"
+    unzip -q -o -d "{{destination}}" "$ARCHIVE"
+
+[private]
 [no-exit-message]
 _setup-integrations-ros2:
     just _setup-integrations-ros2-tools
@@ -194,21 +271,46 @@ _setup-integrations-ros2-tools:
         cargo install cargo-ament-build
     fi
 
-# Generates the binary flatbuffer schemas the examples embed.
+# Generates the binary flatbuffer schemas and the Rust bindings of the
+# examples and of the flatbuffer translator tests.
 [private]
 [no-exit-message]
 _setup-integrations-ros2-schemas:
     #!/usr/bin/env bash
     set -euo pipefail
 
-    if ! command -v flatc &> /dev/null; then
-        echo "Error: flatc not found" >&2
-        echo "  Install the FlatBuffers package, see integrations/ros2/README.md" >&2
-        exit 1
-    fi
+    FLATC=$(just _flatc "$(just _flatbuffers-version)")
 
-    SCHEMAS="{{INTEGRATIONS_ROS2_DIR}}/examples/flatbuffer_translator/schemas"
-    flatc -o "${SCHEMAS}" --schema --binary "${SCHEMAS}"/*.fbs
+    for EXAMPLE in flatbuffer_translator specialized_flatbuffer_translator; do
+        SCHEMAS="{{INTEGRATIONS_ROS2_DIR}}/examples/${EXAMPLE}/schemas"
+        "$FLATC" -o "${SCHEMAS}" --rust --schema --binary "${SCHEMAS}"/*.fbs
+    done
+
+    SCHEMAS="{{INTEGRATIONS_ROS2_DIR}}/link-translator-flatbuffer/tests/schemas"
+    "$FLATC" -o "${SCHEMAS}" --rust --schema --binary "${SCHEMAS}"/*.fbs
+
+    just _setup-integrations-ros2-foxglove-schemas "${SCHEMAS}/foxglove"
+
+# Downloads the Foxglove flatbuffer schemas into `destination` and generates
+# their binary schemas and Rust bindings.
+[private]
+[no-exit-message]
+_setup-integrations-ros2-foxglove-schemas destination:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    FLATC=$(just _flatc "$(just _flatbuffers-version)")
+
+    DOWNLOADS=$(mktemp -d)
+    trap 'rm -rf "$DOWNLOADS"' EXIT
+    ARCHIVE="${DOWNLOADS}/foxglove-sdk.tar.gz"
+    just _download foxglove-sdk "{{FOXGLOVE_SDK_VERSION}}" "$ARCHIVE"
+
+    rm -rf "{{destination}}"
+    mkdir -p "{{destination}}"
+    tar -xzf "$ARCHIVE" -C "{{destination}}" --strip-components=3 \
+        --wildcards '*/schemas/flatbuffer/*.fbs'
+    "$FLATC" -o "{{destination}}" --rust --gen-all --schema --binary "{{destination}}"/*.fbs
 
 # Imports and builds the message crates generated by `rosidl_generator_rs`.
 [private]
@@ -231,7 +333,7 @@ _setup-integrations-ros2-messages:
     just _setup-integrations-ros2-colcon-build \
         "{{INTEGRATIONS_ROS2_MESSAGES_TARGET_DIR}}" \
         "{{INTEGRATIONS_ROS2_MESSAGES_TARGET_DIR}}" \
-        "--packages-up-to std_msgs geometry_msgs sensor_msgs rosidl_generator_rs"
+        "--packages-up-to std_msgs geometry_msgs sensor_msgs example_interfaces rosidl_generator_rs"
 
     echo "✓ ros2 message crates built at {{INTEGRATIONS_ROS2_MESSAGES_INSTALL_BASE}}"
 

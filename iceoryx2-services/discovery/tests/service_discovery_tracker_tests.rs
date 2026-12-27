@@ -89,60 +89,15 @@ mod service_discovery_tracker {
 }
 
 #[cfg(unix)]
-mod failed_ipc_listing {
-    use std::{
-        fs,
-        os::unix::fs::PermissionsExt,
-        path::{Path, PathBuf},
-    };
+mod common;
 
-    use iceoryx2::config::Config;
+#[cfg(unix)]
+mod failed_ipc_listing {
+    use super::common::CorruptedStaticConfig;
     use iceoryx2::prelude::*;
-    use iceoryx2::service::{ServiceDetailsError, service_hash::ServiceHash};
+    use iceoryx2::service::ServiceDetailsError;
     use iceoryx2::testing::{generate_isolated_config, generate_service_name};
     use iceoryx2_services_discovery::service_discovery::{SyncError, Tracker, TrackerEvent};
-
-    fn static_config_path(config: &Config, hash: &ServiceHash) -> PathBuf {
-        PathBuf::from(config.global.root_path().as_str())
-            .join(config.global.service.directory.as_str())
-            .join(format!(
-                "{}{}{}",
-                config.global.prefix, hash, config.global.service.static_config_storage_suffix
-            ))
-    }
-
-    fn write_static_config(path: &Path, contents: &[u8]) {
-        let original_permissions = fs::metadata(path)
-            .expect("stat static config")
-            .permissions();
-        let mut writable_permissions = original_permissions.clone();
-        writable_permissions.set_mode(original_permissions.mode() | 0o200);
-        fs::set_permissions(path, writable_permissions).expect("make static config writable");
-        let write_result = fs::write(path, contents);
-        let restore_result = fs::set_permissions(path, original_permissions);
-        restore_result.expect("restore static config permissions");
-        write_result.expect("write static config");
-    }
-
-    struct CorruptedStaticConfig {
-        path: PathBuf,
-        original: Vec<u8>,
-    }
-
-    impl CorruptedStaticConfig {
-        fn new(config: &Config, hash: &ServiceHash) -> Self {
-            let path = static_config_path(config, hash);
-            let original = fs::read(&path).expect("read static config");
-            write_static_config(&path, b"invalid static service config");
-            Self { path, original }
-        }
-    }
-
-    impl Drop for CorruptedStaticConfig {
-        fn drop(&mut self) {
-            write_static_config(&self.path, &self.original);
-        }
-    }
 
     #[test]
     fn failed_scan_keeps_unseen_services_then_successful_scan_removes_absent_one() {

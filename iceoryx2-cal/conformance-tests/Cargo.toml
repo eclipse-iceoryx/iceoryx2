@@ -10,6 +10,9 @@ repository = { workspace = true }
 rust-version = { workspace = true }
 version = { workspace = true }
 
+[lints]
+workspace = true
+
 [features]
 default = []
 
@@ -17,7 +20,6 @@ std = [
     "iceoryx2-cal/std",
     "iceoryx2-bb-concurrency/std",
     "iceoryx2-bb-container/std",
-    "iceoryx2-bb-derive-macros/std",
     "iceoryx2-bb-elementary/std",
     "iceoryx2-bb-lock-free/std",
     "iceoryx2-bb-loggers/std",
@@ -53,6 +55,9 @@ iceoryx2-pal-posix = { workspace = true }
 iceoryx2-pal-print = { workspace = true }
 
 serde = { workspace = true }
+
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+iceoryx2-bb-testing = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
 iceoryx2-cal-conformance-tests-common = { workspace = true, features = ["std"] }

@@ -49,6 +49,9 @@ jobs:
       - name: Check license header
         run: ./internal/scripts/ci_test_spdx_license_header.sh
 
+      - name: Check the generated flatbuffer output
+        run: just generate flatbuffers --check
+
       - name: Install clang-tidy and clang-format
         uses: ./.github/actions/install-iceoryx-deps-and-clang
 
@@ -68,6 +71,7 @@ jobs:
         run: |
           just lint sdk rust
           just lint integrations-zenoh rust
+          just lint integrations-ros2-protocol rust
 
       - name: Install rust-script
         run: cargo install rust-script --locked
@@ -76,6 +80,7 @@ jobs:
         run: |
           just verify sdk std-propagation
           just verify integrations-zenoh std-propagation
+          just verify integrations-ros2-protocol std-propagation
           just verify integrations-ros2 std-propagation
 
   nightly-check:
@@ -124,6 +129,7 @@ jobs:
         run: |
           just lint sdk markdown
           just lint integrations-zenoh markdown
+          just lint integrations-ros2-protocol markdown
 
       - name: Check config key documentation
         run: ./internal/scripts/ci_check_description_vector_and_README.sh
@@ -174,14 +180,18 @@ jobs:
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # version: v4.0.0
 
       - name: Run code examples in documentation
+        shell: bash
         run: |
           just test sdk --doc --profile dev-fast-build
           just test integrations-zenoh --doc --profile dev-fast-build
+          just test integrations-ros2-protocol --doc --profile dev-fast-build
 
       - name: Build documentation
+        shell: bash
         run: |
           just doc sdk rust
           just doc integrations-zenoh rust
+          just doc integrations-ros2-protocol rust
 
   cargo-nextest:
     needs: preflight-check
@@ -416,6 +426,97 @@ jobs:
       profile: "dev-fast-build"
       workspace: zenoh
 
+  integrations-ros2-protocol-stable-debug:
+    needs: [preflight-check, cargo-nextest]
+    if: ${{ needs.changes.outputs.source-code == 'true' }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        toolchain: [stable, 1.89.0]
+    uses: ./.github/workflows/reuse_stable.yml
+    with:
+      os: ${{ matrix.os }}
+      toolchain: ${{ matrix.toolchain }}
+      profile: "dev-fast-build"
+      workspace: ros2-protocol
+
+  integrations-ros2-protocol-e2e:
+    needs: [preflight-check]
+    if: ${{ needs.changes.outputs.source-code == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [jazzy, humble]
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    container:
+      image: ros:${{ matrix.distro }}
+    env:
+      RMW_IMPLEMENTATION: rmw_zenoh_cpp
+    steps:
+      - name: Install git
+        run: |
+          apt-get update
+          apt-get install -y git
+
+      - name: Checkout sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # version v7.0.1
+
+      - name: Whitelist workspace for git
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Install build dependencies, rmw_zenoh_cpp and the demo nodes
+        run: |
+          apt-get install -y build-essential ca-certificates curl pkg-config libclang-dev expect \
+            ros-${{ matrix.distro }}-rmw-zenoh-cpp ros-${{ matrix.distro }}-demo-nodes-cpp \
+            ros-${{ matrix.distro }}-example-interfaces
+
+      - name: Install just
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # version: v4.0.0
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # version: v1
+        with:
+          toolchain: stable
+
+      - name: Setup sccache
+        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # version: v0.0.11
+        with:
+          version: "v0.16.0"
+
+      - name: Set caching env vars
+        run: |
+          echo "SCCACHE_GHA_ENABLED=true" >> $GITHUB_ENV
+          echo "RUSTC_WRAPPER=sccache" >> $GITHUB_ENV
+
+      - name: Build end-to-end test artifacts
+        run: just test-e2e integrations-ros2-protocol --no-run
+
+      - name: Start the rmw_zenoh router
+        shell: bash
+        run: |
+          source /opt/ros/${{ matrix.distro }}/setup.bash
+          nohup setsid ros2 run rmw_zenoh_cpp rmw_zenohd > "$RUNNER_TEMP/rmw_zenohd.log" 2>&1 &
+          for i in $(seq 1 30); do
+            (echo > /dev/tcp/127.0.0.1/7447) 2>/dev/null && exit 0
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/rmw_zenohd.log"
+          exit 1
+
+      - name: Run end-to-end tests
+        shell: bash
+        run: |
+          source /opt/ros/${{ matrix.distro }}/setup.bash
+          just test-e2e integrations-ros2-protocol --no-build
+
+      - name: Check for changed files after CI run
+        uses: ./.github/actions/check-repo-changes
+
+      - name: Show the router log on failure
+        if: failure()
+        run: tail -n 100 "$RUNNER_TEMP/rmw_zenohd.log" || true
+
   integrations-ros2-stable-debug:
     needs: [preflight-check]
     if: ${{ needs.changes.outputs.source-code == 'true' }}
@@ -467,6 +568,7 @@ jobs:
       os: ${{ matrix.os }}
       toolchain: ${{ matrix.toolchain }}
       profile: "dev-fast-build"
+      unstable: false
 
   c-cxx-bindings-release:
     needs: [preflight-check]
@@ -476,6 +578,7 @@ jobs:
       os: ubuntu-latest
       toolchain: stable
       profile: "release-fast-build"
+      unstable: false
 
   unstable:
     needs: [preflight-check, cargo-nextest]
@@ -533,7 +636,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04]
         toolchain: [stable]
-        bazel-version: ["7.5.0", "8.5.1"]
+        bazel-version: ["7.5.0", "8.9.0", "9.3.3"]
         feature-flatbuffers: ["", "--//:feature_flatbuffers=on"]
     timeout-minutes: 60
     runs-on: ${{ matrix.os }}
@@ -578,7 +681,7 @@ jobs:
           bazel build //... --verbose_failures
 
       - name: Check for changed files after CI run
-        if: ${{ matrix.bazel-version == '7.5.0' }}
+        if: ${{ matrix.bazel-version == '8.9.0' }}
         uses: ./.github/actions/check-repo-changes
 
   cxx-vocabulary-types:
@@ -590,6 +693,45 @@ jobs:
     needs: [preflight-check]
     if: ${{ needs.changes.outputs.source-code == 'true' }}
     uses: ./.github/workflows/reuse_no_std.yml
+
+  loom:
+    needs: [changes, preflight-check]
+    if: ${{ needs.changes.outputs.source-code == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # version v7.0.1
+
+      - name: Install just
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # version: v4.0.0
+
+      - name: Run Loom tests
+        run: just verify sdk loom
+
+  kani:
+    needs: [changes, preflight-check]
+    if: ${{ needs.changes.outputs.source-code == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # version v7.0.1
+
+      - name: Install just
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # version: v4.0.0
+
+      - name: Install Kani
+        run: |
+          cargo install --locked kani-verifier --version 0.68.0
+          cargo kani setup
+
+      - name: Install Z3
+        run: |
+          python3 -m venv "$RUNNER_TEMP/kani-z3"
+          "$RUNNER_TEMP/kani-z3/bin/python" -m pip install --only-binary=:all: z3-solver==5.5.0.0
+          echo "$RUNNER_TEMP/kani-z3/bin" >> "$GITHUB_PATH"
+
+      - name: Run Kani proofs
+        run: just verify sdk kani
 
   cargo-publish-dry-run:
     needs: [preflight-check]
@@ -652,6 +794,8 @@ jobs:
         static-code-analysis-cpp,
         sdk-stable-debug,
         integrations-zenoh-stable-debug,
+        integrations-ros2-protocol-stable-debug,
+        integrations-ros2-protocol-e2e,
         integrations-ros2-stable-debug,
         freebsd,
         Bazel,

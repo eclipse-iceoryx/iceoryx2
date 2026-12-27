@@ -111,6 +111,7 @@ use iceoryx2_bb_concurrency::atomic::Ordering;
 use iceoryx2_bb_concurrency::atomic::{AtomicBool, AtomicUsize};
 use iceoryx2_bb_concurrency::cell::UnsafeCell;
 use iceoryx2_bb_container::queue::Queue;
+use iceoryx2_bb_container::slotmap::SlotMap;
 use iceoryx2_bb_elementary::CallbackProgression;
 use iceoryx2_bb_elementary::allocation_strategy::AllocationStrategy;
 use iceoryx2_bb_elementary::cyclic_tagger::CyclicTagger;
@@ -130,6 +131,7 @@ use iceoryx2_cal::zero_copy_connection::{
 use iceoryx2_log::{fail, warn};
 
 use crate::port::details::chunk::ChunkMut;
+use crate::port::details::chunk_mut_shared_state::ChunkMutInnerSharedState;
 use crate::port::details::data_segment_shared_state::DataSegmentSharedState;
 use crate::port::details::sender::*;
 use crate::port::port_lifetime_tag::PortLifetimeTag;
@@ -232,6 +234,10 @@ impl<Service: service::Service> DataSegmentSharedState for PublisherSharedState<
 
     fn payload_size(&self) -> usize {
         self.sender.payload_size()
+    }
+
+    fn loaned_chunks(&self) -> &mut SlotMap<ChunkMutInnerSharedState> {
+        self.sender.loaned_chunks()
     }
 }
 
@@ -368,6 +374,21 @@ impl<Service: service::Service> PublisherSharedState<Service> {
         }
     }
 
+    fn drain_history(&self) {
+        match &self.history {
+            None => (),
+            Some(history) => {
+                let history = unsafe { &mut *history.get() };
+
+                while let Some(sample) = history.pop() {
+                    self.sender
+                        .data_segment
+                        .release(PointerOffset::from_value(sample.offset));
+                }
+            }
+        }
+    }
+
     pub(crate) fn send_sample(&self, chunk: &ChunkMut) -> Result<usize, SendError> {
         let msg = "Unable to send sample";
         if !self.is_active.load(Ordering::Relaxed) {
@@ -443,6 +464,7 @@ impl<
     fn drop(&mut self) {
         let shared_state = self.publisher_shared_state.lock();
         shared_state.is_active.store(false, Ordering::Relaxed);
+        shared_state.drain_history();
         shared_state
             .sender
             .service_state
@@ -567,6 +589,7 @@ impl<
                     service_state: service.clone(),
                     tagger: CyclicTagger::new(),
                     loan_counter: AtomicUsize::new(0),
+                    loaned_chunks: UnsafeCell::new(SlotMap::new(config.max_loaned_samples)),
                     sender_max_borrowed_chunks: config.max_loaned_samples,
                     backpressure_strategy: config.backpressure_strategy,
                     message_type_details: static_config.message_type_details,

@@ -12,6 +12,7 @@
 
 use core::convert::From;
 use core::convert::TryFrom;
+use core::str::FromStr;
 use core::{fmt::Debug, fmt::Display};
 
 use iceoryx2_bb_derive_macros::ZeroCopySend;
@@ -65,6 +66,14 @@ impl TryFrom<&str> for Ipv4Address {
         }
 
         Ok(Self::new(ipv4[0], ipv4[1], ipv4[2], ipv4[3]))
+    }
+}
+
+impl FromStr for Ipv4Address {
+    type Err = <Self as TryFrom<&'static str>>::Error;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        Self::try_from(value)
     }
 }
 

@@ -13,12 +13,17 @@
 #[generic_tests::define]
 mod service_builder {
     use crate::api::*;
-    use crate::tests::{ServiceTypeMapping, create_event_service, create_node};
+    use crate::tests::{
+        BUILTIN_SERVICE_TYPES, ServiceTypeMapping, create_event_service, create_node,
+    };
     use iceoryx2::prelude::*;
     use iceoryx2_bb_testing::assert_that;
+    use iceoryx2_bb_testing::test_requires;
 
     #[test]
     fn basic_notifier_test<S: Service + ServiceTypeMapping>() {
+        test_requires!(BUILTIN_SERVICE_TYPES);
+
         unsafe {
             let node_handle = create_node::<S>("bar");
 

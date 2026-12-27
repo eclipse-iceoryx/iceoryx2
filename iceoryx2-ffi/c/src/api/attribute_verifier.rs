@@ -23,7 +23,7 @@ use alloc::ffi::CString;
 use core::ffi::c_int;
 use core::{ffi::c_char, mem::ManuallyDrop};
 
-use super::iox2_attribute_set_ptr;
+use super::{iox2_attribute_definition_error_e, iox2_attribute_set_ptr};
 
 // BEGIN type definition
 
@@ -171,17 +171,19 @@ pub unsafe extern "C" fn iox2_attribute_verifier_require(
     debug_assert!(!key.is_null());
     debug_assert!(!value.is_null());
     unsafe {
-        let key = AttributeKey::from_c_str(key);
-        let value = AttributeValue::from_c_str(value);
-
-        debug_assert!(key.is_ok() && value.is_ok());
+        let Ok(key) = AttributeKey::from_c_str(key) else {
+            return iox2_attribute_definition_error_e::INVALID_KEY as c_int;
+        };
+        let Ok(value) = AttributeValue::from_c_str(value) else {
+            return iox2_attribute_definition_error_e::INVALID_VALUE as c_int;
+        };
 
         let attribute_verifier_struct = &mut *handle.as_type();
         let attribute_verifier =
             ManuallyDrop::take(&mut attribute_verifier_struct.value.as_mut().0);
 
         let attribute_verifier_clone = attribute_verifier.clone();
-        match attribute_verifier_clone.require(&key.unwrap(), &value.unwrap()) {
+        match attribute_verifier_clone.require(&key, &value) {
             Ok(v) => {
                 attribute_verifier_struct.set(AttributeVerifierType::from(v));
                 IOX2_OK
@@ -211,16 +213,16 @@ pub unsafe extern "C" fn iox2_attribute_verifier_require_key(
     debug_assert!(!handle.is_null());
     debug_assert!(!key.is_null());
     unsafe {
-        let key = AttributeKey::from_c_str(key);
-
-        debug_assert!(key.is_ok());
+        let Ok(key) = AttributeKey::from_c_str(key) else {
+            return iox2_attribute_definition_error_e::INVALID_KEY as c_int;
+        };
 
         let attribute_verifier_struct = &mut *handle.as_type();
         let attribute_verifier =
             ManuallyDrop::take(&mut attribute_verifier_struct.value.as_mut().0);
 
         let attribute_verifier_clone = attribute_verifier.clone();
-        match attribute_verifier_clone.require_key(&key.unwrap()) {
+        match attribute_verifier_clone.require_key(&key) {
             Ok(v) => {
                 attribute_verifier_struct.set(AttributeVerifierType::from(v));
                 IOX2_OK

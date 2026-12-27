@@ -28,6 +28,7 @@
 #include "iox2/degradation_cause.hpp"
 #include "iox2/entry_handle_error.hpp"
 #include "iox2/entry_handle_mut_error.hpp"
+#include "iox2/flatbuffer_schema_compatibility_check.hpp"
 #include "iox2/iceoryx2.h"
 #include "iox2/listener_error.hpp"
 #include "iox2/log_level.hpp"
@@ -49,6 +50,7 @@
 #include "iox2/subscriber_error.hpp"
 #include "iox2/type_variant.hpp"
 #include "iox2/unique_id_generator_error.hpp"
+#include "iox2/user_trigger_error.hpp"
 #include "iox2/waitset_enums.hpp"
 #include "iox2/writer_error.hpp"
 
@@ -786,6 +788,8 @@ constexpr auto from<int, iox2::PublishSubscribeOpenOrCreateError>(const int valu
         return iox2::PublishSubscribeOpenOrCreateError::OpenUnableToAcquireTypeDefinition;
     case iox2_pub_sub_open_or_create_error_e_O_INVALID_TYPE_DEFINITION:
         return iox2::PublishSubscribeOpenOrCreateError::OpenInvalidTypeDefinition;
+    case iox2_pub_sub_open_or_create_error_e_O_TYPE_DEFINITION_HAS_NO_ROOT_TYPE:
+        return iox2::PublishSubscribeOpenOrCreateError::OpenTypeDefinitionHasNoRootType;
 
     case iox2_pub_sub_open_or_create_error_e_C_INTERRUPT:
         return iox2::PublishSubscribeOpenOrCreateError::CreateInterrupt;
@@ -811,6 +815,8 @@ constexpr auto from<int, iox2::PublishSubscribeOpenOrCreateError>(const int valu
         return iox2::PublishSubscribeOpenOrCreateError::CreateUnableToAcquireTypeDefinition;
     case iox2_pub_sub_open_or_create_error_e_C_INVALID_TYPE_DEFINITION:
         return iox2::PublishSubscribeOpenOrCreateError::CreateInvalidTypeDefinition;
+    case iox2_pub_sub_open_or_create_error_e_C_TYPE_DEFINITION_HAS_NO_ROOT_TYPE:
+        return iox2::PublishSubscribeOpenOrCreateError::CreateTypeDefinitionHasNoRootType;
     case iox2_pub_sub_open_or_create_error_e_C_UNABLE_TO_GENERATE_UNIQUE_SERVICE_ID:
         return iox2::PublishSubscribeOpenOrCreateError::CreateUnableToGenerateUniqueServiceId;
 
@@ -869,6 +875,8 @@ constexpr auto from<int, iox2::PublishSubscribeOpenError>(const int value) noexc
         return iox2::PublishSubscribeOpenError::UnableToAcquireTypeDefinition;
     case iox2_pub_sub_open_or_create_error_e_O_INVALID_TYPE_DEFINITION:
         return iox2::PublishSubscribeOpenError::InvalidTypeDefinition;
+    case iox2_pub_sub_open_or_create_error_e_O_TYPE_DEFINITION_HAS_NO_ROOT_TYPE:
+        return iox2::PublishSubscribeOpenError::TypeDefinitionHasNoRootType;
 
     // NOLINTBEGIN(bugprone-branch-clone) ignored so that enum changes are detected as a compiler warning and not cause a panic with IOX2_UNREACHABLE
     case iox2_pub_sub_open_or_create_error_e_C_SERVICE_IN_CORRUPTED_STATE:
@@ -896,6 +904,8 @@ constexpr auto from<int, iox2::PublishSubscribeOpenError>(const int value) noexc
     case iox2_pub_sub_open_or_create_error_e_C_UNABLE_TO_ACQUIRE_TYPE_DEFINITION:
         IOX2_UNREACHABLE();
     case iox2_pub_sub_open_or_create_error_e_C_INVALID_TYPE_DEFINITION:
+        IOX2_UNREACHABLE();
+    case iox2_pub_sub_open_or_create_error_e_C_TYPE_DEFINITION_HAS_NO_ROOT_TYPE:
         IOX2_UNREACHABLE();
     case iox2_pub_sub_open_or_create_error_e_C_UNABLE_TO_GENERATE_UNIQUE_SERVICE_ID:
         IOX2_UNREACHABLE();
@@ -953,6 +963,8 @@ constexpr auto from<iox2::PublishSubscribeOpenError, iox2_pub_sub_open_or_create
         return iox2_pub_sub_open_or_create_error_e_O_UNABLE_TO_ACQUIRE_TYPE_DEFINITION;
     case iox2::PublishSubscribeOpenError::InvalidTypeDefinition:
         return iox2_pub_sub_open_or_create_error_e_O_INVALID_TYPE_DEFINITION;
+    case iox2::PublishSubscribeOpenError::TypeDefinitionHasNoRootType:
+        return iox2_pub_sub_open_or_create_error_e_O_TYPE_DEFINITION_HAS_NO_ROOT_TYPE;
     }
 
     IOX2_UNREACHABLE();
@@ -993,6 +1005,8 @@ constexpr auto from<int, iox2::PublishSubscribeCreateError>(const int value) noe
         return iox2::PublishSubscribeCreateError::UnableToAcquireTypeDefinition;
     case iox2_pub_sub_open_or_create_error_e_C_INVALID_TYPE_DEFINITION:
         return iox2::PublishSubscribeCreateError::InvalidTypeDefinition;
+    case iox2_pub_sub_open_or_create_error_e_C_TYPE_DEFINITION_HAS_NO_ROOT_TYPE:
+        return iox2::PublishSubscribeCreateError::TypeDefinitionHasNoRootType;
     case iox2_pub_sub_open_or_create_error_e_C_UNABLE_TO_GENERATE_UNIQUE_SERVICE_ID:
         return iox2::PublishSubscribeCreateError::UnableToGenerateUniqueServiceId;
 
@@ -1043,6 +1057,8 @@ constexpr auto from<int, iox2::PublishSubscribeCreateError>(const int value) noe
         IOX2_UNREACHABLE();
     case iox2_pub_sub_open_or_create_error_e_O_INVALID_TYPE_DEFINITION:
         IOX2_UNREACHABLE();
+    case iox2_pub_sub_open_or_create_error_e_O_TYPE_DEFINITION_HAS_NO_ROOT_TYPE:
+        IOX2_UNREACHABLE();
         // NOLINTEND(bugprone-branch-clone)
     }
     IOX2_UNREACHABLE();
@@ -1076,6 +1092,8 @@ constexpr auto from<iox2::PublishSubscribeCreateError, iox2_pub_sub_open_or_crea
         return iox2_pub_sub_open_or_create_error_e_C_UNABLE_TO_ACQUIRE_TYPE_DEFINITION;
     case iox2::PublishSubscribeCreateError::InvalidTypeDefinition:
         return iox2_pub_sub_open_or_create_error_e_C_INVALID_TYPE_DEFINITION;
+    case iox2::PublishSubscribeCreateError::TypeDefinitionHasNoRootType:
+        return iox2_pub_sub_open_or_create_error_e_C_TYPE_DEFINITION_HAS_NO_ROOT_TYPE;
     case iox2::PublishSubscribeCreateError::UnableToGenerateUniqueServiceId:
         return iox2_pub_sub_open_or_create_error_e_C_UNABLE_TO_GENERATE_UNIQUE_SERVICE_ID;
     }
@@ -1137,6 +1155,8 @@ constexpr auto from<iox2::PublishSubscribeOpenOrCreateError, iox2_pub_sub_open_o
         return iox2_pub_sub_open_or_create_error_e_O_UNABLE_TO_ACQUIRE_TYPE_DEFINITION;
     case iox2::PublishSubscribeOpenOrCreateError::OpenInvalidTypeDefinition:
         return iox2_pub_sub_open_or_create_error_e_O_INVALID_TYPE_DEFINITION;
+    case iox2::PublishSubscribeOpenOrCreateError::OpenTypeDefinitionHasNoRootType:
+        return iox2_pub_sub_open_or_create_error_e_O_TYPE_DEFINITION_HAS_NO_ROOT_TYPE;
 
     case iox2::PublishSubscribeOpenOrCreateError::SystemInFlux:
         return iox2_pub_sub_open_or_create_error_e_SYSTEM_IN_FLUX;
@@ -1165,6 +1185,8 @@ constexpr auto from<iox2::PublishSubscribeOpenOrCreateError, iox2_pub_sub_open_o
         return iox2_pub_sub_open_or_create_error_e_C_UNABLE_TO_ACQUIRE_TYPE_DEFINITION;
     case iox2::PublishSubscribeOpenOrCreateError::CreateInvalidTypeDefinition:
         return iox2_pub_sub_open_or_create_error_e_C_INVALID_TYPE_DEFINITION;
+    case iox2::PublishSubscribeOpenOrCreateError::CreateTypeDefinitionHasNoRootType:
+        return iox2_pub_sub_open_or_create_error_e_C_TYPE_DEFINITION_HAS_NO_ROOT_TYPE;
     case iox2::PublishSubscribeOpenOrCreateError::CreateUnableToGenerateUniqueServiceId:
         return iox2_pub_sub_open_or_create_error_e_C_UNABLE_TO_GENERATE_UNIQUE_SERVICE_ID;
     }
@@ -1206,6 +1228,8 @@ constexpr auto from<int, iox2::RequestResponseCreateError>(const int value) noex
         return iox2::RequestResponseCreateError::UnableToAcquireTypeDefinition;
     case iox2_request_response_open_or_create_error_e_C_INVALID_TYPE_DEFINITION:
         return iox2::RequestResponseCreateError::InvalidTypeDefinition;
+    case iox2_request_response_open_or_create_error_e_C_TYPE_DEFINITION_HAS_NO_ROOT_TYPE:
+        return iox2::RequestResponseCreateError::TypeDefinitionHasNoRootType;
     case iox2_request_response_open_or_create_error_e_C_UNABLE_TO_GENERATE_UNIQUE_SERVICE_ID:
         return iox2::RequestResponseCreateError::UnableToGenerateUniqueServiceId;
 
@@ -1262,6 +1286,8 @@ constexpr auto from<int, iox2::RequestResponseCreateError>(const int value) noex
         IOX2_UNREACHABLE();
     case iox2_request_response_open_or_create_error_e_O_INVALID_TYPE_DEFINITION:
         IOX2_UNREACHABLE();
+    case iox2_request_response_open_or_create_error_e_O_TYPE_DEFINITION_HAS_NO_ROOT_TYPE:
+        IOX2_UNREACHABLE();
 
         // NOLINTEND(bugprone-branch-clone)
     }
@@ -1294,6 +1320,8 @@ constexpr auto from<iox2::RequestResponseCreateError, iox2_request_response_open
         return iox2_request_response_open_or_create_error_e_C_UNABLE_TO_ACQUIRE_TYPE_DEFINITION;
     case iox2::RequestResponseCreateError::InvalidTypeDefinition:
         return iox2_request_response_open_or_create_error_e_C_INVALID_TYPE_DEFINITION;
+    case iox2::RequestResponseCreateError::TypeDefinitionHasNoRootType:
+        return iox2_request_response_open_or_create_error_e_C_TYPE_DEFINITION_HAS_NO_ROOT_TYPE;
     case iox2::RequestResponseCreateError::UnableToGenerateUniqueServiceId:
         return iox2_request_response_open_or_create_error_e_C_UNABLE_TO_GENERATE_UNIQUE_SERVICE_ID;
     }
@@ -1362,6 +1390,8 @@ constexpr auto from<int, iox2::RequestResponseOpenError>(const int value) noexce
         return iox2::RequestResponseOpenError::UnableToAcquireTypeDefinition;
     case iox2_request_response_open_or_create_error_e_O_INVALID_TYPE_DEFINITION:
         return iox2::RequestResponseOpenError::InvalidTypeDefinition;
+    case iox2_request_response_open_or_create_error_e_O_TYPE_DEFINITION_HAS_NO_ROOT_TYPE:
+        return iox2::RequestResponseOpenError::TypeDefinitionHasNoRootType;
 
     // NOLINTBEGIN(bugprone-branch-clone) ignored so that enum changes are detected as a compiler warning and not cause a panic with IOX2_UNREACHABLE
     case iox2_request_response_open_or_create_error_e_SYSTEM_IN_FLUX:
@@ -1387,6 +1417,8 @@ constexpr auto from<int, iox2::RequestResponseOpenError>(const int value) noexce
     case iox2_request_response_open_or_create_error_e_C_UNABLE_TO_ACQUIRE_TYPE_DEFINITION:
         IOX2_UNREACHABLE();
     case iox2_request_response_open_or_create_error_e_C_INVALID_TYPE_DEFINITION:
+        IOX2_UNREACHABLE();
+    case iox2_request_response_open_or_create_error_e_C_TYPE_DEFINITION_HAS_NO_ROOT_TYPE:
         IOX2_UNREACHABLE();
     case iox2_request_response_open_or_create_error_e_C_UNABLE_TO_GENERATE_UNIQUE_SERVICE_ID:
         IOX2_UNREACHABLE();
@@ -1449,6 +1481,8 @@ constexpr auto from<iox2::RequestResponseOpenError, iox2_request_response_open_o
         return iox2_request_response_open_or_create_error_e_O_UNABLE_TO_ACQUIRE_TYPE_DEFINITION;
     case iox2::RequestResponseOpenError::InvalidTypeDefinition:
         return iox2_request_response_open_or_create_error_e_O_INVALID_TYPE_DEFINITION;
+    case iox2::RequestResponseOpenError::TypeDefinitionHasNoRootType:
+        return iox2_request_response_open_or_create_error_e_O_TYPE_DEFINITION_HAS_NO_ROOT_TYPE;
     }
 
     IOX2_UNREACHABLE();
@@ -1517,6 +1551,8 @@ constexpr auto from<int, iox2::RequestResponseOpenOrCreateError>(const int value
         return iox2::RequestResponseOpenOrCreateError::OpenUnableToAcquireTypeDefinition;
     case iox2_request_response_open_or_create_error_e_O_INVALID_TYPE_DEFINITION:
         return iox2::RequestResponseOpenOrCreateError::OpenInvalidTypeDefinition;
+    case iox2_request_response_open_or_create_error_e_O_TYPE_DEFINITION_HAS_NO_ROOT_TYPE:
+        return iox2::RequestResponseOpenOrCreateError::OpenTypeDefinitionHasNoRootType;
 
     case iox2_request_response_open_or_create_error_e_C_INTERRUPT:
         return iox2::RequestResponseOpenOrCreateError::CreateInterrupt;
@@ -1540,6 +1576,8 @@ constexpr auto from<int, iox2::RequestResponseOpenOrCreateError>(const int value
         return iox2::RequestResponseOpenOrCreateError::CreateUnableToAcquireTypeDefinition;
     case iox2_request_response_open_or_create_error_e_C_INVALID_TYPE_DEFINITION:
         return iox2::RequestResponseOpenOrCreateError::CreateInvalidTypeDefinition;
+    case iox2_request_response_open_or_create_error_e_C_TYPE_DEFINITION_HAS_NO_ROOT_TYPE:
+        return iox2::RequestResponseOpenOrCreateError::CreateTypeDefinitionHasNoRootType;
     case iox2_request_response_open_or_create_error_e_C_UNABLE_TO_GENERATE_UNIQUE_SERVICE_ID:
         return iox2::RequestResponseOpenOrCreateError::CreateUnableToGenerateUniqueServiceId;
 
@@ -1604,6 +1642,8 @@ constexpr auto from<iox2::RequestResponseOpenOrCreateError, iox2_request_respons
         return iox2_request_response_open_or_create_error_e_O_UNABLE_TO_ACQUIRE_TYPE_DEFINITION;
     case iox2::RequestResponseOpenOrCreateError::OpenInvalidTypeDefinition:
         return iox2_request_response_open_or_create_error_e_O_INVALID_TYPE_DEFINITION;
+    case iox2::RequestResponseOpenOrCreateError::OpenTypeDefinitionHasNoRootType:
+        return iox2_request_response_open_or_create_error_e_O_TYPE_DEFINITION_HAS_NO_ROOT_TYPE;
 
     case iox2::RequestResponseOpenOrCreateError::CreateInterrupt:
         return iox2_request_response_open_or_create_error_e_C_INTERRUPT;
@@ -1627,6 +1667,8 @@ constexpr auto from<iox2::RequestResponseOpenOrCreateError, iox2_request_respons
         return iox2_request_response_open_or_create_error_e_C_UNABLE_TO_ACQUIRE_TYPE_DEFINITION;
     case iox2::RequestResponseOpenOrCreateError::CreateInvalidTypeDefinition:
         return iox2_request_response_open_or_create_error_e_C_INVALID_TYPE_DEFINITION;
+    case iox2::RequestResponseOpenOrCreateError::CreateTypeDefinitionHasNoRootType:
+        return iox2_request_response_open_or_create_error_e_C_TYPE_DEFINITION_HAS_NO_ROOT_TYPE;
     case iox2::RequestResponseOpenOrCreateError::CreateUnableToGenerateUniqueServiceId:
         return iox2_request_response_open_or_create_error_e_C_UNABLE_TO_GENERATE_UNIQUE_SERVICE_ID;
 
@@ -2200,6 +2242,97 @@ constexpr auto from<iox2::ListenerWaitError, iox2_listener_wait_error_e>(const i
 template <>
 inline auto from<iox2::ListenerWaitError, const char*>(const iox2::ListenerWaitError value) noexcept -> const char* {
     return iox2_listener_wait_error_string(iox2::bb::into<iox2_listener_wait_error_e>(value));
+}
+
+template <>
+constexpr auto from<int, iox2::UserTriggerCreateError>(const int value) noexcept -> iox2::UserTriggerCreateError {
+    const auto error = static_cast<iox2_user_trigger_create_error_e>(value);
+    switch (error) {
+    case iox2_user_trigger_create_error_e_INSUFFICIENT_RESOURCES:
+        return iox2::UserTriggerCreateError::InsufficientResources;
+    case iox2_user_trigger_create_error_e_INTERNAL_ERROR:
+        return iox2::UserTriggerCreateError::InternalError;
+    }
+
+    IOX2_UNREACHABLE();
+}
+
+template <>
+constexpr auto
+from<iox2::UserTriggerCreateError, iox2_user_trigger_create_error_e>(const iox2::UserTriggerCreateError value) noexcept
+    -> iox2_user_trigger_create_error_e {
+    switch (value) {
+    case iox2::UserTriggerCreateError::InsufficientResources:
+        return iox2_user_trigger_create_error_e_INSUFFICIENT_RESOURCES;
+    case iox2::UserTriggerCreateError::InternalError:
+        return iox2_user_trigger_create_error_e_INTERNAL_ERROR;
+    }
+
+    IOX2_UNREACHABLE();
+}
+
+template <>
+inline auto from<iox2::UserTriggerCreateError, const char*>(const iox2::UserTriggerCreateError value) noexcept -> const
+    char* {
+    return iox2_user_trigger_create_error_string(iox2::bb::into<iox2_user_trigger_create_error_e>(value));
+}
+
+template <>
+constexpr auto from<int, iox2::UserTriggerNotifyError>(const int value) noexcept -> iox2::UserTriggerNotifyError {
+    const auto error = static_cast<iox2_user_trigger_notify_error_e>(value);
+    switch (error) {
+    case iox2_user_trigger_notify_error_e_INTERNAL_ERROR:
+        return iox2::UserTriggerNotifyError::InternalError;
+    }
+
+    IOX2_UNREACHABLE();
+}
+
+template <>
+constexpr auto
+from<iox2::UserTriggerNotifyError, iox2_user_trigger_notify_error_e>(const iox2::UserTriggerNotifyError value) noexcept
+    -> iox2_user_trigger_notify_error_e {
+    switch (value) {
+    case iox2::UserTriggerNotifyError::InternalError:
+        return iox2_user_trigger_notify_error_e_INTERNAL_ERROR;
+    }
+
+    IOX2_UNREACHABLE();
+}
+
+template <>
+inline auto from<iox2::UserTriggerNotifyError, const char*>(const iox2::UserTriggerNotifyError value) noexcept -> const
+    char* {
+    return iox2_user_trigger_notify_error_string(iox2::bb::into<iox2_user_trigger_notify_error_e>(value));
+}
+
+template <>
+constexpr auto from<int, iox2::UserTriggerResetError>(const int value) noexcept -> iox2::UserTriggerResetError {
+    const auto error = static_cast<iox2_user_trigger_reset_error_e>(value);
+    switch (error) {
+    case iox2_user_trigger_reset_error_e_INTERNAL_ERROR:
+        return iox2::UserTriggerResetError::InternalError;
+    }
+
+    IOX2_UNREACHABLE();
+}
+
+template <>
+constexpr auto
+from<iox2::UserTriggerResetError, iox2_user_trigger_reset_error_e>(const iox2::UserTriggerResetError value) noexcept
+    -> iox2_user_trigger_reset_error_e {
+    switch (value) {
+    case iox2::UserTriggerResetError::InternalError:
+        return iox2_user_trigger_reset_error_e_INTERNAL_ERROR;
+    }
+
+    IOX2_UNREACHABLE();
+}
+
+template <>
+inline auto from<iox2::UserTriggerResetError, const char*>(const iox2::UserTriggerResetError value) noexcept -> const
+    char* {
+    return iox2_user_trigger_reset_error_string(iox2::bb::into<iox2_user_trigger_reset_error_e>(value));
 }
 
 template <>
@@ -3007,6 +3140,10 @@ constexpr auto from<int, iox2::AttributeDefinitionError>(const int value) noexce
     switch (error) {
     case iox2_attribute_definition_error_e_EXCEEDS_MAX_SUPPORTED_ATTRIBUTES:
         return iox2::AttributeDefinitionError::ExceedsMaxSupportedAttributes;
+    case iox2_attribute_definition_error_e_INVALID_KEY:
+        return iox2::AttributeDefinitionError::InvalidKey;
+    case iox2_attribute_definition_error_e_INVALID_VALUE:
+        return iox2::AttributeDefinitionError::InvalidValue;
     }
 
     IOX2_UNREACHABLE();
@@ -3082,6 +3219,20 @@ constexpr auto from<int, iox2::UniqueIdGeneratorDetailsError>(const int value) n
     switch (error) {
     case iox2_unique_id_generator_details_error_e_NOT_IMPLEMENTED:
         return iox2::UniqueIdGeneratorDetailsError::NotImplemented;
+    }
+
+    IOX2_UNREACHABLE();
+}
+
+
+template <>
+constexpr auto from<iox2::FlatbufferSchemaCompatibilityCheck, iox2_flatbuffer_schema_compatibility_check_e>(
+    const iox2::FlatbufferSchemaCompatibilityCheck value) noexcept -> iox2_flatbuffer_schema_compatibility_check_e {
+    switch (value) {
+    case iox2::FlatbufferSchemaCompatibilityCheck::Exact:
+        return iox2_flatbuffer_schema_compatibility_check_e_EXACT;
+    case iox2::FlatbufferSchemaCompatibilityCheck::RootType:
+        return iox2_flatbuffer_schema_compatibility_check_e_ROOT_TYPE;
     }
 
     IOX2_UNREACHABLE();

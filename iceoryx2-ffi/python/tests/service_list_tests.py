@@ -19,6 +19,15 @@ import iceoryx2 as iox2
 import pytest
 
 
+def _static_config_path(config: iox2.config.Config) -> Path:
+    # The bindings expose the resource root and prefix, but not the storage layout.
+    directory = Path(config.global_cfg.root_path.to_string()) / "services"
+    prefix = config.global_cfg.prefix.to_string()
+    files = list(directory.glob(f"{prefix}*.service"))
+    assert len(files) == 1
+    return files[0]
+
+
 def test_list_reports_corrupt_service_details() -> None:
     config = iox2.testing.generate_isolated_config()
     node = iox2.NodeBuilder.new().config(config).create(iox2.ServiceType.Ipc)
@@ -29,12 +38,7 @@ def test_list_reports_corrupt_service_details() -> None:
     assert len(services) == 1
     assert services[0].name() == service_name
 
-    service_dir = Path(config.global_cfg.service_dir.to_string())
-    prefix = config.global_cfg.prefix.to_string()
-    suffix = config.global_cfg.service.static_config_storage_suffix.to_string()
-    static_files = list(service_dir.glob(f"{prefix}*{suffix}"))
-    assert len(static_files) == 1
-    static_file = static_files[0]
+    static_file = _static_config_path(config)
     original = static_file.read_bytes()
     original_mode = stat.S_IMODE(static_file.stat().st_mode)
     try:
@@ -74,13 +78,9 @@ def test_list_distinguishes_enumeration_and_detail_permission_errors(
     service = (
         node.service_builder(iox2.testing.generate_service_name()).event().create()
     )
-    service_dir = Path(config.global_cfg.service_dir.to_string())
-    prefix = config.global_cfg.prefix.to_string()
-    suffix = config.global_cfg.service.static_config_storage_suffix.to_string()
-    static_files = list(service_dir.glob(f"{prefix}*{suffix}"))
-    assert len(static_files) == 1
-    static_file = static_files[0]
+    static_file = _static_config_path(config)
     file_mode = stat.S_IMODE(static_file.stat().st_mode)
+    service_dir = static_file.parent
     directory_mode = stat.S_IMODE(service_dir.stat().st_mode)
     try:
         # Read-only group permission keeps the file initialized but unreadable by

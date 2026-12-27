@@ -12,6 +12,7 @@
 
 #include "iox2/attribute_set.hpp"
 #include "iox2/internal/callback_context.hpp"
+#include "iox2/internal/helper.hpp"
 #include "iox2/internal/iceoryx2.hpp"
 #include "iox2/legacy/uninitialized_array.hpp"
 
@@ -47,7 +48,7 @@ auto AttributeSetView::number_of_key_values(const Attribute::Key& key) const -> 
 }
 
 auto AttributeSetView::key_value(const Attribute::Key& key, const uint64_t idx) -> bb::Optional<Attribute::Value> {
-    iox2::legacy::UninitializedArray<char, Attribute::Value::capacity()> buffer;
+    iox2::legacy::UninitializedArray<char, Attribute::Value::capacity() + internal::NULL_TERMINATOR_SIZE> buffer;
     bool has_value = false;
     iox2_attribute_set_key_value(
         m_handle,
@@ -55,7 +56,7 @@ auto AttributeSetView::key_value(const Attribute::Key& key, const uint64_t idx) 
         idx,
         // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-avoid-unchecked-container-access) index 0 is guaranteed to be valid
         &buffer[0],
-        Attribute::Value::capacity(),
+        Attribute::Value::capacity() + internal::NULL_TERMINATOR_SIZE,
         &has_value);
 
     if (!has_value) {

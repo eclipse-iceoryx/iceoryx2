@@ -48,8 +48,8 @@ pub enum iox2_messaging_pattern_e {
     BLACKBOARD,
 }
 
-pub(crate) type IpcService = iceoryx2::prelude::ipc_threadsafe::Service;
-pub(crate) type LocalService = iceoryx2::prelude::local_threadsafe::Service;
+pub(crate) type IpcService = iceoryx2_ffi_service_types::IpcService;
+pub(crate) type LocalService = iceoryx2_ffi_service_types::LocalService;
 
 impl From<iox2_messaging_pattern_e> for MessagingPattern {
     fn from(value: iox2_messaging_pattern_e) -> Self {
@@ -179,6 +179,8 @@ impl From<ServiceDetailsError> for iox2_service_list_error_e {
     }
 }
 
+/// The callback owns the `attributes` of the provided [`iox2_static_config_t`] and must release them with
+/// [`iox2_attribute_set_drop()`](crate::iox2_attribute_set_drop()).
 pub type iox2_service_list_callback = extern "C" fn(
     *const iox2_static_config_t,
     iox2_callback_context,
@@ -277,6 +279,8 @@ pub unsafe extern "C" fn iox2_service_does_exist(
 /// Acquires the service details of a specified service. If the service exists `service_details` will contain
 /// the requested information, otherwise it is NULL. On error it returns `iox2_service_details_error_e`, on
 /// success `IOX2_OK`.
+/// If the service exists, the caller owns the `attributes` of `service_details` and must release them with
+/// [`iox2_attribute_set_drop()`](crate::iox2_attribute_set_drop()).
 ///
 /// # Safety
 ///
@@ -350,10 +354,11 @@ fn list_callback<S: Service>(
     }
 }
 
-/// Iterates over the all accessible services and calls the provided callback for
-/// every service with iox2_service_details as input argument.
+/// Calls the provided callback with the static configuration of each accessible service.
 /// Stops on the first failure to acquire service details without calling the callback
 /// for that service. On error it returns `iox2_service_list_error_e`, otherwise IOX2_OK.
+/// The callback owns the `attributes` of every provided [`iox2_static_config_t`] and must release them with
+/// [`iox2_attribute_set_drop()`](crate::iox2_attribute_set_drop()).
 ///
 /// # Safety
 ///

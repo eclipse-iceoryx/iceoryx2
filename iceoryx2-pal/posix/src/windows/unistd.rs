@@ -245,6 +245,7 @@ pub unsafe fn close(fd: int) -> int {
                 }
             }
             Some(FdHandleEntry::UdsDatagramSocket(handle)) => {
+                HandleTranslator::get_instance().release_uds_datagram_socket(fd);
                 if win32call! { winsock closesocket(handle.fd)}.0 != 0 {
                     -1
                 } else {
@@ -417,6 +418,10 @@ pub unsafe fn ftruncate(fd: int, length: off_t) -> int {
             0
         }
     }
+}
+
+pub unsafe fn chown(path: *const c_char, owner: uid_t, group: gid_t) -> int {
+    0
 }
 
 pub unsafe fn fchown(fd: int, owner: uid_t, group: gid_t) -> int {

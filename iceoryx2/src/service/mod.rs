@@ -114,7 +114,7 @@
 //! # fn main() -> Result<(), Box<dyn core::error::Error>> {
 //! let mut custom_config = Config::default();
 //! // adjust the global root path under which every file/directory is stored
-//! custom_config.global.service.directory = "custom_path".try_into()?;
+//! custom_config.global.set_root_path(&"custom_path".try_into()?);
 //!
 //! let node = NodeBuilder::new()
 //!     .config(&custom_config)
@@ -265,6 +265,7 @@ pub(crate) mod naming_scheme;
 pub mod resource;
 
 use core::fmt::Debug;
+use core::mem::ManuallyDrop;
 use core::ptr::NonNull;
 use core::time::Duration;
 
@@ -289,7 +290,7 @@ use crate::service::dynamic_config::DynamicConfig;
 use crate::service::naming_scheme::dynamic_config_name;
 use crate::service::naming_scheme::static_config_name;
 use crate::service::resource::ServiceResource;
-use crate::service::resource::type_definition::TypeDefinition;
+use crate::service::resource::type_definition::TypeDefinitionStorage;
 use crate::service::static_config::*;
 use crate::{
     identifiers::{UniqueNodeId, UniquePortId, UniqueServiceId},
@@ -323,6 +324,7 @@ use iceoryx2_cal::serialize::Serialize;
 use iceoryx2_cal::shared_memory::{SharedMemory, SharedMemoryForPoolAllocator};
 use iceoryx2_cal::shm_allocator::bump_allocator::BumpAllocator;
 use iceoryx2_cal::static_storage::*;
+use iceoryx2_cal::trigger::Trigger;
 use iceoryx2_cal::zero_copy_connection::ZeroCopyConnection;
 use iceoryx2_log::error;
 use iceoryx2_log::{debug, fail, trace, warn};
@@ -460,14 +462,14 @@ pub struct ServiceDetails<S: Service> {
 /// Represents the [`Service`]s state.
 #[derive(Debug)]
 pub struct ServiceState<S: Service, R: ServiceResource> {
-    pub(crate) dynamic_storage: S::DynamicStorage<DynamicConfig<S::Bag>>,
-    pub(crate) additional_resource: R,
+    pub(crate) dynamic_storage: ManuallyDrop<S::DynamicStorage<DynamicConfig<S::Bag>>>,
+    pub(crate) additional_resource: ManuallyDrop<R>,
     pub(crate) static_config: StaticConfig,
     pub(crate) shared_node: SharedNode<S>,
 
     // IMPORTANT: The static service config must be removed last since it contains the details about all
     // other resources that also have to be removed. If this is removed earlier, those resources are leaked.
-    pub(crate) static_storage: S::StaticStorage,
+    pub(crate) static_storage: ManuallyDrop<S::StaticStorage>,
 }
 
 impl<S: Service, R: ServiceResource> Abandonable for ServiceState<S, R> {
@@ -475,11 +477,11 @@ impl<S: Service, R: ServiceResource> Abandonable for ServiceState<S, R> {
         let this = unsafe { this.as_mut() };
 
         unsafe {
-            S::DynamicStorage::abandon_in_place(NonNull::from_mut(&mut this.dynamic_storage))
+            S::DynamicStorage::abandon_in_place(NonNull::from_mut(&mut *this.dynamic_storage))
         };
-        unsafe { R::abandon_in_place(NonNull::from_mut(&mut this.additional_resource)) };
+        unsafe { R::abandon_in_place(NonNull::from_mut(&mut *this.additional_resource)) };
         unsafe { SharedNode::<S>::abandon_in_place(NonNull::from_mut(&mut this.shared_node)) };
-        unsafe { S::StaticStorage::abandon_in_place(NonNull::from_mut(&mut this.static_storage)) };
+        unsafe { S::StaticStorage::abandon_in_place(NonNull::from_mut(&mut *this.static_storage)) };
     }
 }
 
@@ -536,9 +538,9 @@ impl<S: Service, R: ServiceResource> ServiceState<S, R> {
         let new_self = Self {
             static_config,
             shared_node,
-            dynamic_storage,
-            static_storage,
-            additional_resource,
+            dynamic_storage: ManuallyDrop::new(dynamic_storage),
+            static_storage: ManuallyDrop::new(static_storage),
+            additional_resource: ManuallyDrop::new(additional_resource),
         };
         trace!(from "Service::open()", "open service: {} ({:?})",
             new_self.static_config.name(), new_self.static_config.service_hash());
@@ -550,6 +552,7 @@ impl<S: Service, R: ServiceResource> Drop for ServiceState<S, R> {
     fn drop(&mut self) {
         let origin = "ServiceState::drop()";
         let hash = self.static_config.service_hash();
+        let mut removed = false;
         self.shared_node.registered_services().remove(hash, |handle| {
             match self.dynamic_storage.get().deregister_node_id(handle) {
                 Ok(DeregisterNodeState::HasOwners) => {
@@ -560,6 +563,10 @@ impl<S: Service, R: ServiceResource> Drop for ServiceState<S, R> {
                     self.static_storage.acquire_ownership();
                     self.dynamic_storage.acquire_ownership();
                     self.additional_resource.acquire_ownership();
+                    unsafe { ManuallyDrop::drop(&mut self.dynamic_storage) };
+                    unsafe { ManuallyDrop::drop(&mut self.additional_resource) };
+                    unsafe { ManuallyDrop::drop(&mut self.static_storage) };
+                    removed = true;
                     trace!(from origin, "close and remove service: {} ({:?})",
                             self.static_config.name(), hash);
                 }
@@ -572,12 +579,20 @@ impl<S: Service, R: ServiceResource> Drop for ServiceState<S, R> {
             // The service tag must be removed after the node was deregistered from the dynamic
             // config. If this is reordered one has to search through all available services to
             // ensure that the node is not connected to another service.
+            // It must also be removed after the service resources, so that a crash during the
+            // removal leaves the tag for the dead node cleanup.
             if let Err(e) = remove_service_tag::<S>(self.shared_node.id(), hash, self.shared_node.config())
             {
                 debug!(from origin, "The service tag could not be removed from the node {:?} ({:?}).",
                         self.shared_node.id(), e);
             }
         });
+
+        if !removed {
+            unsafe { ManuallyDrop::drop(&mut self.dynamic_storage) };
+            unsafe { ManuallyDrop::drop(&mut self.additional_resource) };
+            unsafe { ManuallyDrop::drop(&mut self.static_storage) };
+        }
     }
 }
 
@@ -995,6 +1010,10 @@ pub trait Service:
     /// Event multiplexing mechanisms to wait on multiple events.
     type Reactor: Reactor;
 
+    /// Process-local mechanism to wake up a thread that waits on a
+    /// [`WaitSet`](crate::waitset::WaitSet).
+    type LocalTrigger: Trigger;
+
     /// Defines the thread-safety policy of the service. If it is defined as
     /// [`MutexProtected`](iceoryx2_cal::arc_sync_policy::mutex_protected::MutexProtected), the
     /// [`Service`]s ports are threadsafe and the payload can be moved into threads. If it is set
@@ -1195,12 +1214,11 @@ fn type_definition_of<S: Service>(
     name: &iceoryx2_bb_system_types::file_name::FileName,
 ) -> Result<Option<Vec<u8>>, ServiceDetailsError> {
     use iceoryx2_bb_container::string::String;
-    use iceoryx2_bb_elementary_traits::type_name::TypeName;
 
-    if payload.type_name().as_str() != unsafe { marker::Flatbuffer::<()>::type_name() } {
+    if !marker::is_flatbuffer_type_name(payload.type_name().as_str()) {
         return Ok(None);
     }
-    let bytes = TypeDefinition::read_storage::<S>(name, config, static_config)?;
+    let bytes = TypeDefinitionStorage::<S>::read_schema(name, config, static_config)?;
     Ok(Some(bytes))
 }
 

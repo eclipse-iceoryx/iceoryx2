@@ -990,13 +990,12 @@ pub mod service {
     fn list_static_storage_config<Sut: Service>(
         config: &Config,
     ) -> <Sut::StaticStorage as NamedConceptMgmt>::Configuration {
-        let mut path = *config.global.root_path();
-        path.add_path_entry(&config.global.service.directory)
-            .unwrap();
+        use iceoryx2::config::internal::{dirs, suffix};
+
         <Sut::StaticStorage as NamedConceptMgmt>::Configuration::default()
             .prefix(&config.global.prefix)
-            .suffix(&config.global.service.static_config_storage_suffix)
-            .path_hint(&path)
+            .suffix(&suffix::SERVICE_STATIC_CONFIG_STORAGE)
+            .path_hint(&dirs::service_static_config_dir_hint(config))
     }
 
     fn list_storage_builder<Sut: Service>(

@@ -32,30 +32,6 @@ class Global;
 /// All configurable settings of a [`Node`].
 class Node {
   public:
-    /// The directory in which all node files are stored
-    auto directory() && -> const char*;
-    /// Set the directory in which all node files are stored
-    void set_directory(const iox2::bb::Path& value) &&;
-    /// The suffix of the monitor token
-    auto monitor_suffix() && -> const char*;
-    /// Set the suffix of the monitor token
-    void set_monitor_suffix(const iox2::bb::FileName& value) &&;
-    /// The suffix of the files where the node configuration is stored.
-    auto global_mgmt_suffix() && -> const char*;
-    /// Set the suffix of the files where the node configuration is stored.
-    void set_global_mgmt_suffix(const iox2::bb::FileName& value) &&;
-    /// The suffix of the files where the node configuration is stored.
-    auto static_config_suffix() && -> const char*;
-    /// Set the suffix of the files where the node configuration is stored.
-    void set_static_config_suffix(const iox2::bb::FileName& value) &&;
-    /// The suffix of the service tags.
-    auto port_tag_suffix() && -> const char*;
-    /// Set the suffix of the service tags.
-    void set_port_tag_suffix(const iox2::bb::FileName& value) &&;
-    /// The suffix of the service tags.
-    auto service_tag_suffix() && -> const char*;
-    /// Set the suffix of the service tags.
-    void set_service_tag_suffix(const iox2::bb::FileName& value) &&;
     /// When true, the [`NodeBuilder`](NodeBuilder) checks for dead nodes and
     /// cleans up all their stale resources whenever a new [`Node`](Node) is
     /// created.
@@ -85,30 +61,6 @@ class Service {
     auto flatbuffer_schema_path() && -> bb::Optional<const char*>;
     /// Set the flatbuffer schema lookup path.
     void set_flatbuffer_schema_path(bb::Optional<bb::Path> value) &&;
-    /// The directory in which all service files are stored
-    auto directory() && -> const char*;
-    /// Set the directory in which all service files are stored
-    void set_directory(const iox2::bb::Path& value) &&;
-    /// The suffix of the ports data segment
-    auto data_segment_suffix() && -> const char*;
-    /// Set the suffix of the ports data segment
-    void set_data_segment_suffix(const iox2::bb::FileName& value) &&;
-    /// The suffix of the static config file
-    auto static_config_storage_suffix() && -> const char*;
-    /// Set the suffix of the static config file
-    void set_static_config_storage_suffix(const iox2::bb::FileName& value) &&;
-    /// The suffix of the dynamic config file
-    auto dynamic_config_storage_suffix() && -> const char*;
-    /// Set the suffix of the dynamic config file
-    void set_dynamic_config_storage_suffix(const iox2::bb::FileName& value) &&;
-    /// The suffix of a one-to-one connection
-    auto connection_suffix() && -> const char*;
-    /// Set the suffix of a one-to-one connection
-    void set_connection_suffix(const iox2::bb::FileName& value) &&;
-    /// The suffix of a one-to-one connection
-    auto event_connection_suffix() && -> const char*;
-    /// Set the suffix of a one-to-one connection
-    void set_event_connection_suffix(const iox2::bb::FileName& value) &&;
     /// When true, the `ServiceBuilder` will clean up dead nodes when opening an
     /// existing service.
     auto cleanup_dead_nodes_on_open() && -> bool;

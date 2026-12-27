@@ -226,7 +226,7 @@ use iceoryx2_bb_concurrency::atomic::Ordering;
 use iceoryx2_bb_concurrency::cell::RefCell;
 use iceoryx2_bb_elementary::CallbackProgression;
 use iceoryx2_bb_posix::{
-    deadline_queue::{DeadlineQueue, DeadlineQueueBuilder, DeadlineQueueGuard, DeadlineQueueIndex},
+    deadline_queue::{DeadlineQueue, DeadlineQueueGuard, DeadlineQueueIndex},
     file_descriptor::FileDescriptor,
     file_descriptor_set::SynchronousMultiplexing,
     signal::SignalHandler,
@@ -512,16 +512,18 @@ impl<Service: crate::service::Service> WaitSetBuilder<Service> {
     /// Creates the [`WaitSet`].
     pub fn create(self) -> Result<WaitSet<Service>, WaitSetCreateError> {
         let msg = "Unable to create WaitSet";
-        let deadline_queue = fail!(from self, when DeadlineQueueBuilder::new().create(),
-                with WaitSetCreateError::InternalError,
-                "{msg} since the underlying Timer could not be created.");
+        let now = fail!(from self, when self.clock.now(), with WaitSetCreateError::InternalError,
+                "{msg} since the current time could not be acquired.");
+        let deadline_queue = DeadlineQueue::new(now);
 
         match <Service::Reactor as Reactor>::Builder::new().create(self.clock.clone()) {
             Ok(reactor) => Ok(WaitSet {
                 reactor,
+                clock: self.clock,
                 deadline_queue,
                 attachment_to_deadline: RefCell::new(BTreeMap::new()),
                 deadline_to_attachment: RefCell::new(BTreeMap::new()),
+                triggered_file_descriptors: RefCell::new(vec![]),
                 attachment_counter: AtomicUsize::new(0),
                 signal_handling_mode: self.signal_handling_mode,
             }),
@@ -551,9 +553,11 @@ impl<Service: crate::service::Service> WaitSetBuilder<Service> {
 #[derive(Debug)]
 pub struct WaitSet<Service: crate::service::Service> {
     reactor: Service::Reactor,
+    clock: Arc<dyn ClockReactorSchedule>,
     deadline_queue: DeadlineQueue,
     attachment_to_deadline: RefCell<BTreeMap<i32, DeadlineQueueIndex>>,
     deadline_to_attachment: RefCell<BTreeMap<DeadlineQueueIndex, i32>>,
+    triggered_file_descriptors: RefCell<Vec<i32>>,
     attachment_counter: AtomicUsize,
     signal_handling_mode: SignalHandlingMode,
 }
@@ -570,6 +574,9 @@ impl<Service: crate::service::Service> WaitSet<Service> {
         }
 
         self.attachment_counter.fetch_add(1, Ordering::Relaxed);
+        self.triggered_file_descriptors
+            .borrow_mut()
+            .reserve(self.len());
         Ok(())
     }
 
@@ -582,20 +589,15 @@ impl<Service: crate::service::Service> WaitSet<Service> {
             .remove(&deadline_queue_idx);
     }
 
-    fn reset_deadline(
-        &self,
-        reactor_idx: i32,
-    ) -> Result<Option<DeadlineQueueIndex>, WaitSetRunError> {
+    fn reset_deadline(&self, reactor_idx: i32) -> Result<(), WaitSetRunError> {
         let msg = "Unable to reset deadline";
         if let Some(deadline_queue_idx) = self.attachment_to_deadline.borrow().get(&reactor_idx) {
-            fail!(from self,
-                  when self.deadline_queue.reset(*deadline_queue_idx),
-                  with WaitSetRunError::InternalError,
-                  "{msg} since the deadline_queue guard could not be reset for the attachment {reactor_idx}. Continuing operations will lead to invalid deadline failures.");
-            Ok(Some(*deadline_queue_idx))
-        } else {
-            Ok(None)
+            let now = fail!(from self, when self.clock.now(), with WaitSetRunError::InternalError,
+                "{msg} since the current time could not be acquired.");
+            self.deadline_queue.reset(*deadline_queue_idx, now);
         }
+
+        Ok(())
     }
 
     fn handle_deadlines<F: FnMut(WaitSetAttachmentId<Service>) -> CallbackProgression>(
@@ -619,26 +621,23 @@ impl<Service: crate::service::Service> WaitSet<Service> {
             progression
         };
 
-        fail!(from self,
-                  when self.deadline_queue.missed_deadlines(call),
-                  with WaitSetRunError::InternalError,
-                  "{error_msg} since the missed deadlines could not be acquired.");
+        let now = fail!(from self, when self.clock.now(), with WaitSetRunError::InternalError,
+            "{error_msg} since the current time could not be acquired.");
+        self.deadline_queue.missed_deadlines(now, call);
 
         Ok(result)
     }
 
     fn handle_all_attachments<F: FnMut(WaitSetAttachmentId<Service>) -> CallbackProgression>(
         &self,
-        triggered_file_descriptors: &Vec<i32>,
+        triggered_file_descriptors: &[i32],
         fn_call: &mut F,
         error_msg: &str,
     ) -> Result<WaitSetRunResult, WaitSetRunError> {
         // we need to reset the deadlines first, otherwise a long fn_call may extend the
         // deadline unintentionally
-        let mut fd_and_deadline_queue_idx = Vec::with_capacity(triggered_file_descriptors.len());
-
         for fd in triggered_file_descriptors {
-            fd_and_deadline_queue_idx.push((fd, self.reset_deadline(*fd)?));
+            self.reset_deadline(*fd)?;
         }
 
         // must be called after the deadlines have been reset, in the case that the
@@ -946,16 +945,15 @@ impl<Service: crate::service::Service> WaitSet<Service> {
                 "{msg} since the WaitSet has no attachments, therefore the call would end up in a deadlock.");
         }
 
-        let next_timeout = fail!(from self,
-                                 when self.deadline_queue.duration_until_next_deadline(),
-                                 with WaitSetRunError::InternalError,
-                                 "{msg} since the next timeout could not be acquired.");
+        let now = fail!(from self, when self.clock.now(), with WaitSetRunError::InternalError,
+            "{msg} since the current time could not be acquired.");
+        let next_timeout = self.deadline_queue.duration_until_next_deadline(now);
         let next_timeout = next_timeout.min(timeout);
 
-        let mut triggered_file_descriptors = vec![];
+        self.triggered_file_descriptors.borrow_mut().clear();
         let collect_triggered_fds = |fd: &FileDescriptor| {
             let fd = unsafe { fd.native_handle() };
-            triggered_file_descriptors.push(fd);
+            self.triggered_file_descriptors.borrow_mut().push(fd);
         };
 
         // Collect all triggered file descriptors. We need to collect them first, then reset
@@ -969,7 +967,14 @@ impl<Service: crate::service::Service> WaitSet<Service> {
 
         match reactor_wait_result {
             Ok(0) => self.handle_deadlines(&mut fn_call, msg),
-            Ok(_) => self.handle_all_attachments(&triggered_file_descriptors, &mut fn_call, msg),
+            Ok(_) => {
+                let triggered_file_descriptors =
+                    core::mem::take(&mut *self.triggered_file_descriptors.borrow_mut());
+                let result =
+                    self.handle_all_attachments(&triggered_file_descriptors, &mut fn_call, msg);
+                *self.triggered_file_descriptors.borrow_mut() = triggered_file_descriptors;
+                result
+            }
             Err(ReactorWaitError::Interrupt) => Ok(WaitSetRunResult::Interrupt),
             Err(ReactorWaitError::InsufficientPermissions) => {
                 fail!(from self, with WaitSetRunError::InsufficientPermissions,
@@ -1053,12 +1058,8 @@ impl<Service: crate::service::Service> WaitSet<Service> {
     ) -> Result<DeadlineQueueGuard<'_>, WaitSetAttachmentError> {
         let msg = "Unable to attach timeout to underlying Timer";
 
-        match self.deadline_queue.add_deadline_interval(timeout) {
-            Ok(guard) => Ok(guard),
-            Err(e) => {
-                fail!(from self, with WaitSetAttachmentError::InternalError,
-                    "{msg} since the timeout could not be attached to the underlying deadline_queue due to ({:?}).", e);
-            }
-        }
+        let now = fail!(from self, when self.clock.now(), with WaitSetAttachmentError::InternalError,
+                "{msg} since the current time could not be acquired.");
+        Ok(self.deadline_queue.add_deadline_interval(timeout, now))
     }
 }

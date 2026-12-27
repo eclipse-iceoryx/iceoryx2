@@ -422,12 +422,14 @@ mod failed_listing_tests {
     use iceoryx2_link_backend::{Announcement, OnRemote};
 
     fn static_config_path(config: &Config, hash: &ServiceHash) -> PathBuf {
-        PathBuf::from(config.global.root_path().as_str())
-            .join(config.global.service.directory.as_str())
-            .join(format!(
-                "{}{}{}",
-                config.global.prefix, hash, config.global.service.static_config_storage_suffix
-            ))
+        use iceoryx2::config::internal::{dirs, suffix};
+
+        PathBuf::from(dirs::service_static_config_dir_hint(config).as_str()).join(format!(
+            "{}{}{}",
+            config.global.prefix,
+            hash,
+            suffix::SERVICE_STATIC_CONFIG_STORAGE
+        ))
     }
 
     fn write_static_config(path: &Path, contents: &[u8]) {
@@ -626,17 +628,36 @@ mod failed_listing_tests {
         announcements.borrow_mut().clear();
 
         drop(absent);
+        let added = app_node
+            .service_builder(&generate_service_name())
+            .event()
+            .create()
+            .expect("create service");
+        let added_hash = *added.service_hash();
         let damaged_config = CorruptedStaticConfig::new(&config, &damaged_hash);
         assert_eq!(link.discover(), Err(DiscoveryError::LocalDiscovery));
+        // Bridges outlive the local update. Check its export records independently.
+        let exported: Vec<_> = link
+            .state
+            .exported()
+            .map(|entry| entry.description.hash())
+            .collect();
+        assert!(exported.contains(&absent_hash));
+        assert!(exported.contains(&damaged_hash));
         assert!(link.bridges().contains(&absent_hash));
         assert!(link.bridges().contains(&damaged_hash));
+        assert!(!link.bridges().contains(&added_hash));
         assert!(announcements.borrow().is_empty());
 
         drop(damaged_config);
         link.discover().expect("recovered discovery");
         assert!(!link.bridges().contains(&absent_hash));
         assert!(link.bridges().contains(&damaged_hash));
-        assert_eq!(*announcements.borrow(), vec![(false, absent_hash)]);
+        assert!(link.bridges().contains(&added_hash));
+        assert_eq!(
+            *announcements.borrow(),
+            vec![(true, added_hash), (false, absent_hash)]
+        );
         announcements.borrow_mut().clear();
         link.discover().expect("stable discovery");
         assert!(announcements.borrow().is_empty());

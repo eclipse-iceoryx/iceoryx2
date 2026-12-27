@@ -12,11 +12,15 @@
 
 mod node_creation_failure_string {
     use crate::api::*;
+    use crate::tests::BUILTIN_SERVICE_TYPES;
     use core::ffi::CStr;
     use iceoryx2_bb_testing::assert_that;
+    use iceoryx2_bb_testing::test_requires;
 
     #[test]
     fn converts_upper_snake_case_to_words() {
+        test_requires!(BUILTIN_SERVICE_TYPES);
+
         unsafe {
             let internal_error = CStr::from_ptr(iox2_node_creation_failure_string(
                 iox2_node_creation_failure_e::INTERNAL_ERROR,
@@ -38,12 +42,16 @@ mod node_creation_failure_string {
 #[generic_tests::define]
 mod node_builder {
     use crate::api::*;
+    use crate::tests::BUILTIN_SERVICE_TYPES;
     use crate::tests::ServiceTypeMapping;
     use iceoryx2::prelude::*;
     use iceoryx2_bb_testing::assert_that;
+    use iceoryx2_bb_testing::test_requires;
 
     #[test]
     fn basic_node_builder_api_test<S: Service + ServiceTypeMapping>() {
+        test_requires!(BUILTIN_SERVICE_TYPES);
+
         unsafe {
             let node_builder_handle = iox2_node_builder_new(core::ptr::null_mut());
             let mut node_handle: iox2_node_h = core::ptr::null_mut();

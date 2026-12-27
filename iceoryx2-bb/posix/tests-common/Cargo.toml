@@ -19,7 +19,6 @@ std = [
   "iceoryx2-bb-loggers/std",
   "iceoryx2-bb-concurrency/std",
   "iceoryx2-bb-container/std",
-  "iceoryx2-bb-derive-macros/std",
   "iceoryx2-bb-elementary/std",
   "iceoryx2-bb-posix/std",
   "iceoryx2-bb-system-types/std",
@@ -45,3 +44,6 @@ iceoryx2-pal-posix = { workspace = true }
 iceoryx2-pal-print = { workspace = true }
 
 enum-iterator = { workspace = true }
+
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+iceoryx2-bb-testing = { workspace = true, features = ["std"] }

@@ -662,11 +662,72 @@ pub mod generic {
     }
 
     #[test]
+    pub fn remove_full_len_fails<Factory: StringTestFactory>() {
+        let factory = Factory::new();
+        let mut sut = factory.create_sut();
+
+        for n in 0..SUT_CAPACITY {
+            let byte = ((n % 80) + 20) as u8;
+            assert_that!(sut.push(byte), is_ok);
+        }
+
+        assert_that!(sut.remove(sut.len()), eq None);
+    }
+
+    #[test]
     pub fn remove_non_existing_entry_returns_none<Factory: StringTestFactory>() {
         let factory = Factory::new();
         let mut sut = factory.create_sut();
 
         assert_that!(sut.remove(7), is_none);
+    }
+
+    #[test]
+    pub fn remove_range_max_idx_and_len<Factory: StringTestFactory>() {
+        let factory = Factory::new();
+        let mut sut = factory.create_sut();
+
+        for _ in 0..SUT_CAPACITY {
+            assert_that!(sut.push_bytes(b"t"), is_ok);
+        }
+
+        assert_that!(sut.remove_range(usize::MAX, usize::MAX), eq false);
+    }
+
+    #[test]
+    pub fn remove_range_max_len<Factory: StringTestFactory>() {
+        let factory = Factory::new();
+        let mut sut = factory.create_sut();
+
+        for _ in 0..SUT_CAPACITY {
+            assert_that!(sut.push_bytes(b"t"), is_ok);
+        }
+
+        assert_that!(sut.remove_range(2, usize::MAX), eq false);
+    }
+
+    #[test]
+    pub fn remove_range_max_idx<Factory: StringTestFactory>() {
+        let factory = Factory::new();
+        let mut sut = factory.create_sut();
+
+        for _ in 0..SUT_CAPACITY {
+            assert_that!(sut.push_bytes(b"s"), is_ok);
+        }
+
+        assert_that!(sut.remove_range(usize::MAX, 2), eq false);
+    }
+
+    #[test]
+    pub fn remove_range_larger_than_string_len<Factory: StringTestFactory>() {
+        let factory = Factory::new();
+        let mut sut = factory.create_sut();
+
+        for _ in 0..SUT_CAPACITY {
+            assert_that!(sut.push_bytes(b"t"), is_ok);
+        }
+
+        assert_that!(sut.remove_range(0, SUT_CAPACITY + 1), eq false);
     }
 
     #[test]
@@ -686,6 +747,18 @@ pub mod generic {
         assert_that!(sut.push_bytes(b"hui"), is_ok);
 
         assert_that!(sut.remove_range(1, 5), eq false);
+    }
+
+    #[test]
+    pub fn remove_range_at_len_returns_false<Factory: StringTestFactory>() {
+        let factory = Factory::new();
+        let mut sut = factory.create_sut();
+
+        for _ in 0..SUT_CAPACITY {
+            assert_that!(sut.push(43), is_ok);
+        }
+
+        assert_that!(sut.remove_range(SUT_CAPACITY, 1), eq false);
     }
 
     #[test]

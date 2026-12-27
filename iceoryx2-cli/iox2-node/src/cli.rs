@@ -14,6 +14,7 @@ use clap::Args;
 use clap::Parser;
 use clap::Subcommand;
 
+use iceoryx2_bb_elementary::package_version::PackageVersion;
 use iceoryx2_cli::Format;
 use iceoryx2_cli::filter::NodeIdentifier;
 use iceoryx2_cli::filter::StateFilter;
@@ -25,7 +26,7 @@ use iceoryx2_cli::help_template;
     bin_name = "iox2 node",
     about = "Query information about iceoryx2 nodes",
     long_about = None,
-    version = env!("CARGO_PKG_VERSION"),
+    version = PackageVersion::get_str(),
     disable_help_subcommand = true,
     arg_required_else_help = false,
     help_template = help_template().with_subcommands().build(),

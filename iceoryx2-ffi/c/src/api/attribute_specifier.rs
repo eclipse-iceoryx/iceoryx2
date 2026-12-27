@@ -22,7 +22,7 @@ use iceoryx2_ffi_macros::iceoryx2_ffi;
 use core::ffi::c_int;
 use core::{ffi::c_char, mem::ManuallyDrop};
 
-use super::iox2_attribute_set_ptr;
+use super::{iox2_attribute_definition_error_e, iox2_attribute_set_ptr};
 
 // BEGIN type definition
 
@@ -170,17 +170,19 @@ pub unsafe extern "C" fn iox2_attribute_specifier_define(
     debug_assert!(!key.is_null());
     debug_assert!(!value.is_null());
     unsafe {
-        let key = AttributeKey::from_c_str(key);
-        let value = AttributeValue::from_c_str(value);
-
-        debug_assert!(key.is_ok() && value.is_ok());
+        let Ok(key) = AttributeKey::from_c_str(key) else {
+            return iox2_attribute_definition_error_e::INVALID_KEY as c_int;
+        };
+        let Ok(value) = AttributeValue::from_c_str(value) else {
+            return iox2_attribute_definition_error_e::INVALID_VALUE as c_int;
+        };
 
         let attribute_specifier_struct = &mut *handle.as_type();
         let attribute_specifier =
             ManuallyDrop::take(&mut attribute_specifier_struct.value.as_mut().0);
 
         let attribute_specifier_clone = attribute_specifier.clone();
-        match attribute_specifier_clone.define(&key.unwrap(), &value.unwrap()) {
+        match attribute_specifier_clone.define(&key, &value) {
             Ok(v) => {
                 attribute_specifier_struct.set(AttributeSpecifierType::from(v));
                 IOX2_OK

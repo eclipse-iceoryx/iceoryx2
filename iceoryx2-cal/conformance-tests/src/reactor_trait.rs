@@ -15,8 +15,10 @@ use iceoryx2_bb_testing_macros::conformance_tests;
 #[allow(clippy::module_inception)]
 #[conformance_tests]
 pub mod reactor_trait {
+    use alloc::sync::Arc;
     use alloc::vec;
     use alloc::vec::Vec;
+    use core::fmt::Debug;
     use core::time::Duration;
     use iceoryx2_bb_concurrency::atomic::AtomicU64;
     use iceoryx2_bb_concurrency::atomic::Ordering;
@@ -30,63 +32,146 @@ pub mod reactor_trait {
     use iceoryx2_bb_posix::mutex::MutexHandle;
     use iceoryx2_bb_posix::testing::generate_file_path;
     use iceoryx2_bb_posix::thread::thread_scope;
+    use iceoryx2_bb_system_types::file_name::FileName;
     use iceoryx2_bb_testing::assert_that;
     use iceoryx2_bb_testing_macros::conformance_test;
+    use iceoryx2_cal::clock::{
+        Clock, ClockBuilder, ClockBuilderOpenClockError, simulation_clock::SimulationClockState,
+    };
+    use iceoryx2_cal::dynamic_storage::DynamicStorageFamily;
     use iceoryx2_cal::event::Event;
     use iceoryx2_cal::event::EventId;
     use iceoryx2_cal::event::ListenerWaitInterface;
     use iceoryx2_cal::event::UnixDatagramShmCountingBitSet;
     use iceoryx2_cal::event::{ListenerBuilder, Notifier, NotifierBuilder};
-    use iceoryx2_cal::named_concept::{NamedConceptBuilder, NamedConceptMgmt};
+    use iceoryx2_cal::named_concept::{
+        NamedConceptBuilder, NamedConceptConfiguration, NamedConceptMgmt,
+    };
     use iceoryx2_cal::reactor::{Reactor, *};
-    use iceoryx2_cal::testing::{create_test_clock, generate_isolated_config};
+    use iceoryx2_cal::testing::generate_isolated_config;
 
     const INFINITE_TIMEOUT: Duration = Duration::from_secs(3600 * 24);
     const NUMBER_OF_ATTACHMENTS: usize = 32;
 
+    type E = UnixDatagramShmCountingBitSet;
+
     struct NotifierListenerPair {
-        notifier: <iceoryx2_cal::event::UnixDatagramShmCountingBitSet as Event>::Notifier,
-        listener: <iceoryx2_cal::event::UnixDatagramShmCountingBitSet as Event>::Listener,
+        notifier: <E as Event>::Notifier,
+        listener: <E as Event>::Listener,
     }
 
     impl NotifierListenerPair {
-        fn new() -> Self {
+        fn new<C: Clock<E> + 'static>(
+            event_config: &<E as NamedConceptMgmt>::Configuration,
+            clock: Arc<C>,
+        ) -> Self {
             let name = generate_file_path().file_name();
-            let config = generate_isolated_config::<
-                <UnixDatagramShmCountingBitSet as NamedConceptMgmt>::Configuration,
-            >();
-            let clock = create_test_clock();
-            let listener = <iceoryx2_cal::event::UnixDatagramShmCountingBitSet as Event>::ListenerBuilder::new(&name)
-            .config(&config)
-            .create(clock)
-            .unwrap();
-            let notifier = <iceoryx2_cal::event::UnixDatagramShmCountingBitSet as Event>::NotifierBuilder::new(&name)
-            .config(&config)
-            .open()
-            .unwrap();
+            let listener = <E as Event>::ListenerBuilder::new(&name)
+                .config(event_config)
+                .create(clock)
+                .unwrap();
+            let notifier = <E as Event>::NotifierBuilder::new(&name)
+                .config(event_config)
+                .open()
+                .unwrap();
 
             Self { listener, notifier }
         }
     }
 
+    pub trait ClockFactory<C: Clock<E>> {
+        fn new(event_config: &<E as NamedConceptMgmt>::Configuration) -> Self;
+        fn open_clock(&self) -> Result<C, ClockBuilderOpenClockError>;
+    }
+
+    pub struct TestableSimulationClockTests<C: Clock<E>, S: DynamicStorageFamily + Debug> {
+        name: FileName,
+        config: C::Configuration,
+        storage_config: <S::Storage<SimulationClockState> as NamedConceptMgmt>::Configuration,
+        event_config: <E as NamedConceptMgmt>::Configuration,
+    }
+    impl<C: Clock<E>, S: DynamicStorageFamily + Debug> ClockFactory<C>
+        for TestableSimulationClockTests<C, S>
+    {
+        fn new(event_config: &<E as NamedConceptMgmt>::Configuration) -> Self {
+            let name = generate_file_path().file_name();
+            let config = generate_isolated_config::<C::Configuration>();
+            let storage_config =
+                <S::Storage<SimulationClockState> as NamedConceptMgmt>::Configuration::default()
+                    .prefix(config.get_prefix())
+                    .suffix(config.get_suffix())
+                    .path_hint(config.get_path_hint());
+            Self {
+                name,
+                config,
+                storage_config,
+                event_config: event_config.clone(),
+            }
+        }
+        fn open_clock(&self) -> Result<C, ClockBuilderOpenClockError> {
+            C::Builder::new(&self.name)
+                .config(&self.config)
+                .event_config(&self.event_config)
+                .open_clock()
+        }
+    }
+    impl<C: Clock<E>, S: DynamicStorageFamily + Debug> Drop for TestableSimulationClockTests<C, S> {
+        fn drop(&mut self) {
+            unsafe {
+                <S::Storage<SimulationClockState> as NamedConceptMgmt>::remove_cfg(
+                    &self.name,
+                    &self.storage_config,
+                )
+                .unwrap();
+            }
+        }
+    }
+
+    pub struct PosixClockTest<C: Clock<E>> {
+        name: FileName,
+        config: C::Configuration,
+        event_config: <E as NamedConceptMgmt>::Configuration,
+    }
+    impl<C: Clock<E>> ClockFactory<C> for PosixClockTest<C> {
+        fn new(event_config: &<E as NamedConceptMgmt>::Configuration) -> Self {
+            let name = generate_file_path().file_name();
+            let config = generate_isolated_config::<C::Configuration>();
+            Self {
+                name,
+                config,
+                event_config: event_config.clone(),
+            }
+        }
+        fn open_clock(&self) -> Result<C, ClockBuilderOpenClockError> {
+            C::Builder::new(&self.name)
+                .config(&self.config)
+                .event_config(&self.event_config)
+                .open_clock()
+        }
+    }
+
     #[conformance_test]
-    pub fn attach_and_detach_works<Sut: Reactor>() {
-        let clock = create_test_clock();
-        let sut = <<Sut as Reactor>::Builder>::new().create(clock).unwrap();
-        let config = generate_isolated_config::<
-            <UnixDatagramShmCountingBitSet as NamedConceptMgmt>::Configuration,
-        >();
-        let clock = create_test_clock();
+    pub fn attach_and_detach_works<
+        Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
+    >() {
+        let config = generate_isolated_config::<<E as NamedConceptMgmt>::Configuration>();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
+        let sut = <<Sut as Reactor>::Builder>::new()
+            .create(clock.clone())
+            .unwrap();
 
         let mut listeners = vec![];
         let mut guards = vec![];
         for _ in 0..NUMBER_OF_ATTACHMENTS {
             let name = generate_file_path().file_name();
             listeners.push(
-                <iceoryx2_cal::event::UnixDatagramShmCountingBitSet as Event>::ListenerBuilder::new(&name)
-                .config(&config)
-                .create(clock.clone())
-                .unwrap(),
+                <E as Event>::ListenerBuilder::new(&name)
+                    .config(&config)
+                    .create(clock.clone())
+                    .unwrap(),
             );
         }
 
@@ -107,19 +192,21 @@ pub mod reactor_trait {
     }
 
     #[conformance_test]
-    pub fn attach_the_same_attachment_twice_fails<Sut: Reactor>() {
-        let clock = create_test_clock();
-        let sut = <<Sut as Reactor>::Builder>::new().create(clock).unwrap();
-        let config = generate_isolated_config::<
-            <UnixDatagramShmCountingBitSet as NamedConceptMgmt>::Configuration,
-        >();
-        let clock = create_test_clock();
+    pub fn attach_the_same_attachment_twice_fails<
+        Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
+    >() {
+        let config = generate_isolated_config::<<E as NamedConceptMgmt>::Configuration>();
 
         let name = generate_file_path().file_name();
-        let listener =
-            <iceoryx2_cal::event::UnixDatagramShmCountingBitSet as Event>::ListenerBuilder::new(
-                &name,
-            )
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
+        let sut = <<Sut as Reactor>::Builder>::new()
+            .create(clock.clone())
+            .unwrap();
+
+        let listener = <E as Event>::ListenerBuilder::new(&name)
             .config(&config)
             .create(clock)
             .unwrap();
@@ -132,14 +219,20 @@ pub mod reactor_trait {
 
     fn wait_does_not_block_when_triggered_single<
         Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
         F: FnMut(&Sut, &mut Vec<i32>) -> usize,
     >(
         mut wait_call: F,
     ) {
-        let clock = create_test_clock();
-        let sut = <<Sut as Reactor>::Builder>::new().create(clock).unwrap();
+        let config = generate_isolated_config::<<E as NamedConceptMgmt>::Configuration>();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
+        let sut = <<Sut as Reactor>::Builder>::new()
+            .create(clock.clone())
+            .unwrap();
 
-        let attachment = NotifierListenerPair::new();
+        let attachment = NotifierListenerPair::new::<C>(&config, clock.clone());
         attachment.notifier.notify(EventId::new(7)).unwrap();
 
         let _guard = sut.attach(&attachment.listener);
@@ -152,42 +245,66 @@ pub mod reactor_trait {
     }
 
     #[conformance_test]
-    pub fn try_wait_does_not_block_when_triggered_single<Sut: Reactor>() {
-        wait_does_not_block_when_triggered_single(|sut: &Sut, triggered_fds| {
-            sut.try_wait(|fd| triggered_fds.push(unsafe { fd.native_handle() }))
-                .unwrap()
-        });
+    pub fn try_wait_does_not_block_when_triggered_single<
+        Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
+    >() {
+        wait_does_not_block_when_triggered_single::<Sut, C, Factory, _>(
+            |sut: &Sut, triggered_fds| {
+                sut.try_wait(|fd| triggered_fds.push(unsafe { fd.native_handle() }))
+                    .unwrap()
+            },
+        );
     }
 
     #[conformance_test]
-    pub fn timed_wait_does_not_block_when_triggered_single<Sut: Reactor>() {
-        wait_does_not_block_when_triggered_single(|sut: &Sut, triggered_fds| {
-            sut.timed_wait(
-                |fd| triggered_fds.push(unsafe { fd.native_handle() }),
-                INFINITE_TIMEOUT,
-            )
-            .unwrap()
-        });
+    pub fn timed_wait_does_not_block_when_triggered_single<
+        Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
+    >() {
+        wait_does_not_block_when_triggered_single::<Sut, C, Factory, _>(
+            |sut: &Sut, triggered_fds| {
+                sut.timed_wait(
+                    |fd| triggered_fds.push(unsafe { fd.native_handle() }),
+                    INFINITE_TIMEOUT,
+                )
+                .unwrap()
+            },
+        );
     }
 
     #[conformance_test]
-    pub fn blocking_wait_does_not_block_when_triggered_single<Sut: Reactor>() {
-        wait_does_not_block_when_triggered_single(|sut: &Sut, triggered_fds| {
-            sut.blocking_wait(|fd| triggered_fds.push(unsafe { fd.native_handle() }))
-                .unwrap()
-        });
+    pub fn blocking_wait_does_not_block_when_triggered_single<
+        Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
+    >() {
+        wait_does_not_block_when_triggered_single::<Sut, C, Factory, _>(
+            |sut: &Sut, triggered_fds| {
+                sut.blocking_wait(|fd| triggered_fds.push(unsafe { fd.native_handle() }))
+                    .unwrap()
+            },
+        );
     }
 
     fn wait_activates_as_long_as_there_is_data_to_read<
         Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
         F: FnMut(&Sut, &mut Vec<i32>) -> usize,
     >(
         mut wait_call: F,
     ) {
-        let clock = create_test_clock();
-        let sut = <<Sut as Reactor>::Builder>::new().create(clock).unwrap();
+        let config = generate_isolated_config::<<E as NamedConceptMgmt>::Configuration>();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
+        let sut = <<Sut as Reactor>::Builder>::new()
+            .create(clock.clone())
+            .unwrap();
 
-        let attachment = NotifierListenerPair::new();
+        let attachment = NotifierListenerPair::new::<C>(&config, clock.clone());
         attachment.notifier.notify(EventId::new(4)).unwrap();
 
         let _guard = sut.attach(&attachment.listener);
@@ -212,44 +329,68 @@ pub mod reactor_trait {
     }
 
     #[conformance_test]
-    pub fn try_wait_activates_as_long_as_there_is_data_to_read<Sut: Reactor>() {
-        wait_activates_as_long_as_there_is_data_to_read(|sut: &Sut, triggered_fds| {
-            sut.try_wait(|fd| triggered_fds.push(unsafe { fd.native_handle() }))
-                .unwrap()
-        });
+    pub fn try_wait_activates_as_long_as_there_is_data_to_read<
+        Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
+    >() {
+        wait_activates_as_long_as_there_is_data_to_read::<Sut, C, Factory, _>(
+            |sut: &Sut, triggered_fds| {
+                sut.try_wait(|fd| triggered_fds.push(unsafe { fd.native_handle() }))
+                    .unwrap()
+            },
+        );
     }
 
     #[conformance_test]
-    pub fn timed_wait_activates_as_long_as_there_is_data_to_read<Sut: Reactor>() {
-        wait_activates_as_long_as_there_is_data_to_read(|sut: &Sut, triggered_fds| {
-            sut.timed_wait(
-                |fd| triggered_fds.push(unsafe { fd.native_handle() }),
-                INFINITE_TIMEOUT,
-            )
-            .unwrap()
-        });
+    pub fn timed_wait_activates_as_long_as_there_is_data_to_read<
+        Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
+    >() {
+        wait_activates_as_long_as_there_is_data_to_read::<Sut, C, Factory, _>(
+            |sut: &Sut, triggered_fds| {
+                sut.timed_wait(
+                    |fd| triggered_fds.push(unsafe { fd.native_handle() }),
+                    INFINITE_TIMEOUT,
+                )
+                .unwrap()
+            },
+        );
     }
 
     #[conformance_test]
-    pub fn blocking_wait_activates_as_long_as_there_is_data_to_read<Sut: Reactor>() {
-        wait_activates_as_long_as_there_is_data_to_read(|sut: &Sut, triggered_fds| {
-            sut.blocking_wait(|fd| triggered_fds.push(unsafe { fd.native_handle() }))
-                .unwrap()
-        });
+    pub fn blocking_wait_activates_as_long_as_there_is_data_to_read<
+        Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
+    >() {
+        wait_activates_as_long_as_there_is_data_to_read::<Sut, C, Factory, _>(
+            |sut: &Sut, triggered_fds| {
+                sut.blocking_wait(|fd| triggered_fds.push(unsafe { fd.native_handle() }))
+                    .unwrap()
+            },
+        );
     }
 
     fn wait_does_not_block_when_triggered_many<
         Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
         F: FnMut(&Sut, &mut Vec<i32>) -> usize,
     >(
         mut wait_call: F,
     ) {
-        let clock = create_test_clock();
-        let sut = <<Sut as Reactor>::Builder>::new().create(clock).unwrap();
+        let config = generate_isolated_config::<<E as NamedConceptMgmt>::Configuration>();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
+        let sut = <<Sut as Reactor>::Builder>::new()
+            .create(clock.clone())
+            .unwrap();
 
         let mut attachments = vec![];
         for _ in 0..NUMBER_OF_ATTACHMENTS {
-            let attachment = NotifierListenerPair::new();
+            let attachment = NotifierListenerPair::new::<C>(&config, clock.clone());
             attachment.notifier.notify(EventId::new(1)).unwrap();
             attachments.push(attachment);
         }
@@ -270,40 +411,66 @@ pub mod reactor_trait {
     }
 
     #[conformance_test]
-    pub fn try_wait_does_not_block_when_triggered_many<Sut: Reactor>() {
-        wait_does_not_block_when_triggered_many(|sut: &Sut, triggered_fds| {
-            sut.try_wait(|fd| triggered_fds.push(unsafe { fd.native_handle() }))
+    pub fn try_wait_does_not_block_when_triggered_many<
+        Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
+    >() {
+        wait_does_not_block_when_triggered_many::<Sut, C, Factory, _>(
+            |sut: &Sut, triggered_fds| {
+                sut.try_wait(|fd| triggered_fds.push(unsafe { fd.native_handle() }))
+                    .unwrap()
+            },
+        );
+    }
+
+    #[conformance_test]
+    pub fn timed_wait_does_not_block_when_triggered_many<
+        Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
+    >() {
+        wait_does_not_block_when_triggered_many::<Sut, C, Factory, _>(
+            |sut: &Sut, triggered_fds| {
+                sut.timed_wait(
+                    |fd| triggered_fds.push(unsafe { fd.native_handle() }),
+                    INFINITE_TIMEOUT,
+                )
                 .unwrap()
-        });
+            },
+        );
     }
 
     #[conformance_test]
-    pub fn timed_wait_does_not_block_when_triggered_many<Sut: Reactor>() {
-        wait_does_not_block_when_triggered_many(|sut: &Sut, triggered_fds| {
-            sut.timed_wait(
-                |fd| triggered_fds.push(unsafe { fd.native_handle() }),
-                INFINITE_TIMEOUT,
-            )
-            .unwrap()
-        });
+    pub fn blocking_wait_does_not_block_when_triggered_many<
+        Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
+    >() {
+        wait_does_not_block_when_triggered_many::<Sut, C, Factory, _>(
+            |sut: &Sut, triggered_fds| {
+                sut.blocking_wait(|fd| triggered_fds.push(unsafe { fd.native_handle() }))
+                    .unwrap()
+            },
+        );
     }
 
     #[conformance_test]
-    pub fn blocking_wait_does_not_block_when_triggered_many<Sut: Reactor>() {
-        wait_does_not_block_when_triggered_many(|sut: &Sut, triggered_fds| {
-            sut.blocking_wait(|fd| triggered_fds.push(unsafe { fd.native_handle() }))
-                .unwrap()
-        });
-    }
-
-    #[conformance_test]
-    pub fn timed_wait_blocks_for_at_least_timeout<Sut: Reactor>() {
+    pub fn timed_wait_blocks_for_at_least_timeout<
+        Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
+    >() {
         const TIMEOUT: Duration = Duration::from_millis(50);
 
-        let clock = create_test_clock();
-        let sut = <<Sut as Reactor>::Builder>::new().create(clock).unwrap();
+        let config = generate_isolated_config::<<E as NamedConceptMgmt>::Configuration>();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
+        let sut = <<Sut as Reactor>::Builder>::new()
+            .create(clock.clone())
+            .unwrap();
 
-        let attachment = NotifierListenerPair::new();
+        let attachment = NotifierListenerPair::new::<C>(&config, clock.clone());
 
         let _guard = sut.attach(&attachment.listener);
 
@@ -323,16 +490,22 @@ pub mod reactor_trait {
 
     fn wait_triggers_until_all_data_is_consumed<
         Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
         F: FnMut(&Sut, &mut Vec<i32>) -> usize,
     >(
         mut wait_call: F,
     ) {
-        let clock = create_test_clock();
-        let sut = <<Sut as Reactor>::Builder>::new().create(clock).unwrap();
+        let config = generate_isolated_config::<<E as NamedConceptMgmt>::Configuration>();
+        let clock_factory = Factory::new(&config);
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
+        let sut = <<Sut as Reactor>::Builder>::new()
+            .create(clock.clone())
+            .unwrap();
 
         let mut attachments = vec![];
         for _ in 0..NUMBER_OF_ATTACHMENTS {
-            let attachment = NotifierListenerPair::new();
+            let attachment = NotifierListenerPair::new::<C>(&config, clock.clone());
             attachment.notifier.notify(EventId::new(7)).unwrap();
             attachments.push(attachment);
         }
@@ -365,33 +538,56 @@ pub mod reactor_trait {
     }
 
     #[conformance_test]
-    pub fn try_wait_triggers_until_all_data_is_consumed<Sut: Reactor>() {
-        wait_triggers_until_all_data_is_consumed(|sut: &Sut, triggered_fds| {
-            sut.try_wait(|fd| triggered_fds.push(unsafe { fd.native_handle() }))
-                .unwrap()
-        });
+    pub fn try_wait_triggers_until_all_data_is_consumed<
+        Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
+    >() {
+        wait_triggers_until_all_data_is_consumed::<Sut, C, Factory, _>(
+            |sut: &Sut, triggered_fds| {
+                sut.try_wait(|fd| triggered_fds.push(unsafe { fd.native_handle() }))
+                    .unwrap()
+            },
+        );
     }
 
     #[conformance_test]
-    pub fn timed_wait_triggers_until_all_data_is_consumed<Sut: Reactor>() {
-        wait_triggers_until_all_data_is_consumed(|sut: &Sut, triggered_fds| {
-            sut.timed_wait(
-                |fd| triggered_fds.push(unsafe { fd.native_handle() }),
-                INFINITE_TIMEOUT,
-            )
-            .unwrap()
-        });
+    pub fn timed_wait_triggers_until_all_data_is_consumed<
+        Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
+    >() {
+        wait_triggers_until_all_data_is_consumed::<Sut, C, Factory, _>(
+            |sut: &Sut, triggered_fds| {
+                sut.timed_wait(
+                    |fd| triggered_fds.push(unsafe { fd.native_handle() }),
+                    INFINITE_TIMEOUT,
+                )
+                .unwrap()
+            },
+        );
     }
 
     #[conformance_test]
-    pub fn blocking_wait_triggers_until_all_data_is_consumed<Sut: Reactor>() {
-        wait_triggers_until_all_data_is_consumed(|sut: &Sut, triggered_fds| {
-            sut.blocking_wait(|fd| triggered_fds.push(unsafe { fd.native_handle() }))
-                .unwrap()
-        });
+    pub fn blocking_wait_triggers_until_all_data_is_consumed<
+        Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
+    >() {
+        wait_triggers_until_all_data_is_consumed::<Sut, C, Factory, _>(
+            |sut: &Sut, triggered_fds| {
+                sut.blocking_wait(|fd| triggered_fds.push(unsafe { fd.native_handle() }))
+                    .unwrap()
+            },
+        );
     }
 
-    fn wait_blocks_until_triggered<Sut: Reactor, F: FnMut(&Sut, &mut Vec<i32>) -> usize + Send>(
+    fn wait_blocks_until_triggered<
+        Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
+        F: FnMut(&Sut, &mut Vec<i32>) -> usize + Send,
+    >(
         mut wait_call: F,
     ) {
         const TIMEOUT: Duration = Duration::from_millis(50);
@@ -404,21 +600,22 @@ pub mod reactor_trait {
         let mutex_handle = MutexHandle::new();
         let config = MutexBuilder::new()
             .create(
-                generate_isolated_config::<
-                    <UnixDatagramShmCountingBitSet as NamedConceptMgmt>::Configuration,
-                >(),
+                generate_isolated_config::<<E as NamedConceptMgmt>::Configuration>(),
                 &mutex_handle,
             )
             .unwrap();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config.lock().unwrap());
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         thread_scope(|s| {
             s.thread_builder().spawn(|| {
-                let sut = <<Sut as Reactor>::Builder>::new().create(clock.clone()).unwrap();
-                let listener = <iceoryx2_cal::event::UnixDatagramShmCountingBitSet as Event>::ListenerBuilder::new(&name)
-                .config(&config.lock().unwrap())
-                .create(clock)
-                .unwrap();
+                let sut = <<Sut as Reactor>::Builder>::new()
+                    .create(clock.clone())
+                    .unwrap();
+                let listener = <E as Event>::ListenerBuilder::new(&name)
+                    .config(&config.lock().unwrap())
+                    .create(clock)
+                    .unwrap();
                 let _guard = sut.attach(&listener);
                 barrier.wait();
 
@@ -434,10 +631,10 @@ pub mod reactor_trait {
             nanosleep(TIMEOUT).unwrap();
             counter_old.store(counter.load(Ordering::Relaxed), Ordering::Relaxed);
 
-            let notifier = <iceoryx2_cal::event::UnixDatagramShmCountingBitSet as Event>::NotifierBuilder::new(&name)
-            .config(&config.lock().unwrap())
-            .open()
-            .unwrap();
+            let notifier = <E as Event>::NotifierBuilder::new(&name)
+                .config(&config.lock().unwrap())
+                .open()
+                .unwrap();
             notifier.notify(EventId::new(1)).unwrap();
 
             Ok(())
@@ -448,8 +645,12 @@ pub mod reactor_trait {
     }
 
     #[conformance_test]
-    pub fn timed_wait_blocks_until_triggered<Sut: Reactor>() {
-        wait_blocks_until_triggered(|sut: &Sut, triggered_fds| {
+    pub fn timed_wait_blocks_until_triggered<
+        Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
+    >() {
+        wait_blocks_until_triggered::<Sut, C, Factory, _>(|sut: &Sut, triggered_fds| {
             sut.timed_wait(
                 |fd| triggered_fds.push(unsafe { fd.native_handle() }),
                 INFINITE_TIMEOUT,
@@ -459,8 +660,12 @@ pub mod reactor_trait {
     }
 
     #[conformance_test]
-    pub fn blocking_wait_blocks_until_triggered<Sut: Reactor>() {
-        wait_blocks_until_triggered(|sut: &Sut, triggered_fds| {
+    pub fn blocking_wait_blocks_until_triggered<
+        Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
+    >() {
+        wait_blocks_until_triggered::<Sut, C, Factory, _>(|sut: &Sut, triggered_fds| {
             sut.blocking_wait(|fd| triggered_fds.push(unsafe { fd.native_handle() }))
                 .unwrap()
         });
@@ -468,6 +673,8 @@ pub mod reactor_trait {
 
     fn after_one_trigger_wait_blocks_until_triggered<
         Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
         F: FnMut(&Sut, &mut Vec<i32>) -> usize + Send,
     >(
         mut wait_call: F,
@@ -482,21 +689,22 @@ pub mod reactor_trait {
         let mutex_handle = MutexHandle::new();
         let config = MutexBuilder::new()
             .create(
-                generate_isolated_config::<
-                    <UnixDatagramShmCountingBitSet as NamedConceptMgmt>::Configuration,
-                >(),
+                generate_isolated_config::<<E as NamedConceptMgmt>::Configuration>(),
                 &mutex_handle,
             )
             .unwrap();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config.lock().unwrap());
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         thread_scope(|s| {
             s.thread_builder().spawn(|| {
-                let sut = <<Sut as Reactor>::Builder>::new().create(clock.clone()).unwrap();
-                let listener = <iceoryx2_cal::event::UnixDatagramShmCountingBitSet as Event>::ListenerBuilder::new(&name)
-                .config(&config.lock().unwrap())
-                .create(clock)
-                .unwrap();
+                let sut = <<Sut as Reactor>::Builder>::new()
+                    .create(clock.clone())
+                    .unwrap();
+                let listener = <E as Event>::ListenerBuilder::new(&name)
+                    .config(&config.lock().unwrap())
+                    .create(clock)
+                    .unwrap();
                 let _guard = sut.attach(&listener);
                 barrier.wait();
                 barrier.wait();
@@ -514,10 +722,10 @@ pub mod reactor_trait {
             })?;
 
             barrier.wait();
-            let notifier = <iceoryx2_cal::event::UnixDatagramShmCountingBitSet as Event>::NotifierBuilder::new(&name)
-            .config(&config.lock().unwrap())
-            .open()
-            .unwrap();
+            let notifier = <E as Event>::NotifierBuilder::new(&name)
+                .config(&config.lock().unwrap())
+                .open()
+                .unwrap();
             notifier.notify(EventId::new(0)).unwrap();
             barrier.wait();
             barrier.wait();
@@ -533,26 +741,40 @@ pub mod reactor_trait {
     }
 
     #[conformance_test]
-    pub fn after_one_trigger_timed_wait_blocks_until_triggered<Sut: Reactor>() {
-        after_one_trigger_wait_blocks_until_triggered(|sut: &Sut, triggered_fds| {
-            sut.timed_wait(
-                |fd| triggered_fds.push(unsafe { fd.native_handle() }),
-                INFINITE_TIMEOUT,
-            )
-            .unwrap()
-        });
+    pub fn after_one_trigger_timed_wait_blocks_until_triggered<
+        Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
+    >() {
+        after_one_trigger_wait_blocks_until_triggered::<Sut, C, Factory, _>(
+            |sut: &Sut, triggered_fds| {
+                sut.timed_wait(
+                    |fd| triggered_fds.push(unsafe { fd.native_handle() }),
+                    INFINITE_TIMEOUT,
+                )
+                .unwrap()
+            },
+        );
     }
 
     #[conformance_test]
-    pub fn after_one_trigger_blocking_wait_blocks_until_triggered<Sut: Reactor>() {
-        after_one_trigger_wait_blocks_until_triggered(|sut: &Sut, triggered_fds| {
-            sut.blocking_wait(|fd| triggered_fds.push(unsafe { fd.native_handle() }))
-                .unwrap()
-        });
+    pub fn after_one_trigger_blocking_wait_blocks_until_triggered<
+        Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
+    >() {
+        after_one_trigger_wait_blocks_until_triggered::<Sut, C, Factory, _>(
+            |sut: &Sut, triggered_fds| {
+                sut.blocking_wait(|fd| triggered_fds.push(unsafe { fd.native_handle() }))
+                    .unwrap()
+            },
+        );
     }
 
     fn wait_blocks_until_triggered_with_many_attachments<
         Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
         F: FnMut(&Sut, &mut Vec<i32>) -> usize + Send,
     >(
         mut wait_call: F,
@@ -568,32 +790,33 @@ pub mod reactor_trait {
         let mutex_handle = MutexHandle::new();
         let config = MutexBuilder::new()
             .create(
-                generate_isolated_config::<
-                    <UnixDatagramShmCountingBitSet as NamedConceptMgmt>::Configuration,
-                >(),
+                generate_isolated_config::<<E as NamedConceptMgmt>::Configuration>(),
                 &mutex_handle,
             )
             .unwrap();
-        let clock = create_test_clock();
+        let clock_factory = Factory::new(&config.lock().unwrap());
+        let clock = Arc::new(clock_factory.open_clock().unwrap());
 
         thread_scope(|s| {
             s.thread_builder().spawn(|| {
-                let sut = <<Sut as Reactor>::Builder>::new().create(clock.clone()).unwrap();
+                let sut = <<Sut as Reactor>::Builder>::new()
+                    .create(clock.clone())
+                    .unwrap();
                 let mut listeners = vec![];
                 let mut guards = vec![];
 
-                let listener = <iceoryx2_cal::event::UnixDatagramShmCountingBitSet as Event>::ListenerBuilder::new(&name)
-                .config(&config.lock().unwrap())
-                .create(clock.clone())
-                .unwrap();
+                let listener = <E as Event>::ListenerBuilder::new(&name)
+                    .config(&config.lock().unwrap())
+                    .create(clock.clone())
+                    .unwrap();
                 listeners.push(listener);
 
                 for _ in 0..NUMBER_OF_ATTACHMENTS {
                     let name = generate_file_path().file_name();
-                    let listener = <iceoryx2_cal::event::UnixDatagramShmCountingBitSet as Event>::ListenerBuilder::new(&name)
-                    .config(&config.lock().unwrap())
-                    .create(clock.clone())
-                    .unwrap();
+                    let listener = <E as Event>::ListenerBuilder::new(&name)
+                        .config(&config.lock().unwrap())
+                        .create(clock.clone())
+                        .unwrap();
                     listeners.push(listener);
                 }
 
@@ -617,10 +840,10 @@ pub mod reactor_trait {
             })?;
 
             barrier.wait();
-            let notifier = <iceoryx2_cal::event::UnixDatagramShmCountingBitSet as Event>::NotifierBuilder::new(&name)
-            .config(&config.lock().unwrap())
-            .open()
-            .unwrap();
+            let notifier = <E as Event>::NotifierBuilder::new(&name)
+                .config(&config.lock().unwrap())
+                .open()
+                .unwrap();
             notifier.notify(EventId::new(0)).unwrap();
             barrier.wait();
             barrier.wait();
@@ -636,21 +859,33 @@ pub mod reactor_trait {
     }
 
     #[conformance_test]
-    pub fn timed_wait_blocks_until_triggered_with_many_attachments<Sut: Reactor>() {
-        wait_blocks_until_triggered_with_many_attachments(|sut: &Sut, triggered_fds| {
-            sut.timed_wait(
-                |fd| triggered_fds.push(unsafe { fd.native_handle() }),
-                INFINITE_TIMEOUT,
-            )
-            .unwrap()
-        });
+    pub fn timed_wait_blocks_until_triggered_with_many_attachments<
+        Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
+    >() {
+        wait_blocks_until_triggered_with_many_attachments::<Sut, C, Factory, _>(
+            |sut: &Sut, triggered_fds| {
+                sut.timed_wait(
+                    |fd| triggered_fds.push(unsafe { fd.native_handle() }),
+                    INFINITE_TIMEOUT,
+                )
+                .unwrap()
+            },
+        );
     }
 
     #[conformance_test]
-    pub fn blocking_wait_blocks_until_triggered_with_many_attachments<Sut: Reactor>() {
-        wait_blocks_until_triggered_with_many_attachments(|sut: &Sut, triggered_fds| {
-            sut.blocking_wait(|fd| triggered_fds.push(unsafe { fd.native_handle() }))
-                .unwrap()
-        });
+    pub fn blocking_wait_blocks_until_triggered_with_many_attachments<
+        Sut: Reactor,
+        C: Clock<E> + 'static,
+        Factory: ClockFactory<C>,
+    >() {
+        wait_blocks_until_triggered_with_many_attachments::<Sut, C, Factory, _>(
+            |sut: &Sut, triggered_fds| {
+                sut.blocking_wait(|fd| triggered_fds.push(unsafe { fd.native_handle() }))
+                    .unwrap()
+            },
+        );
     }
 }

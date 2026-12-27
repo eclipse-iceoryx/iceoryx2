@@ -43,6 +43,7 @@ def payload_bytes(self: Any) -> Slice[ctypes.c_uint8]:
         number_of_elements - offset,
         ctypes.c_uint8,
         owner=self,
+        read_only=isinstance(self, Sample),
     )
 
 
@@ -76,7 +77,13 @@ def payload(self: Any) -> Any:
     assert self.__payload_type_details is not None
     if get_origin(self.__payload_type_details) is Slice:
         (contained_type,) = get_args(self.__payload_type_details)
-        return Slice(self.payload_ptr, self.__slice_len, contained_type, owner=self)
+        return Slice(
+            self.payload_ptr,
+            self.__slice_len,
+            contained_type,
+            owner=self,
+            read_only=isinstance(self, Sample),
+        )
 
     ptr = ctypes.cast(self.payload_ptr, ctypes.POINTER(self.__payload_type_details))
     ptr._iox2_owner = self  # type: ignore[attr-defined]
@@ -260,6 +267,21 @@ def flatbuffer_schema_path(
     return self.__flatbuffer_schema_path(value)
 
 
+def flatbuffer_schema_compatibility_check(
+    self: ServiceBuilderPublishSubscribe,
+    compatibility_check: FlatbufferSchemaCompatibilityCheck,
+) -> PortFactoryPublisher:
+    """
+    Sets the compatibility check for the flatbuffer schema.
+
+    If this is not explicitly defined, iceoryx2 will require that the schema files for the
+    service must have an exact match.
+    """
+    assert get_origin(self.__get_payload_type_details) is Flatbuffer
+
+    return self.__flatbuffer_schema_compatibility_check(compatibility_check)
+
+
 def initial_reserved_memory(
     self: PortFactoryPublisher, value: int
 ) -> PortFactoryPublisher:
@@ -372,3 +394,6 @@ SampleMutUninit.__del__ = _sample_mut_uninit_del
 ServiceBuilder.publish_subscribe = publish_subscribe
 ServiceBuilderPublishSubscribe.user_header = set_user_header
 ServiceBuilderPublishSubscribe.flatbuffer_schema_path = flatbuffer_schema_path
+ServiceBuilderPublishSubscribe.flatbuffer_schema_compatibility_check = (
+    flatbuffer_schema_compatibility_check
+)

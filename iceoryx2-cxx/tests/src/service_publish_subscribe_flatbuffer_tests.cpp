@@ -20,6 +20,7 @@
 #include "iox2/bb/optional.hpp"
 #include "iox2/bb/static_string.hpp"
 #include "iox2/bb/testing/fatal_failure.hpp"
+#include "iox2/flatbuffer_schema_compatibility_check.hpp"
 #include "iox2/node.hpp"
 #include "iox2/service_builder_publish_subscribe_error.hpp"
 #include "iox2/testing.hpp"
@@ -27,12 +28,15 @@
 
 #include "test.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <flatbuffers/flatbuffers.h>
+#include <flatbuffers/idl.h>
 #include <fstream>
 #include <gtest/gtest.h>
+#include <iterator>
 
 // NOLINTBEGIN
 namespace Example {
@@ -206,11 +210,18 @@ constexpr const char* SCHEMA = R"(
 constexpr const char* ALT_SCHEMA = R"(
     namespace Example;
 
-    table BoundedData {
+    table Entry {
         data_1: int32;
+        data_2: uint64;
+        data_3: uint64;
     }
 
-    root_type BoundedData;
+    table UnboundedData {
+        title: string;
+        entries: [Entry];
+    }
+
+    root_type UnboundedData;
 )";
 
 constexpr uint64_t INITIAL_RESERVED_MEMORY = 1024;
@@ -220,8 +231,15 @@ class ServicePublishSubscribeFlatbufferTest : public ::testing::Test {
   public:
     static constexpr ServiceType TYPE = T::TYPE;
 
+    // Writes the `.fbs` text `schema` as the binary schema `file_name.bfbs`
+    // into the test directory.
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) fine for tests
-    auto create_schema_file(const char* content, const char* file_name = "") -> bb::FilePath {
+    auto create_schema_file(const char* schema, const char* file_name = "") -> bb::FilePath {
+        // Compile the schema text to its binary form.
+        flatbuffers::Parser parser;
+        EXPECT_THAT(parser.Parse(schema), Eq(true));
+        parser.Serialize();
+
         auto schema_file_path = iox2::testing::test_directory_path();
         auto file_with_suffix =
             (strlen(file_name) == 0
@@ -235,10 +253,12 @@ class ServicePublishSubscribeFlatbufferTest : public ::testing::Test {
 
         auto schema_file = bb::FilePath::create(schema_file_path.as_string()).value();
 
-        std::ofstream file(schema_file.as_string().unchecked_access().c_str());
+        // The parser's builder holds the serialized schema.
+        std::ofstream file(schema_file.as_string().unchecked_access().c_str(), std::ios::binary);
         EXPECT_THAT(file.is_open(), Eq(true));
         if (file.is_open()) {
-            file << content;
+            const auto* bytes = parser.builder_.GetBufferPointer();
+            std::copy_n(bytes, parser.builder_.GetSize(), std::ostreambuf_iterator<char>(file));
         }
 
         m_schema_files.push_back(schema_file);
@@ -263,6 +283,8 @@ class ServicePublishSubscribeFlatbufferTest : public ::testing::Test {
 TYPED_TEST_SUITE(ServicePublishSubscribeFlatbufferTest, iox2_testing::ServiceTypes, );
 
 TYPED_TEST(ServicePublishSubscribeFlatbufferTest, create_fails_when_no_schema_file_is_available) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto node = NodeBuilder().create<SERVICE_TYPE>().value();
     auto service_name = iox2::testing::generate_service_name();
@@ -272,6 +294,8 @@ TYPED_TEST(ServicePublishSubscribeFlatbufferTest, create_fails_when_no_schema_fi
 }
 
 TYPED_TEST(ServicePublishSubscribeFlatbufferTest, create_succeeds_with_schema_file) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto schema_file = this->create_schema_file(SCHEMA);
     auto node = NodeBuilder().create<SERVICE_TYPE>().value();
@@ -285,6 +309,8 @@ TYPED_TEST(ServicePublishSubscribeFlatbufferTest, create_succeeds_with_schema_fi
 }
 
 TYPED_TEST(ServicePublishSubscribeFlatbufferTest, open_fails_when_no_schema_file_is_available) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto schema_file = this->create_schema_file(SCHEMA);
     auto node = NodeBuilder().create<SERVICE_TYPE>().value();
@@ -300,6 +326,8 @@ TYPED_TEST(ServicePublishSubscribeFlatbufferTest, open_fails_when_no_schema_file
 }
 
 TYPED_TEST(ServicePublishSubscribeFlatbufferTest, open_fails_when_schema_is_not_the_same) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto schema_file = this->create_schema_file(SCHEMA);
     auto alt_schema_file = this->create_schema_file(ALT_SCHEMA);
@@ -319,6 +347,8 @@ TYPED_TEST(ServicePublishSubscribeFlatbufferTest, open_fails_when_schema_is_not_
 }
 
 TYPED_TEST(ServicePublishSubscribeFlatbufferTest, open_succeeds_when_schema_content_is_identical) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto schema_file = this->create_schema_file(SCHEMA);
     auto node = NodeBuilder().create<SERVICE_TYPE>().value();
@@ -336,7 +366,31 @@ TYPED_TEST(ServicePublishSubscribeFlatbufferTest, open_succeeds_when_schema_cont
     ASSERT_THAT(sut_open.has_value(), Eq(true));
 }
 
+TYPED_TEST(ServicePublishSubscribeFlatbufferTest, open_succeeds_when_schema_content_differs_but_root_type_matches) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
+    constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
+    auto schema_file = this->create_schema_file(SCHEMA);
+    auto alt_schema_file = this->create_schema_file(ALT_SCHEMA);
+    auto node = NodeBuilder().create<SERVICE_TYPE>().value();
+    auto service_name = iox2::testing::generate_service_name();
+    auto sut_create = node.service_builder(service_name)
+                          .template publish_subscribe<Flatbuffer<uint64_t>>()
+                          .flatbuffer_schema_path(schema_file)
+                          .create();
+
+    auto sut_open = node.service_builder(service_name)
+                        .template publish_subscribe<Flatbuffer<uint64_t>>()
+                        .flatbuffer_schema_path(alt_schema_file)
+                        .flatbuffer_schema_compatibility_check(iox2::FlatbufferSchemaCompatibilityCheck::RootType)
+                        .open();
+
+    ASSERT_THAT(sut_open.has_value(), Eq(true));
+}
+
 TYPED_TEST(ServicePublishSubscribeFlatbufferTest, schema_path_lookup_works_when_creating_a_service) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto config = Config();
     config.global().service().set_flatbuffer_schema_path(iox2::testing::test_directory_path());
@@ -352,6 +406,8 @@ TYPED_TEST(ServicePublishSubscribeFlatbufferTest, schema_path_lookup_works_when_
 }
 
 TYPED_TEST(ServicePublishSubscribeFlatbufferTest, schema_path_lookup_works_when_opening_a_service) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto config = Config();
     config.global().service().set_flatbuffer_schema_path(iox2::testing::test_directory_path());
@@ -389,6 +445,8 @@ auto produce_example_data(flatbuffers::FlatBufferBuilder& builder,
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) complexity created due to the expansion of the assert macros
 TYPED_TEST(ServicePublishSubscribeFlatbufferTest, publish_subscribe_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto schema_file = this->create_schema_file(SCHEMA);
     auto node = NodeBuilder().create<SERVICE_TYPE>().value();
@@ -427,6 +485,8 @@ TYPED_TEST(ServicePublishSubscribeFlatbufferTest, publish_subscribe_works) {
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) complexity created due to the expansion of the assert macros
 TYPED_TEST(ServicePublishSubscribeFlatbufferTest,
            publisher_allocates_more_memory_when_initial_reserve_is_out_with_allocation_strategy_power_of_two) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr int64_t ARRAY_SIZE = 50;
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto schema_file = this->create_schema_file(SCHEMA);
@@ -470,6 +530,8 @@ TYPED_TEST(ServicePublishSubscribeFlatbufferTest,
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) complexity created due to the expansion of the assert macros
 TYPED_TEST(ServicePublishSubscribeFlatbufferTest,
            publisher_allocates_more_memory_when_initial_reserve_is_out_with_allocation_strategy_best_fit) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr int64_t ARRAY_SIZE = 50;
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto schema_file = this->create_schema_file(SCHEMA);
@@ -512,6 +574,8 @@ TYPED_TEST(ServicePublishSubscribeFlatbufferTest,
 }
 
 TYPED_TEST(ServicePublishSubscribeFlatbufferTest, publisher_does_not_allocate_when_allocation_strategy_is_static) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto schema_file = this->create_schema_file(SCHEMA);
     auto node = NodeBuilder().create<SERVICE_TYPE>().value();
@@ -545,6 +609,8 @@ TYPED_TEST(ServicePublishSubscribeFlatbufferTest, publisher_does_not_allocate_wh
 TYPED_TEST(
     ServicePublishSubscribeFlatbufferTest,
     publisher_with_user_header_allocates_more_memory_when_initial_reserve_is_out_with_allocation_strategy_power_of_two) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr int64_t ARRAY_SIZE = 50;
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto schema_file = this->create_schema_file(SCHEMA);
@@ -592,6 +658,8 @@ TYPED_TEST(
 TYPED_TEST(
     ServicePublishSubscribeFlatbufferTest,
     publisher_with_user_header_allocates_more_memory_when_initial_reserve_is_out_with_allocation_strategy_best_fit) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr int64_t ARRAY_SIZE = 50;
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto schema_file = this->create_schema_file(SCHEMA);
@@ -637,6 +705,8 @@ TYPED_TEST(
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) complexity created due to the expansion of the assert macros
 TYPED_TEST(ServicePublishSubscribeFlatbufferTest, data_can_be_reconstructed_from_payload_bytes) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto schema_file = this->create_schema_file(SCHEMA);
     auto node = NodeBuilder().create<SERVICE_TYPE>().value();
@@ -675,6 +745,8 @@ TYPED_TEST(ServicePublishSubscribeFlatbufferTest, data_can_be_reconstructed_from
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) complexity created due to the expansion of the assert macros
 TYPED_TEST(ServicePublishSubscribeFlatbufferTest, publisher_can_read_its_own_serialized_data) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr int64_t ARRAY_SIZE = 50;
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto schema_file = this->create_schema_file(SCHEMA);
@@ -712,6 +784,8 @@ TYPED_TEST(ServicePublishSubscribeFlatbufferTest, publisher_can_read_its_own_ser
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) complexity created due to the expansion of the assert macros
 TYPED_TEST(ServicePublishSubscribeFlatbufferTest, publish_subscribe_with_user_header_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     auto schema_file = this->create_schema_file(SCHEMA);
     auto node = NodeBuilder().create<SERVICE_TYPE>().value();

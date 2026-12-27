@@ -12,6 +12,7 @@
 
 use clap::{Args, Parser, Subcommand};
 
+use iceoryx2_bb_elementary::package_version::PackageVersion;
 use iceoryx2_cli::help_template;
 
 #[derive(Parser)]
@@ -20,7 +21,7 @@ use iceoryx2_cli::help_template;
     bin_name = "iox2 link",
     about = "Launch a link extending iceoryx2 services across a boundary.",
     long_about = None,
-    version = env!("CARGO_PKG_VERSION"),
+    version = PackageVersion::get_str(),
     propagate_version = true,
     disable_help_subcommand = true,
     arg_required_else_help = true,

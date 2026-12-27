@@ -124,6 +124,8 @@ class ServiceTypeNameTest : public ::testing::Test {
 TYPED_TEST_SUITE(ServiceTypeNameTest, iox2_testing::ServiceTypes, );
 
 TYPED_TEST(ServiceTypeNameTest, opening_existing_publish_subscribe_service_with_same_custom_type_name_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
 
@@ -137,6 +139,8 @@ TYPED_TEST(ServiceTypeNameTest, opening_existing_publish_subscribe_service_with_
 
 TYPED_TEST(ServiceTypeNameTest,
            opening_existing_publish_subscribe_service_with_different_payload_but_same_custom_type_name_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
 
@@ -150,6 +154,8 @@ TYPED_TEST(ServiceTypeNameTest,
 }
 
 TYPED_TEST(ServiceTypeNameTest, opening_existing_publish_subscribe_service_with_payload_using_default_type_name_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
 
@@ -163,6 +169,8 @@ TYPED_TEST(ServiceTypeNameTest, opening_existing_publish_subscribe_service_with_
 }
 
 TYPED_TEST(ServiceTypeNameTest, opening_existing_publish_subscribe_service_with_different_custom_type_name_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
 
@@ -181,6 +189,8 @@ TYPED_TEST(ServiceTypeNameTest, opening_existing_publish_subscribe_service_with_
 // BEGIN request-response service
 
 TYPED_TEST(ServiceTypeNameTest, opening_existing_request_response_service_with_same_custom_type_name_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
 
@@ -198,6 +208,8 @@ TYPED_TEST(ServiceTypeNameTest, opening_existing_request_response_service_with_s
 
 TYPED_TEST(ServiceTypeNameTest,
            opening_existing_request_response_service_with_different_payload_but_same_custom_type_name_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
 
@@ -215,6 +227,8 @@ TYPED_TEST(ServiceTypeNameTest,
 }
 
 TYPED_TEST(ServiceTypeNameTest, opening_existing_request_response_service_with_payload_using_default_type_name_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
 
@@ -232,6 +246,8 @@ TYPED_TEST(ServiceTypeNameTest, opening_existing_request_response_service_with_p
 }
 
 TYPED_TEST(ServiceTypeNameTest, opening_existing_request_response_service_with_different_custom_type_name_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
 
@@ -253,6 +269,8 @@ TYPED_TEST(ServiceTypeNameTest, opening_existing_request_response_service_with_d
 // BEGIN blackboard service
 
 TYPED_TEST(ServiceTypeNameTest, opening_existing_blackboard_service_with_same_custom_key_type_name_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
 
@@ -269,6 +287,8 @@ TYPED_TEST(ServiceTypeNameTest, opening_existing_blackboard_service_with_same_cu
 
 TYPED_TEST(ServiceTypeNameTest,
            opening_existing_blackboard_service_with_different_key_but_same_custom_key_type_name_works) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
 
@@ -285,6 +305,8 @@ TYPED_TEST(ServiceTypeNameTest,
 }
 
 TYPED_TEST(ServiceTypeNameTest, opening_existing_blackboard_service_with_key_using_default_type_name_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
 
@@ -301,6 +323,8 @@ TYPED_TEST(ServiceTypeNameTest, opening_existing_blackboard_service_with_key_usi
 }
 
 TYPED_TEST(ServiceTypeNameTest, opening_existing_blackboard_service_with_different_custom_key_type_name_fails) {
+    IOX2_TESTING_SKIP_IF_NOT_BUILTIN_SERVICE_TYPE
+
     constexpr ServiceType SERVICE_TYPE = TestFixture::TYPE;
     const auto service_name = iox2::testing::generate_service_name();
 
