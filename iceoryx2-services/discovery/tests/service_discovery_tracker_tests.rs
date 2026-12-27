@@ -87,3 +87,82 @@ mod service_discovery_tracker {
     #[instantiate_tests(<iceoryx2::service::local::Service>)]
     mod local {}
 }
+
+#[cfg(unix)]
+mod common;
+
+#[cfg(unix)]
+mod failed_ipc_listing {
+    use super::common::CorruptedStaticConfig;
+    use iceoryx2::prelude::*;
+    use iceoryx2::service::ServiceDetailsError;
+    use iceoryx2::testing::{generate_isolated_config, generate_service_name};
+    use iceoryx2_services_discovery::service_discovery::{SyncError, Tracker, TrackerEvent};
+
+    #[test]
+    fn failed_scan_keeps_unseen_services_then_successful_scan_removes_absent_one() {
+        let config = generate_isolated_config();
+        let node = NodeBuilder::new()
+            .config(&config)
+            .create::<ipc::Service>()
+            .expect("create node");
+        let absent = node
+            .service_builder(&generate_service_name())
+            .event()
+            .create()
+            .expect("create service");
+        let damaged = node
+            .service_builder(&generate_service_name())
+            .event()
+            .create()
+            .expect("create service");
+        let absent_hash = *absent.service_hash();
+        let damaged_hash = *damaged.service_hash();
+        let mut tracker = Tracker::<ipc::Service>::new(&config);
+        let mut added = 0;
+        tracker
+            .sync(|event| {
+                if matches!(event, TrackerEvent::Added(_)) {
+                    added += 1;
+                }
+            })
+            .expect("initial scan");
+        assert_eq!(added, 2);
+
+        drop(absent);
+        let damaged_config = CorruptedStaticConfig::new(&config, &damaged_hash);
+        let mut removed = 0;
+        assert_eq!(
+            tracker.sync(|event| {
+                if matches!(event, TrackerEvent::Removed(_)) {
+                    removed += 1;
+                }
+            }),
+            Err(SyncError::ServiceLookupFailure)
+        );
+        assert_eq!(removed, 0);
+        assert!(tracker.get(&absent_hash).is_some());
+        assert!(tracker.get(&damaged_hash).is_some());
+
+        drop(damaged_config);
+        let mut removed_hashes = Vec::new();
+        tracker
+            .sync(|event| {
+                if let TrackerEvent::Removed(details) = event {
+                    removed_hashes.push(*details.static_details.service_hash());
+                }
+            })
+            .expect("recovered scan");
+        assert_eq!(removed_hashes, vec![absent_hash]);
+        assert!(tracker.get(&absent_hash).is_none());
+        assert!(tracker.get(&damaged_hash).is_some());
+    }
+
+    #[test]
+    fn detail_permission_failure_stays_a_permission_error() {
+        assert_eq!(
+            SyncError::from(ServiceDetailsError::InsufficientPermissions),
+            SyncError::InsufficientPermissions
+        );
+    }
+}

@@ -270,3 +270,118 @@ mod service_discovery_service {
         assert_that!(iceoryx2::testing::do_stale_node_resources_exist::<ipc::Service>(&iceoryx_config, node_id), eq false);
     }
 }
+
+#[cfg(unix)]
+mod common;
+
+#[cfg(unix)]
+mod failed_ipc_listing {
+    use super::common::CorruptedStaticConfig;
+    use iceoryx2::prelude::*;
+    use iceoryx2::testing::{generate_isolated_config, generate_service_name};
+    use iceoryx2_services_discovery::service_discovery::{
+        self, DiscoveryEvent, Service, SpinError, service_name,
+    };
+
+    fn partial_scan_notifies(publish_events: bool) {
+        let config = generate_isolated_config();
+        let discovery_config = service_discovery::Config {
+            sync_on_initialization: true,
+            include_internal: false,
+            publish_events,
+            send_notifications: true,
+            max_listeners: 1,
+            max_subscribers: 1,
+            max_buffer_size: 10,
+            ..Default::default()
+        };
+        let mut sut = Service::<ipc::Service>::create(&discovery_config, &config).unwrap();
+        let node = NodeBuilder::new()
+            .config(&config)
+            .create::<ipc::Service>()
+            .unwrap();
+        let notifications = node.service_builder(service_name()).event().open().unwrap();
+        let listener = notifications.listener_builder().create().unwrap();
+        let events = if publish_events {
+            Some(
+                node.service_builder(service_name())
+                    .publish_subscribe::<DiscoveryEvent>()
+                    .open()
+                    .unwrap(),
+            )
+        } else {
+            None
+        };
+        let subscriber = events
+            .as_ref()
+            .map(|s| s.subscriber_builder().create().unwrap());
+        sut.spin(|_| {}, |_| {}).unwrap();
+        listener.try_wait(|_| {}).unwrap();
+        let first = node
+            .service_builder(&generate_service_name())
+            .event()
+            .create()
+            .unwrap();
+        let second = node
+            .service_builder(&generate_service_name())
+            .event()
+            .create()
+            .unwrap();
+        let mut corrupted = None;
+        let mut added = Vec::new();
+        // Corrupt the other service only after the first was discovered, independently
+        // of the directory enumeration order. Its details have not been read yet.
+        let result = sut.spin(
+            |details| {
+                let hash = *details.static_details.service_hash();
+                added.push(hash);
+                let other = if hash == *first.service_hash() {
+                    second.service_hash()
+                } else {
+                    first.service_hash()
+                };
+                corrupted = Some(CorruptedStaticConfig::new(&config, other));
+            },
+            |_| panic!("incomplete scan must not remove services"),
+        );
+        assert_eq!(result, Err(SpinError::SyncFailure));
+        assert_eq!(added.len(), 1);
+        assert_eq!(listener.try_wait(|_| {}).unwrap(), 1);
+        if let Some(subscriber) = &subscriber {
+            let sample = subscriber
+                .receive()
+                .unwrap()
+                .expect("published partial addition");
+            assert!(
+                matches!(sample.payload(), DiscoveryEvent::Added(details) if *details.service_hash() == added[0])
+            );
+            assert!(subscriber.receive().unwrap().is_none());
+        }
+        drop(corrupted);
+        let mut recovered = Vec::new();
+        sut.spin(
+            |details| recovered.push(*details.static_details.service_hash()),
+            |_| panic!("no removals expected"),
+        )
+        .unwrap();
+        assert_eq!(recovered.len(), 1);
+        assert_ne!(recovered[0], added[0]);
+        assert_eq!(listener.try_wait(|_| {}).unwrap(), 1);
+        sut.spin(
+            |_| panic!("no duplicate additions"),
+            |_| panic!("no removals expected"),
+        )
+        .unwrap();
+        assert_eq!(listener.try_wait(|_| {}).unwrap(), 0);
+    }
+
+    #[test]
+    fn partial_scan_notifies_without_publishing_events() {
+        partial_scan_notifies(false);
+    }
+
+    #[test]
+    fn partial_scan_notifies_with_published_events() {
+        partial_scan_notifies(true);
+    }
+}

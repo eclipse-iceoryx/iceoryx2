@@ -17,7 +17,13 @@ fn main() -> Result<(), Box<dyn core::error::Error>> {
     set_log_level_from_env_or(LogLevel::Info);
 
     ipc::Service::list(Config::global_config(), |service| {
-        let details = service.static_details;
+        let details = match service {
+            Ok(service) => service.static_details,
+            Err(error) => {
+                eprintln!("Unable to acquire service details: {error}");
+                return CallbackProgression::Continue;
+            }
+        };
         if !details.name().as_str().starts_with("ros2://") {
             return CallbackProgression::Continue;
         }
