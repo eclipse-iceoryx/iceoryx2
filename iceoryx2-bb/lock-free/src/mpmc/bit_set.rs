@@ -199,28 +199,14 @@ pub mod details {
 
         fn set_bit(&self, id: Id) -> bool {
             let data_ref = unsafe { &(*self.data_ptr.as_ptr().add(id.index)) };
-            let mut current = data_ref.load(Ordering::Relaxed);
             let mask = 1 << id.bit;
 
-            loop {
-                if current & mask != 0 {
-                    return false;
-                }
-
-                let current_with_bit = current | mask;
-
-                match data_ref.compare_exchange(
-                    current,
-                    current_with_bit,
-                    Ordering::Relaxed,
-                    Ordering::Relaxed,
-                ) {
-                    Ok(_) => {
-                        return true;
-                    }
-                    Err(v) => current = v,
-                }
-            }
+            //////////////////////////////////////
+            // SYNC POINT enforce order of:
+            //   1. bit, also when it is already set
+            //   2. SeqCst operations of the caller that follow, see reset_all()
+            //////////////////////////////////////
+            data_ref.fetch_or(mask, Ordering::SeqCst) & mask == 0
         }
 
         fn clear_bit(&self, id: Id) -> bool {
@@ -284,7 +270,12 @@ pub mod details {
             self.verify_init("reset_all()");
 
             for i in 0..self.array_capacity {
-                let value = unsafe { (*self.data_ptr.as_ptr().add(i)).swap(0, Ordering::Relaxed) };
+                //////////////////////////////////////
+                // SYNC POINT enforce order of:
+                //   1. SeqCst operations of the caller that precede, see set()
+                //   2. bit
+                //////////////////////////////////////
+                let value = unsafe { (*self.data_ptr.as_ptr().add(i)).swap(0, Ordering::SeqCst) };
                 let main_index = i * BITSET_ELEMENT_BITSIZE;
                 for b in 0..BITSET_ELEMENT_BITSIZE {
                     if value & (1 << b) != 0 {
