@@ -17,22 +17,22 @@
 //! deadlines or intervals.
 //!
 //! * **Notification** - An object that emits an event. Whenever the event is detected the
-//!     [`WaitSet`] wakes up and informs the user.
-//!     Typical use case are gateways, which receives and forwards data whenever new data
-//!     is available.
+//!   [`WaitSet`] wakes up and informs the user.
+//!   Typical use case are gateways, which receives and forwards data whenever new data
+//!   is available.
 //! * **Deadline** - Like a *Notification* with the exception that the *Deadline* expects an
-//!     event after a certain predefined timeout. If the event does not arrive before the
-//!     timeout has passed, the [`WaitSet`] wakes up and informs
-//!     the user that th *Deadline* has missed its timeout.
-//!     Whenever a *Deadline* receives an event, the timeout is reset.
-//!     One example is a sensor that shall send an update every 100ms and the applications requires
-//!     the sensor data latest after 120ms. If after 120ms an update
-//!     is not available the application must wake up and take counter measures. If the update
-//!     arrives within the timeout, the timeout is reset back to 120ms.
+//!   event after a certain predefined timeout. If the event does not arrive before the
+//!   timeout has passed, the [`WaitSet`] wakes up and informs
+//!   the user that th *Deadline* has missed its timeout.
+//!   Whenever a *Deadline* receives an event, the timeout is reset.
+//!   One example is a sensor that shall send an update every 100ms and the applications requires
+//!   the sensor data latest after 120ms. If after 120ms an update
+//!   is not available the application must wake up and take counter measures. If the update
+//!   arrives within the timeout, the timeout is reset back to 120ms.
 //! * **Interval** - An time period after which the [`WaitSet`]
-//!     wakes up and informs the user that the time has passed by.
-//!     This is useful when a [`Publisher`](crate::port::publisher::Publisher) shall send an
-//!     heartbeat every 100ms.
+//!   wakes up and informs the user that the time has passed by.
+//!   This is useful when a [`Publisher`](crate::port::publisher::Publisher) shall send an
+//!   heartbeat every 100ms.
 //!
 //! The [`WaitSet`] allows the user to attach multiple
 //! [`Listener`](crate::port::listener::Listener) from multiple [`Node`](crate::node::Node)s,

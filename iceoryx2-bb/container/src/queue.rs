@@ -14,11 +14,11 @@
 //! Three queue variations that are similar to [`alloc::collections::vec_deque::VecDeque`].
 //!
 //!  * [`FixedSizeQueue`], compile-time fixed size queue that
-//!     is self-contained.
+//!    is self-contained.
 //!  * [`RelocatableQueue`], run-time fixed size queue that
-//!     acquires the required memory from a custom user-provided allocator.
+//!    acquires the required memory from a custom user-provided allocator.
 //!  * [`Queue`], run-time fixed size queue that uses by default
-//!     heap memory.
+//!    heap memory.
 //!
 //! # Basic Examples
 //!
