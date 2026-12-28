@@ -199,6 +199,7 @@ enum_gen! { FileReadError
     InsufficientResources,
     InsufficientMemory,
     NonExistingOrIncapableDevice,
+    InvalidUtf8,
     UnknownError(i32)
 
   mapping:
@@ -670,12 +671,33 @@ impl File {
         }
     }
 
-    /// Reads the current line into a provided string.
+    fn read_utf8_impl<T, F: FnOnce(&mut Vec<u8>) -> Result<T, FileReadError>>(
+        &self,
+        buf: &mut String,
+        read_func: F,
+    ) -> Result<T, FileReadError> {
+        let mut content = Vec::new();
+        let result = read_func(&mut content)?;
+
+        match core::str::from_utf8(&content) {
+            Ok(content) => {
+                buf.push_str(content);
+                Ok(result)
+            }
+            Err(e) => {
+                fail!(from self, with FileReadError::InvalidUtf8,
+                    "Unable to read file into a string since the content is not valid UTF-8. [{e:?}]");
+            }
+        }
+    }
+
+    /// Reads the current line into a provided string. If the line is not valid UTF-8 it returns
+    /// [`FileReadError::InvalidUtf8`] and the string remains unchanged.
     pub fn read_line_to_string(
         &self,
         buf: &mut String,
     ) -> Result<FileReadLineState, FileReadError> {
-        self.read_line_to_vector(unsafe { buf.as_mut_vec() })
+        self.read_utf8_impl(buf, |content| self.read_line_to_vector(content))
     }
 
     fn read_val_impl<
@@ -767,8 +789,10 @@ impl File {
     }
 
     /// Reads and appending the content of a file into a string and returns the number of bytes read.
+    /// If the content is not valid UTF-8 it returns [`FileReadError::InvalidUtf8`] and the string
+    /// remains unchanged.
     pub fn read_to_string(&self, buf: &mut String) -> Result<u64, FileReadError> {
-        self.read_to_vector(unsafe { buf.as_mut_vec() })
+        self.read_utf8_impl(buf, |content| self.read_to_vector(content))
     }
 
     /// Reads a range of a file beginning from `start`. The range length is determined by
@@ -800,13 +824,17 @@ impl File {
     }
 
     /// Reads a range of a file beginning from `start` until `end` and returns the bytes read.
+    /// If the range is not valid UTF-8 it returns [`FileReadError::InvalidUtf8`] and the string
+    /// remains unchanged.
     pub fn read_range_to_string(
         &self,
         start: u64,
         end: u64,
         buf: &mut String,
     ) -> Result<u64, FileReadError> {
-        self.read_range_to_vector(start, end, unsafe { buf.as_mut_vec() })
+        self.read_utf8_impl(buf, |content| {
+            self.read_range_to_vector(start, end, content)
+        })
     }
 
     fn write_val_impl<

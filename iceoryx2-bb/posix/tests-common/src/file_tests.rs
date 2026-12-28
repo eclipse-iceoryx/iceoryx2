@@ -280,6 +280,50 @@ pub fn two_file_objects_read_work_with_ranges_in_same_file() {
 }
 
 #[test]
+pub fn read_to_string_fails_on_invalid_utf8() {
+    let test = TestFixture::new();
+    let mut file = test.create_file(&test.file);
+    assert_that!(file.write(b"ab\xf0"), is_ok);
+    assert_that!(file.seek(0), is_ok);
+
+    let mut buffer = "prefix".to_string();
+    let result = file.read_to_string(&mut buffer);
+    assert_that!(result.err(), eq Some(FileReadError::InvalidUtf8));
+    assert_that!(buffer, eq "prefix");
+}
+
+#[test]
+pub fn read_line_to_string_fails_on_invalid_utf8() {
+    let test = TestFixture::new();
+    let mut file = test.create_file(&test.file);
+    assert_that!(file.write(b"ab\xf0\nvalid \xc3\xa9\n"), is_ok);
+    assert_that!(file.seek(0), is_ok);
+
+    let mut buffer = "prefix ".to_string();
+    let result = file.read_line_to_string(&mut buffer);
+    assert_that!(result.err(), eq Some(FileReadError::InvalidUtf8));
+    assert_that!(buffer, eq "prefix ");
+
+    assert_that!(file.read_line_to_string(&mut buffer), is_ok);
+    assert_that!(buffer, eq "prefix valid \u{e9}");
+}
+
+#[test]
+pub fn read_range_to_string_fails_on_invalid_utf8() {
+    let test = TestFixture::new();
+    let mut file = test.create_file(&test.file);
+    assert_that!(file.write(b"ab\xf0"), is_ok);
+
+    let mut buffer = "prefix ".to_string();
+    let result = file.read_range_to_string(0, 3, &mut buffer);
+    assert_that!(result.err(), eq Some(FileReadError::InvalidUtf8));
+    assert_that!(buffer, eq "prefix ");
+
+    assert_that!(file.read_range_to_string(0, 2, &mut buffer), is_ok);
+    assert_that!(buffer, eq "prefix ab");
+}
+
+#[test]
 pub fn created_file_does_exist() -> Result<(), FileError> {
     let test = TestFixture::new();
     test.create_file(&test.file);
