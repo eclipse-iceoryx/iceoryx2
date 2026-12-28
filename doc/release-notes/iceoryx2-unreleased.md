@@ -40,7 +40,7 @@
     conflicts when merging.
 -->
 
-* [#1](https://github.com/eclipse-iceoryx/iceoryx2/issues/1) Example text
+* [#2406](https://github.com/eclipse-iceoryx/iceoryx2/issues/2406) Register the LLVM C/C++ toolchain only when iceoryx2 is the root Bazel module
 
 ### New API features
 
