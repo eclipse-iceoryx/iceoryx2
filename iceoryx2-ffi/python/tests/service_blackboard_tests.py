@@ -11,6 +11,7 @@
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import ctypes
+import gc
 
 import iceoryx2 as iox2
 import pytest
@@ -1043,3 +1044,100 @@ def test_key_can_be_found_in_opener(
 
     assert entry_handle_1.get().decode_as(ctypes.c_int32).value == new_value_1.value
     assert entry_handle_2.get().decode_as(ctypes.c_int32).value == new_value_2.value
+
+
+@pytest.mark.parametrize("service_type", service_types)
+def test_value_mut_keeps_entry_alive_until_it_is_dropped(
+    service_type: iox2.ServiceType,
+) -> None:
+    config = iox2.testing.generate_isolated_config()
+    service_name = iox2.testing.generate_service_name()
+    key = ctypes.c_uint64(0)
+    initial_value = ctypes.c_uint64(1)
+
+    node = iox2.NodeBuilder.new().config(config).create(service_type)
+    service = (
+        node.service_builder(service_name)
+        .blackboard_creator(ctypes.c_uint64)
+        .add(key, initial_value)
+        .create()
+    )
+
+    writer = service.writer_builder().create()
+    value = writer.entry(key, ctypes.c_uint64).loan_uninit().value_mut()
+    gc.collect()
+
+    with pytest.raises(iox2.EntryHandleMutError):
+        writer.entry(key, ctypes.c_uint64)
+
+    value.contents.value = 2
+    assert value.contents.value == 2
+
+    contents = value.contents
+    del value
+    gc.collect()
+
+    with pytest.raises(iox2.EntryHandleMutError):
+        writer.entry(key, ctypes.c_uint64)
+
+    contents.value = 3
+    assert contents.value == 3
+
+    del contents
+    gc.collect()
+
+    entry_handle_mut = writer.entry(key, ctypes.c_uint64)
+    entry_handle_mut.update_with_copy(ctypes.c_uint64(4))
+    reader = service.reader_builder().create()
+    assert (
+        reader.entry(key, ctypes.c_uint64).get().decode_as(ctypes.c_uint64).value == 4
+    )
+
+
+@pytest.mark.parametrize("service_type", service_types)
+def test_value_mut_can_still_be_used_after_every_previous_owner_was_dropped(
+    service_type: iox2.ServiceType,
+) -> None:
+    config = iox2.testing.generate_isolated_config()
+    service_name = iox2.testing.generate_service_name()
+    key = ctypes.c_uint64(0)
+    initial_value = ctypes.c_uint64(1)
+
+    node = iox2.NodeBuilder.new().config(config).create(service_type)
+    service = (
+        node.service_builder(service_name)
+        .blackboard_creator(ctypes.c_uint64)
+        .add(key, initial_value)
+        .create()
+    )
+    writer = service.writer_builder().create()
+    value = writer.entry(key, ctypes.c_uint64).loan_uninit().value_mut()
+
+    del writer, service, node
+    gc.collect()
+
+    value.contents.value = 2
+    assert value.contents.value == 2
+
+    node_check = iox2.NodeBuilder.new().config(config).create(service_type)
+    with pytest.raises(iox2.BlackboardCreateError):
+        (
+            node_check.service_builder(service_name)
+            .blackboard_creator(ctypes.c_uint64)
+            .add(key, initial_value)
+            .create()
+        )
+
+    del value
+    gc.collect()
+
+    recreated_service = (
+        node_check.service_builder(service_name)
+        .blackboard_creator(ctypes.c_uint64)
+        .add(key, initial_value)
+        .create()
+    )
+    reader = recreated_service.reader_builder().create()
+    assert (
+        reader.entry(key, ctypes.c_uint64).get().decode_as(ctypes.c_uint64).value == 1
+    )

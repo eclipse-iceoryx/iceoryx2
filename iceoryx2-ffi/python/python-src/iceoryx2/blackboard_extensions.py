@@ -278,7 +278,9 @@ def value_mut(self: EntryValueUninit) -> Any:
     """
     assert self.__value_type is not None
 
-    return ctypes.cast(self.__get_write_cell(), ctypes.POINTER(self.__value_type))
+    ptr = ctypes.cast(self.__get_write_cell(), ctypes.POINTER(self.__value_type))
+    ptr._iox2_owner = self  # type: ignore[attr-defined]
+    return ptr
 
 
 def assume_init_and_update(self: EntryValueUninit) -> EntryHandleMut:
