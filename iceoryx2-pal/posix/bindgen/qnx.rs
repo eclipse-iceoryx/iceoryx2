@@ -52,11 +52,12 @@ pub fn configure_c_compiler(build: &mut cc::Build) {
 
 pub fn configure_builder(builder: bindgen::Builder) -> bindgen::Builder {
     let target_arch = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap();
-    // The QNX 7.1 targets (target_os = "nto") and the QNX 8.0 'nto-qnx800'
-    // targets of older Rust versions carry the version in 'target_env'
-    // ("nto71", "nto80"). The QNX 8.0 targets of current Rust
-    // (target_os = "qnx", for example 'aarch64-unknown-qnx') have no 'target_env'.
-    let target_env = std::env::var("CARGO_CFG_TARGET_ENV").unwrap();
+    // QNX 7.1 is target_os = "nto" and QNX 8.0 is target_os = "qnx". Only the
+    // 'nto-qnx800' targets of older Rust versions are QNX 8.0 with
+    // target_os = "nto", they are recognized by the name of the target.
+    let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap();
+    let target = std::env::var("TARGET").unwrap();
+    let is_qnx80 = target_os == "qnx" || target.ends_with("nto-qnx800");
 
     let mut builder = builder;
 
@@ -75,31 +76,18 @@ pub fn configure_builder(builder: bindgen::Builder) -> bindgen::Builder {
     ];
 
     // Version-specific compiler defines for QNX
-    match target_env.as_str() {
-        "nto71" => {
-            compiler_args.push("-D__QNX__");
-            compiler_args.push("-D__GNUC__=8");
-            compiler_args.push("-D__GNUC_MINOR__=3");
-            compiler_args.push("-D__GNUC_PATCHLEVEL__=0");
-        }
-        "nto80" | "" => {
-            let target_triple = if target_env.is_empty() {
-                format!("{target_arch}-unknown-nto-800")
-            } else {
-                std::env::var("TARGET").unwrap().replace("qnx800", "800")
-            };
-            target_triple_flag = format!("--target={}", target_triple);
-            compiler_args.push(&target_triple_flag);
-            compiler_args.push("-D__QNX__=800");
-            compiler_args.push("-D__GNUC__=12");
-            compiler_args.push("-D__GNUC_MINOR__=2");
-            compiler_args.push("-D__GNUC_PATCHLEVEL__=0");
-        }
-        _ => {
-            panic!(
-                "Unsupported QNX target environment: {target_env}. Only nto71, nto80 and the QNX 8.0 targets without target_env are supported.",
-            );
-        }
+    if is_qnx80 {
+        target_triple_flag = format!("--target={target_arch}-unknown-nto-800");
+        compiler_args.push(&target_triple_flag);
+        compiler_args.push("-D__QNX__=800");
+        compiler_args.push("-D__GNUC__=12");
+        compiler_args.push("-D__GNUC_MINOR__=2");
+        compiler_args.push("-D__GNUC_PATCHLEVEL__=0");
+    } else {
+        compiler_args.push("-D__QNX__");
+        compiler_args.push("-D__GNUC__=8");
+        compiler_args.push("-D__GNUC_MINOR__=3");
+        compiler_args.push("-D__GNUC_PATCHLEVEL__=0");
     }
 
     // Architecture-specific compiler defines for QNX
