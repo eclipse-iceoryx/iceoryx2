@@ -247,6 +247,12 @@ impl FileDescriptorSet {
     }
 
     fn is_in_range(fd: &FileDescriptor) -> bool {
+        // On Windows an fd_set is a list of sockets and not a bit mask indexed by
+        // the descriptor. FD_SETSIZE limits only the number of descriptors there.
+        if cfg!(target_os = "windows") {
+            return true;
+        }
+
         let value = unsafe { fd.native_handle() };
         value >= 0 && (value as usize) < Self::capacity()
     }
