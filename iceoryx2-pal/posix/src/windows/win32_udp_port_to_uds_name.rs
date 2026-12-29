@@ -82,9 +82,9 @@ impl<const N: usize> Entries<N> {
         let aba_counter = &self.aba_counters[index];
         let storage = &self.storages[index];
 
-        let current = aba_counter.load(Ordering::Acquire);
         let mut result;
         loop {
+            let current = aba_counter.load(Ordering::Acquire);
             if current == UNINITIALIZED_ENTRY {
                 return None;
             }
@@ -110,7 +110,10 @@ impl<const N: usize> Entries<N> {
                 continue;
             }
 
-            result.push(self.get(i).unwrap());
+            // another process may have removed the entry in the meantime
+            if let Some(name) = self.get(i) {
+                result.push(name);
+            }
         }
 
         result
@@ -352,9 +355,18 @@ impl PortToUds {
 
 #[cfg(test)]
 mod tests {
+    use core::hint::{black_box, spin_loop};
+    use core::time::Duration;
+    use iceoryx2_pal_concurrency_sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use iceoryx2_pal_concurrency_sync::cell::UnsafeCell;
+    use std::time::Instant;
+
     use crate::os::posix::win32_udp_port_to_uds_name::PATH_LENGTH;
 
-    use super::PortToUds;
+    use super::{Entries, PortToUds};
+
+    // the processes share the entries via shared memory, the tests via threads
+    unsafe impl<const N: usize> Sync for Entries<N> {}
 
     #[test]
     fn win32_udp_port_to_uds_name_set_and_get_works() {
@@ -460,5 +472,73 @@ mod tests {
         assert_eq!(result.len(), 2);
         assert!(contains(&result, b"socket123"));
         assert!(contains(&result, b"socket456"));
+    }
+
+    fn read_while_entry_is_removed<F: Fn(&Entries<2>) + Send>(read: F) {
+        const NUMBER_OF_REMOVALS: usize = 100_000;
+        const TIMEOUT: Duration = Duration::from_secs(10);
+        const INDEX: usize = 1;
+
+        let mut entries = Entries::<2> {
+            aba_counters: core::array::from_fn(|_| AtomicU64::new(0)),
+            storages: core::array::from_fn(|_| {
+                core::array::from_fn(|_| UnsafeCell::new([0u8; PATH_LENGTH]))
+            }),
+        };
+        entries.initialize();
+        let entries = &entries;
+        let number_of_reads = &AtomicU64::new(0);
+        let keep_running = &AtomicBool::new(true);
+
+        std::thread::scope(|s| {
+            let reader = s.spawn(move || {
+                while keep_running.load(Ordering::Relaxed) {
+                    read(entries);
+                    number_of_reads.fetch_add(1, Ordering::Relaxed);
+                }
+            });
+
+            let mut is_reader_stuck = false;
+            for n in 0..NUMBER_OF_REMOVALS {
+                entries.set(INDEX, b"hypnotoad");
+                for _ in 0..n % 32 {
+                    spin_loop();
+                }
+                entries.reset(INDEX);
+
+                // the entry stays removed until the reader has made progress
+                let previous_reads = number_of_reads.load(Ordering::Relaxed);
+                let start = Instant::now();
+                while number_of_reads.load(Ordering::Relaxed) == previous_reads
+                    && !reader.is_finished()
+                    && !is_reader_stuck
+                {
+                    is_reader_stuck = start.elapsed() > TIMEOUT;
+                }
+
+                if is_reader_stuck || reader.is_finished() {
+                    break;
+                }
+            }
+
+            // releases a stuck reader, the counter has again the value the reader waits for
+            entries.set(INDEX, b"hypnotoad");
+            keep_running.store(false, Ordering::Relaxed);
+            assert!(!is_reader_stuck);
+        });
+    }
+
+    #[test]
+    fn getting_an_entry_while_it_is_removed_works() {
+        read_while_entry_is_removed(|entries| {
+            black_box(entries.get(1));
+        });
+    }
+
+    #[test]
+    fn listing_entries_while_one_is_removed_works() {
+        read_while_entry_is_removed(|entries| {
+            black_box(entries.list());
+        });
     }
 }
