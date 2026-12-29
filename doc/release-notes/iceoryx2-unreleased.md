@@ -40,7 +40,7 @@
     conflicts when merging.
 -->
 
-* [#1](https://github.com/eclipse-iceoryx/iceoryx2/issues/1) Example text
+* [#2412](https://github.com/eclipse-iceoryx/iceoryx2/issues/2412) Let `rules_rs` 0.2.1 register Rust and bindgen toolchains automatically. Building without compatibility patches now requires Bazel 8.7.0 or newer.
 
 ### New API features
 

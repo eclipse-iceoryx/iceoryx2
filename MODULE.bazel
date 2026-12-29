@@ -47,13 +47,13 @@ http_archive(
     integrity = "sha256-+BwxYrEEb+i4S5oNvdOD4k/bz4hYO5y2Ao+Q0E2QaWo=",
 )
 
-# Rust rules and toolchains share the patched rules_rust repository.
-bazel_dep(name = "rules_rs", version = "0.1.0")
+bazel_dep(name = "rules_rs", version = "0.2.1")
 bazel_dep(name = "llvm", version = "0.8.18")
 
 rules_rust = use_extension("@rules_rs//rs:rules_rust.bzl", "rules_rust")
 use_repo(rules_rust, "rules_rust")
 
+# rules_rs registers Rust and bindgen. The root module can override these Rust defaults.
 rust = use_extension("@rules_rs//rs/toolchains:module_extension.bzl", "toolchains")
 rust.toolchain(
     edition = "2024",
@@ -61,18 +61,7 @@ rust.toolchain(
 )
 use_repo(rust, "default_rust_toolchains")
 
-# Bindgen toolchain setup
-# rules_rs provides self-contained bindgen binaries, including libclang.
-# These toolchains are registered both when building iceoryx2 directly and
-# when using it as a dependency; consumers need no separate libclang setup.
-bindgen = use_extension("@rules_rs//rs:rules_rust_bindgen.bzl", "rules_rust_bindgen")
-use_repo(bindgen, "rules_rust_bindgen")
-
-register_toolchains(
-    "@default_rust_toolchains//...",
-    "@rules_rust_bindgen//:all",
-    "@llvm//toolchain:all",
-)
+register_toolchains("@llvm//toolchain:all")
 
 crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
 crate.annotation(

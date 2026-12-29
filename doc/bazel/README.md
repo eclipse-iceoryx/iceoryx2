@@ -16,8 +16,7 @@ can follow this abbreviated guide, and ensure the following is present in your
 
 ```bazel
 bazel_dep(name = "iceoryx2", version = "0.11.999")
-bazel_dep(name = "rules_rs", version = "0.0.112")
-bazel_dep(name = "llvm", version = "0.8.18")
+bazel_dep(name = "rules_rs", version = "0.2.1")  # For your own Rust targets
 
 # ==============================================================================
 # Iceoryx2 Setup
@@ -30,27 +29,21 @@ git_override(
     commit = "<commit>",
 )
 
-# ==============================================================================
-# Rust Setup (Example)
-# ==============================================================================
-
-rust = use_extension("@rules_rs//rs/toolchains:module_extension.bzl", "toolchains")
-rust.toolchain(
-    edition = "2024",
-    version = "1.89.0",
-)
-use_repo(rust, "default_rust_toolchains")
-register_toolchains(
-    "@default_rust_toolchains//...",
-    "@llvm//toolchain:all",
-)
+# This example uses LLVM for C/C++.
+bazel_dep(name = "llvm", version = "0.8.18")
+register_toolchains("@llvm//toolchain:all")
 ```
 
-Bazel 8.5.1 or newer can be used without compatibility patches. To use Bazel 7.5.0,
+`rules_rs` registers Rust and bindgen automatically. iceoryx2 requests Rust 1.89.0
+and edition 2024. Your root module can override these settings with
+`rust.toolchain`.
+
+Bazel 8.7.0 or newer can be used without compatibility patches. For earlier
+versions starting with Bazel 7.5.0,
 copy `bazel/rules_rs_bazel7.patch` and `bazel/llvm_bazel7.patch` into your project,
 and add the corresponding `single_version_override` declarations from iceoryx2's
-`MODULE.bazel` to your root `MODULE.bazel`. Patch labels must refer to files in
-your root repository; overrides in dependencies are ignored. Also add
+`MODULE.bazel` to your root `MODULE.bazel`. Bazel only applies overrides from
+the root module, so the patch labels must refer to files in your project. Also add
 `build --experimental_cc_static_library` to your `.bazelrc`.
 
 The standalone example under `examples/bazel` includes this configuration and
