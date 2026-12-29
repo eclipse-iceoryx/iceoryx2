@@ -20,7 +20,7 @@ module(
 # Bazel Dependencies
 # ==============================================================================
 
-bazel_dep(name = "rules_rs", version = "0.1.0")
+bazel_dep(name = "rules_rs", version = "0.2.1")
 bazel_dep(name = "rules_cc", version = "0.2.22")
 bazel_dep(name = "llvm", version = "0.8.18")
 bazel_dep(name = "iceoryx2")
@@ -53,28 +53,5 @@ single_version_override(
 # LLVM Toolchain Setup
 # ==============================================================================
 
-# rules_rs uses the LLVM toolchain registered below for C/C++ builds.
-# iceoryx2 supplies self-contained bindgen toolchains, so no separate
-# clang or libclang setup is needed here.
-
-# ==============================================================================
-# Rust Toolchain Setup
-# ==============================================================================
-
-rust = use_extension("@rules_rs//rs/toolchains:module_extension.bzl", "toolchains")
-rust.toolchain(
-    edition = "2024",
-    version = "1.89.0",
-)
-use_repo(rust, "default_rust_toolchains")
-
-# ==============================================================================
-# Toolchain Registration
-# ==============================================================================
-
-# Register Rust and LLVM toolchains for this root module.
-# iceoryx2 registers its bindgen toolchains as a dependency.
-register_toolchains(
-    "@default_rust_toolchains//...",
-    "@llvm//toolchain:all",
-)
+# rules_rs registers Rust and bindgen. This example opts into LLVM for C/C++.
+register_toolchains("@llvm//toolchain:all")

@@ -18,19 +18,17 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 
 def _cbindgen_impl(ctx):
+    cargo_toolchain = ctx.toolchains["@rules_rust//cargo:toolchain_type"]
     rust_toolchain = ctx.toolchains["@rules_rust//rust:toolchain_type"]
 
     inputs = depset(
         direct = ctx.files.srcs,
-        transitive = [rust_toolchain.all_files],
+        transitive = [cargo_toolchain.all_files, rust_toolchain.all_files],
     )
 
     # Extract directory from manifest file
     manifest_path = ctx.file.manifest_dir.path
     manifest_dir = "/".join(manifest_path.split("/")[:-1])
-
-    # Get cargo bin directory for PATH
-    cargo_bin_dir = "/".join(rust_toolchain.cargo.path.split("/")[:-1])
 
     args = [
         manifest_dir,
@@ -47,8 +45,9 @@ def _cbindgen_impl(ctx):
         inputs = inputs,
         outputs = [ctx.outputs.header],
         env = {
-            "PATH": cargo_bin_dir,
-            "CARGO_HOME": ctx.genfiles_dir.path + "/.cargo"
+            "CARGO": cargo_toolchain.cargo.path,
+            "CARGO_HOME": ctx.genfiles_dir.path + "/.cargo",
+            "RUSTC": rust_toolchain.rustc.path,
         },
     )
 
@@ -90,5 +89,8 @@ rust_cbindgen_headers = rule(
             doc = "Output path for the generated header file."
         ),
     },
-    toolchains = ["@rules_rust//rust:toolchain_type"],
+    toolchains = [
+        "@rules_rust//cargo:toolchain_type",
+        "@rules_rust//rust:toolchain_type",
+    ],
 )

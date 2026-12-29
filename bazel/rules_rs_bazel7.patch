@@ -3,7 +3,7 @@ index fdb8e53..d002e1e 100644
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
 @@ -3 +3 @@ module(
--    bazel_compatibility = [">=8.5.0"],
+-    bazel_compatibility = [">=8.7.0"],
 +    bazel_compatibility = [">=7.5.0"],
 diff --git a/rs/extensions.bzl b/rs/extensions.bzl
 index 97e2108..cf81f72 100644
@@ -495,8 +495,8 @@ index d355397..801f171 100644
      if len(strip_values) > 1:
          fail("Found conflicting strip values in rules_rust.patch tags")
 @@ -35,7 +36,7 @@ def _rules_rust_impl(mctx):
-         strip_prefix = "rules_rust-fb6108715c7e1ab6b0c78b37aef2388e5aeb7cc3",
-         url = "https://github.com/hermeticbuild/rules_rust/releases/download/source-fb6108715c7e1ab6b0c78b37aef2388e5aeb7cc3/rules_rust-fb6108715c7e1ab6b0c78b37aef2388e5aeb7cc3.tar.gz",
+         strip_prefix = "rules_rust-2ab43f0bbaa406ffb1a0dd64ae2ecb8f7734f733",
+         url = "https://github.com/hermeticbuild/rules_rust/releases/download/source-2ab43f0bbaa406ffb1a0dd64ae2ecb8f7734f733/rules_rust-2ab43f0bbaa406ffb1a0dd64ae2ecb8f7734f733.tar.gz",
          patches = patches,
 -        patch_strip = strip,
 +        patch_args = ["-p%d" % strip],
