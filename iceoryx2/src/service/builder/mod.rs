@@ -81,6 +81,7 @@ use super::config_scheme::dynamic_config_storage_config;
 use super::config_scheme::static_config_storage_config;
 use super::service_name::ServiceName;
 
+#[cfg(feature = "flatbuffers")]
 pub use super::resource::flatbuffer_schema_source::FlatbufferSchemaCompatibilityCheck;
 
 #[derive(Debug, Clone, Copy, Eq, Hash, PartialEq)]

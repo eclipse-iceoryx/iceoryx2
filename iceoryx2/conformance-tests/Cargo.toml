@@ -35,7 +35,7 @@ path = "tests/tests.rs"
 harness = false
 
 [dependencies]
-iceoryx2 = { workspace = true }
+iceoryx2 = { workspace = true, features = ["flatbuffers"] }
 iceoryx2-testing = { workspace = true }
 iceoryx2-bb-concurrency = { workspace = true }
 iceoryx2-bb-container = { workspace = true }

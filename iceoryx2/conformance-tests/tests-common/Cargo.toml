@@ -25,7 +25,7 @@ std = [
 ]
 
 [dependencies]
-iceoryx2 = { workspace = true }
+iceoryx2 = { workspace = true, features = ["flatbuffers"] }
 iceoryx2-conformance-tests = { workspace = true }
 iceoryx2-bb-loggers = { workspace = true }
 iceoryx2-bb-testing = { workspace = true}

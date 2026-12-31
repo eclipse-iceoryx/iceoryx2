@@ -45,7 +45,7 @@ tracing = ["iceoryx2-bb-loggers/tracing", "iceoryx2/tracing"]
 cbindgen = { workspace = true }
 
 [dependencies]
-iceoryx2 = { workspace = true }
+iceoryx2 = { workspace = true, features = ["flatbuffers"] }
 iceoryx2-bb-concurrency = { workspace = true }
 iceoryx2-bb-container = { workspace = true }
 iceoryx2-bb-derive-macros = { workspace = true }

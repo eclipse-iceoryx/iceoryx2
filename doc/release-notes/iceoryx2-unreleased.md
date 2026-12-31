@@ -13,7 +13,7 @@
     conflicts when merging.
 -->
 
-* [#1](https://github.com/eclipse-iceoryx/iceoryx2/issues/1) Example text
+* [#2212](https://github.com/eclipse-iceoryx/iceoryx2/issues/2212) Gate the FlatBuffers support and the additional `flatbuffers` dependency behind the `flatbuffers` feature
 
 ### Bugfixes
 

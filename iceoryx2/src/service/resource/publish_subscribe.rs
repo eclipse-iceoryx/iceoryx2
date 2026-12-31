@@ -14,31 +14,44 @@ extern crate alloc;
 
 use crate::node::SharedNode;
 use crate::service;
-use crate::service::resource::flatbuffer_schema_source::FlatbufferSchemaCompatibilityCheck;
-use crate::service::resource::type_definition::{TypeDefinition, TypeDefinitionStorage};
 use crate::service::resource::{RemoveStaleResourcesError, ServiceResource};
 use iceoryx2_bb_concurrency::atomic::{AtomicBool, Ordering};
 use iceoryx2_bb_elementary_traits::testing::abandonable::Abandonable;
-use iceoryx2_bb_system_types::file_name::FileName;
 use iceoryx2_bb_system_types::path::Path;
 use iceoryx2_cal::event::NamedConceptMgmt;
-use iceoryx2_cal::static_storage::StaticStorage;
-use iceoryx2_log::{fail, warn};
+use iceoryx2_log::warn;
+#[cfg(feature = "flatbuffers")]
+use {
+    crate::service::resource::flatbuffer_schema_source::FlatbufferSchemaCompatibilityCheck,
+    crate::service::resource::type_definition::TypeDefinition,
+    iceoryx2_bb_system_types::file_name::FileName,
+};
 
+#[cfg(feature = "flatbuffers")]
+#[path = "publish_subscribe_flatbuffer.rs"]
+mod publish_subscribe_flatbuffer;
+
+#[cfg(feature = "flatbuffers")]
 pub(crate) const PAYLOAD_TYPE_DEFINITION: FileName =
     unsafe { FileName::new_unchecked_const(b"payload") };
 
 pub struct PublishSubscribeResourceConfig<ServiceType: service::Service> {
+    #[cfg(feature = "flatbuffers")]
     pub(crate) type_definition: Option<TypeDefinition>,
+    #[cfg_attr(not(feature = "flatbuffers"), allow(dead_code))]
     pub(crate) shared_node: SharedNode<ServiceType>,
+    #[cfg(feature = "flatbuffers")]
     pub(crate) flatbuffer_schema_compatibility_check: FlatbufferSchemaCompatibilityCheck,
 }
 
 #[derive(Debug)]
 pub struct PublishSubscribeResources<ServiceType: service::Service> {
-    type_definition_storage: Option<ServiceType::StaticStorage>,
+    #[cfg(feature = "flatbuffers")]
+    flatbuffer: publish_subscribe_flatbuffer::FlatbufferState<ServiceType>,
     path_hint: Option<Path>,
     has_ownership: AtomicBool,
+    #[cfg(not(feature = "flatbuffers"))]
+    _service: core::marker::PhantomData<ServiceType>,
 }
 
 impl<ServiceType: service::Service> Abandonable for PublishSubscribeResources<ServiceType> {
@@ -46,18 +59,16 @@ impl<ServiceType: service::Service> Abandonable for PublishSubscribeResources<Se
         let this = unsafe { this.as_mut() };
         this.has_ownership.store(false, Ordering::Relaxed);
 
-        if let Some(td) = this.type_definition_storage.as_mut() {
-            unsafe {
-                ServiceType::StaticStorage::abandon_in_place(core::ptr::NonNull::from_mut(td))
-            };
-        }
+        #[cfg(feature = "flatbuffers")]
+        this.flatbuffer.abandon_in_place();
     }
 }
 
 impl<ServiceType: service::Service> Drop for PublishSubscribeResources<ServiceType> {
     fn drop(&mut self) {
         if let Some(path_hint) = &self.path_hint {
-            drop(self.type_definition_storage.take());
+            #[cfg(feature = "flatbuffers")]
+            self.flatbuffer.drop_storage();
             if self.has_ownership.load(Ordering::Relaxed)
                 && let Err(e) =
                     <ServiceType::StaticStorage as NamedConceptMgmt>::remove_path_hint(path_hint)
@@ -74,102 +85,75 @@ impl<ServiceType: service::Service> ServiceResource for PublishSubscribeResource
 
     fn acquire_ownership(&self) {
         self.has_ownership.store(true, Ordering::Relaxed);
-        if let Some(s) = &self.type_definition_storage {
-            s.acquire_ownership();
-        }
+        #[cfg(feature = "flatbuffers")]
+        self.flatbuffer.acquire_ownership();
     }
 
     fn create(
         static_config: &crate::service::static_config::StaticConfig,
         resource_config: &Self::Config,
     ) -> Result<Self, crate::service::builder::ServiceCreateError> {
-        match TypeDefinitionStorage::<ServiceType>::create(
-            resource_config.type_definition.as_ref(),
-            &PAYLOAD_TYPE_DEFINITION,
-            resource_config.shared_node.config(),
-            static_config,
-        ) {
-            Ok(Some(v)) => Ok(Self {
-                type_definition_storage: Some(v.storage),
-                path_hint: Some(v.path_hint),
-                has_ownership: AtomicBool::new(false),
-            }),
-            Ok(None) => Ok(Self {
-                type_definition_storage: None,
-                path_hint: None,
-                has_ownership: AtomicBool::new(false),
-            }),
-            Err(e) => {
-                fail!(from "PublishSubscribeResources::create()",
-                    with e,
-                    "Unable to create publish subscribe resources since the type definition storage could not be created. [{e:?}]");
-            }
-        }
+        #[cfg(feature = "flatbuffers")]
+        let (flatbuffer, path_hint) =
+            publish_subscribe_flatbuffer::create(resource_config, static_config)?;
+
+        #[cfg(not(feature = "flatbuffers"))]
+        let path_hint: Option<Path> = {
+            let _ = (static_config, resource_config);
+            None
+        };
+
+        Ok(Self {
+            #[cfg(feature = "flatbuffers")]
+            flatbuffer,
+            path_hint,
+            has_ownership: AtomicBool::new(false),
+            #[cfg(not(feature = "flatbuffers"))]
+            _service: core::marker::PhantomData,
+        })
     }
 
     fn open(
         static_config: &crate::service::static_config::StaticConfig,
         resource_config: &Self::Config,
     ) -> Result<Self, crate::service::builder::ServiceOpenError> {
-        match TypeDefinitionStorage::<ServiceType>::open_and_verify(
-            resource_config.type_definition.as_ref(),
-            &static_config
-                .publish_subscribe()
-                .message_type_details()
-                .payload,
-            &PAYLOAD_TYPE_DEFINITION,
-            resource_config.shared_node.config(),
-            static_config,
-            resource_config.flatbuffer_schema_compatibility_check,
-        ) {
-            Ok(Some(v)) => Ok(Self {
-                type_definition_storage: Some(v.storage),
-                path_hint: Some(v.path_hint),
-                has_ownership: AtomicBool::new(false),
-            }),
-            Ok(None) => Ok(Self {
-                type_definition_storage: None,
-                path_hint: None,
-                has_ownership: AtomicBool::new(false),
-            }),
-            Err(e) => {
-                fail!(from "PublishSubscribeResources::open()",
-                     with e,
-                     "Unable to open publish subscribe resources since the type definition storage could not be opened. [{e:?}]");
-            }
-        }
+        #[cfg(feature = "flatbuffers")]
+        let (flatbuffer, path_hint) =
+            publish_subscribe_flatbuffer::open(resource_config, static_config)?;
+
+        #[cfg(not(feature = "flatbuffers"))]
+        let path_hint: Option<Path> = {
+            let _ = (static_config, resource_config);
+            None
+        };
+
+        Ok(Self {
+            #[cfg(feature = "flatbuffers")]
+            flatbuffer,
+            path_hint,
+            has_ownership: AtomicBool::new(false),
+            #[cfg(not(feature = "flatbuffers"))]
+            _service: core::marker::PhantomData,
+        })
     }
 
     unsafe fn remove_stale_resources(
         config: &crate::config::Config,
         static_config: &crate::service::static_config::StaticConfig,
     ) -> Result<(), RemoveStaleResourcesError> {
-        let origin = "PublishSubscribeResources::remove_stale_resources()";
-        let msg = "Failed to remove the stale publish subscribe resources";
-        if let Err(e) = TypeDefinitionStorage::<ServiceType>::remove_stale(
-            &PAYLOAD_TYPE_DEFINITION,
-            config,
-            static_config,
-        ) {
-            fail!(from "PublishSubscribeResources::remove_stale_resources()",
-                with e,
-                "{msg} since the type definition storage could not be removed. [{e:?}]");
-        }
+        #[cfg(feature = "flatbuffers")]
+        publish_subscribe_flatbuffer::remove_stale_resources::<ServiceType>(config, static_config)?;
 
-        if let Err(e) =
-            TypeDefinitionStorage::<ServiceType>::remove_resource_directory(config, static_config)
-        {
-            fail!(from origin,
-                with e,
-                "{msg} since the resource directory could not be removed. [{e:?}]");
-        }
+        #[cfg(not(feature = "flatbuffers"))]
+        let _ = (config, static_config);
 
         Ok(())
     }
 }
 
 impl<ServiceType: service::Service> PublishSubscribeResources<ServiceType> {
+    #[cfg(feature = "flatbuffers")]
     pub fn type_definition(&self) -> Option<&ServiceType::StaticStorage> {
-        self.type_definition_storage.as_ref()
+        self.flatbuffer.type_definition()
     }
 }

@@ -14,18 +14,18 @@
 //!
 //! See [`crate::service`]
 //!
-use alloc::format;
 use core::marker::PhantomData;
 
 use crate::config::Config;
-use crate::service::resource::flatbuffer_schema_source::{
-    FlatbufferSchemaCompatibilityCheck, FlatbufferSchemaSource, ResolveTypeDefinitionError,
-};
-use crate::service::resource::type_definition::TypeDefinition;
+use crate::service::resource::type_definition_error::ResolveTypeDefinitionError;
 use iceoryx2_bb_elementary::alignment::Alignment;
 use iceoryx2_bb_elementary_traits::zero_copy_send::ZeroCopySend;
-use iceoryx2_bb_flatbuffers::TypeName;
 use iceoryx2_log::{fail, fatal_panic, warn};
+#[cfg(feature = "flatbuffers")]
+#[path = "publish_subscribe_flatbuffer.rs"]
+mod publish_subscribe_flatbuffer;
+#[cfg(feature = "flatbuffers")]
+use alloc::format;
 
 use super::ServiceState;
 use crate::service::builder::{
@@ -33,7 +33,7 @@ use crate::service::builder::{
 };
 use crate::service::dynamic_config::publish_subscribe::DynamicConfigSettings;
 use crate::service::header::publish_subscribe::Header;
-use crate::service::marker::{CustomHeaderMarker, CustomPayloadMarker, Flatbuffer};
+use crate::service::marker::{CustomHeaderMarker, CustomPayloadMarker};
 use crate::service::port_factory::publish_subscribe;
 use crate::service::resource::publish_subscribe::{
     PublishSubscribeResourceConfig, PublishSubscribeResources,
@@ -451,9 +451,8 @@ pub struct Builder<
     override_alignment: Option<usize>,
     override_payload_type: Option<TypeDetail>,
     override_user_header_type: Option<TypeDetail>,
-    flatbuffer_schema_source: FlatbufferSchemaSource,
-    flatbuffer_schema_compatibility_check: FlatbufferSchemaCompatibilityCheck,
-    type_definition: Option<TypeDefinition>,
+    #[cfg(feature = "flatbuffers")]
+    flatbuffer: publish_subscribe_flatbuffer::FlatbufferState,
     verify: Verify,
     _data: PhantomData<Payload>,
     _user_header: PhantomData<UserHeader>,
@@ -471,9 +470,8 @@ impl<
             override_alignment: self.override_alignment,
             override_payload_type: self.override_payload_type,
             override_user_header_type: self.override_user_header_type,
-            flatbuffer_schema_source: self.flatbuffer_schema_source.clone(),
-            flatbuffer_schema_compatibility_check: self.flatbuffer_schema_compatibility_check,
-            type_definition: self.type_definition.clone(),
+            #[cfg(feature = "flatbuffers")]
+            flatbuffer: self.flatbuffer.clone(),
             verify: self.verify,
             _data: PhantomData,
             _user_header: PhantomData,
@@ -494,9 +492,8 @@ impl<
             override_alignment: None,
             override_payload_type: None,
             override_user_header_type: None,
-            flatbuffer_schema_source: FlatbufferSchemaSource::Lookup(TypeName::new::<Payload>()),
-            flatbuffer_schema_compatibility_check: FlatbufferSchemaCompatibilityCheck::Exact,
-            type_definition: None,
+            #[cfg(feature = "flatbuffers")]
+            flatbuffer: publish_subscribe_flatbuffer::FlatbufferState::new::<Payload>(),
             _data: PhantomData,
             _user_header: PhantomData,
         };
@@ -794,10 +791,13 @@ impl<
                 PublishSubscribeResources::create(
                     service_config,
                     &PublishSubscribeResourceConfig::<ServiceType> {
-                        type_definition: self.type_definition.clone(),
+                        #[cfg(feature = "flatbuffers")]
+                        type_definition: self.flatbuffer.type_definition.clone(),
                         shared_node: self.base.shared_node.clone(),
+                        #[cfg(feature = "flatbuffers")]
                         flatbuffer_schema_compatibility_check: self
-                            .flatbuffer_schema_compatibility_check,
+                            .flatbuffer
+                            .schema_compatibility_check,
                     },
                 )
             },
@@ -832,10 +832,13 @@ impl<
                 PublishSubscribeResources::open(
                     service_config,
                     &PublishSubscribeResourceConfig::<ServiceType> {
-                        type_definition: self.type_definition.clone(),
+                        #[cfg(feature = "flatbuffers")]
+                        type_definition: self.flatbuffer.type_definition.clone(),
                         shared_node: self.base.shared_node.clone(),
+                        #[cfg(feature = "flatbuffers")]
                         flatbuffer_schema_compatibility_check: self
-                            .flatbuffer_schema_compatibility_check,
+                            .flatbuffer
+                            .schema_compatibility_check,
                     },
                 )
             },
@@ -869,35 +872,6 @@ impl<UserHeader: Debug + ZeroCopySend, ServiceType: service::Service>
     Builder<[CustomPayloadMarker], UserHeader, ServiceType>
 {
     #[doc(hidden)]
-    pub fn __internal_type_definition_name_hint(mut self, value: &TypeName) -> Self {
-        if let FlatbufferSchemaSource::Lookup(type_name) = &mut self.flatbuffer_schema_source {
-            *type_name = *value;
-        }
-        self
-    }
-
-    #[doc(hidden)]
-    pub unsafe fn __internal_flatbuffer_schema_path(mut self, path: &FilePath) -> Self {
-        self.flatbuffer_schema_source = FlatbufferSchemaSource::File(*path);
-        self
-    }
-
-    #[doc(hidden)]
-    pub unsafe fn __internal_flatbuffer_schema(mut self, schema: &[u8]) -> Self {
-        self.flatbuffer_schema_source = FlatbufferSchemaSource::Bytes(schema.into());
-        self
-    }
-
-    #[doc(hidden)]
-    pub unsafe fn __internal_flatbuffer_schema_compatibility_check(
-        mut self,
-        compatibility_check: FlatbufferSchemaCompatibilityCheck,
-    ) -> Self {
-        self.flatbuffer_schema_compatibility_check = compatibility_check;
-        self
-    }
-
-    #[doc(hidden)]
     pub unsafe fn __internal_set_payload_type_details(mut self, value: &TypeDetail) -> Self {
         self.override_payload_type = Some(*value);
         self
@@ -918,8 +892,8 @@ impl<Payload: IceoryxSend + Debug, UserHeader: Debug + ZeroCopySend, ServiceType
     Builder<Payload, UserHeader, ServiceType>
 {
     fn prepare_message_type_details(&mut self) -> Result<(), ResolveTypeDefinitionError> {
+        #[cfg(feature = "flatbuffers")]
         let origin = format!("{self:?}");
-        let node_config = self.base.shared_node.config();
         let static_config = self.base.service_config.publish_subscribe_mut();
         let message_type_details = &mut static_config.message_type_details;
 
@@ -928,16 +902,12 @@ impl<Payload: IceoryxSend + Debug, UserHeader: Debug + ZeroCopySend, ServiceType
         message_type_details.override_payload_type(self.override_payload_type);
         message_type_details.override_user_header_type(self.override_user_header_type);
 
-        self.type_definition = fail!(from origin,
-            when self.flatbuffer_schema_source.try_create_type_definition(&message_type_details.payload, node_config),
-            to ResolveTypeDefinitionError,
-            "Unable to record the message type details since the schema of the payload could not be loaded.");
-        // The bindings state `iox2::Flatbuffer` through the override since their
-        // payload type carries no name. The root type is read from the schema and
-        // added here.
-        if let Some(type_definition) = &self.type_definition {
-            message_type_details.payload.type_name = type_definition.type_name;
-        }
+        #[cfg(feature = "flatbuffers")]
+        self.flatbuffer.prepare_message_type_details(
+            message_type_details,
+            self.base.shared_node.config(),
+            &origin,
+        )?;
 
         message_type_details
             .payload
@@ -1025,32 +995,6 @@ impl<Payload: IceoryxSend + Debug, UserHeader: Debug + ZeroCopySend, ServiceType
     }
 }
 
-impl<Payload: Debug, UserHeader: Debug + ZeroCopySend, ServiceType: service::Service>
-    Builder<Flatbuffer<Payload>, UserHeader, ServiceType>
-{
-    /// Sets the path to the flatbuffer schema file. If this is not explicitly defined, iceoryx2
-    /// will try to find the best fitting schema file in the configured flatbuffer schema paths
-    /// defined in the config.
-    pub fn flatbuffer_schema_path(mut self, path: &FilePath) -> Self {
-        self.flatbuffer_schema_source = FlatbufferSchemaSource::File(*path);
-        self
-    }
-
-    /// Sets the type of the flatbuffer schema compatibility check
-    ///
-    /// # SAFETY
-    ///
-    /// Setting the check to a value other than `Exact` requires the user to ensure that
-    /// the Flatbuffer schema is compatible with the one used to create the service
-    pub unsafe fn flatbuffer_schema_compatibility_check(
-        mut self,
-        compatibility_check: FlatbufferSchemaCompatibilityCheck,
-    ) -> Self {
-        self.flatbuffer_schema_compatibility_check = compatibility_check;
-        self
-    }
-}
-
 impl<
     Payload: Debug + IceoryxSend + ZeroCopySend,
     UserHeader: Debug + ZeroCopySend,
@@ -1058,8 +1002,8 @@ impl<
 > Builder<[Payload], UserHeader, ServiceType>
 {
     fn prepare_message_type_details(&mut self) -> Result<(), ResolveTypeDefinitionError> {
+        #[cfg(feature = "flatbuffers")]
         let origin = format!("{self:?}");
-        let node_config = self.base.shared_node.config();
         let static_config = self.base.service_config.publish_subscribe_mut();
         let message_type_details = &mut static_config.message_type_details;
 
@@ -1067,16 +1011,12 @@ impl<
             MessageTypeDetails::from::<Header, UserHeader, Payload>(TypeVariant::Dynamic);
         message_type_details.override_payload_type(self.override_payload_type);
         message_type_details.override_user_header_type(self.override_user_header_type);
-        self.type_definition = fail!(from origin,
-            when self.flatbuffer_schema_source.try_create_type_definition(&message_type_details.payload, node_config),
-            to ResolveTypeDefinitionError,
-            "Unable to record the message type details since the schema of the payload could not be loaded.");
-        // The bindings state `iox2::Flatbuffer` through the override since their
-        // payload type carries no name. The root type is read from the schema and
-        // added here.
-        if let Some(type_definition) = &self.type_definition {
-            message_type_details.payload.type_name = type_definition.type_name;
-        }
+        #[cfg(feature = "flatbuffers")]
+        self.flatbuffer.prepare_message_type_details(
+            message_type_details,
+            self.base.shared_node.config(),
+            &origin,
+        )?;
         message_type_details
             .payload
             .override_alignment(self.override_alignment);
