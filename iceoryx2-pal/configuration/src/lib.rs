@@ -64,7 +64,7 @@ pub(crate) mod internal {
         pub const PATH_SEPARATOR: u8 = b'/';
         pub const ROOT: &[u8] = b"/";
         pub const REQUIRED_SOCKET_DIRECTORY: Option<&[u8]> = None;
-        pub const ICEORYX2_ROOT_PATH: &[u8] = b"/data/iceoryx2/";
+        pub const ICEORYX2_ROOT_PATH: &[u8] = b"/data/iox2/";
         pub const FILENAME_LENGTH: usize = 255;
         pub const PATH_LENGTH: usize = 255;
         pub const AT_LEAST_TIMING_VARIANCE: f32 = 0.25;
