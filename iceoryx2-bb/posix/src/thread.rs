@@ -283,6 +283,24 @@ pub struct ThreadBuilder {
     name: ThreadName,
 }
 
+/// Default stack size of a new thread: the soft stack limit of the process,
+/// but at least 8mb.
+///
+/// A soft limit of `RLIMIT_INFINITY` ("unlimited") cannot be used as stack
+/// size: `pthread_create` then fails with `EAGAIN`. POSIX has no limit for the largest possible thread stack (`sysconf`
+/// only provides `PTHREAD_STACK_MIN`), so the 8mb default is used instead, as
+/// glibc does with its fixed default when the limit is "unlimited". "Unlimited"
+/// is the default on QNX and is set on Linux with `ulimit -s unlimited`.
+fn default_stack_size(soft_limit: u64) -> u64 {
+    const DEFAULT_STACK_SIZE: u64 = 1024 * 1024 * 8;
+
+    if soft_limit == posix::RLIMIT_INFINITY as _ {
+        DEFAULT_STACK_SIZE
+    } else {
+        soft_limit.max(DEFAULT_STACK_SIZE)
+    }
+}
+
 impl Default for ThreadBuilder {
     fn default() -> Self {
         Self {
@@ -293,10 +311,7 @@ impl Default for ThreadBuilder {
             affinity: [true; posix::CPU_SETSIZE],
             has_custom_affinity: false,
             has_invalid_affinity: false,
-            stack_size: ProcessResourceLimit::MaxStackSize
-                .soft_limit()
-                // by default it is 8mb on every platform
-                .max(1024 * 1024 * 8),
+            stack_size: default_stack_size(ProcessResourceLimit::MaxStackSize.soft_limit()),
             name: ThreadName::new(),
         }
     }

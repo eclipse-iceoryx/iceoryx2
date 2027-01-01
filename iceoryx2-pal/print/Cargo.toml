@@ -22,5 +22,5 @@ std = []
 [target.'cfg(target_os = "linux")'.dependencies]
 iceoryx2-pal-posix = { workspace = true }
 
-[target.'cfg(target_os = "nto")'.dependencies]
+[target.'cfg(any(target_os = "nto", target_os = "qnx"))'.dependencies]
 iceoryx2-pal-posix = { workspace = true }

@@ -49,7 +49,12 @@ pub const SHARED_MEMORY_DIRECTORY: Path =
 // TODO unable to verify?
 pub const ACL_LIST_CAPACITY: u32 = 25;
 
-pub const UNIX_DOMAIN_SOCKET_PATH_LENGTH: usize = 108;
+/// The longest path a unix domain socket can be bound to: the size of
+/// `sockaddr_un::sun_path` minus one byte for the terminating null. Longer
+/// paths would be truncated by the operating system (or not terminated), so
+/// the socket file could not be found and removed under its full name later.
+/// `sun_path` holds 108 bytes on Linux but only 104 on QNX.
+pub const UNIX_DOMAIN_SOCKET_PATH_LENGTH: usize = iceoryx2_pal_posix::posix::SUN_PATH_LEN - 1;
 pub const PASSWD_BUFFER_SIZE: usize = 1024;
 pub const GROUP_BUFFER_SIZE: usize = 1024;
 
