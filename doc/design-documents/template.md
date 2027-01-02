@@ -95,3 +95,22 @@ List development phases and results.
 **Results:**
 
 * What the user will see or gain from this milestone
+
+## Not Doing
+
+List what is deliberately left out, and will not be done until a need arises.
+No issue is created for it. State the reason, and what a user can do instead.
+
+### Feature X on Platform Y
+
+* Why it is left out
+* The alternative that is available to the user
+
+## Follow-up Work
+
+List work that is planned, but outside the scope of this design document.
+An issue is created for each item when the design document is accepted.
+
+### Support for Z
+
+* What will be added, and what it depends on
